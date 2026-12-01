@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/job-request",
+  "title": "JobRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jobId", "workspaceId", "kind", "idempotencyKey"],
+  "properties": {
+    "jobId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "workspaceId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "kind": {"type": "string", "pattern": "^[a-z][a-z0-9._-]{1,80}$"},
+    "idempotencyKey": {"type": "string", "minLength": 1, "maxLength": 200},
+    "deadline": {"type": "string", "format": "date-time"}
+  },
+  "examples": [{"jobId": "66666666-6666-4666-8666-666666666666", "workspaceId": "00000000-0000-4000-8000-000000000000", "kind": "project.index", "idempotencyKey": "index-snapshot-a"}],
+  "x-invalidExamples": [{"jobId": "bad", "workspaceId": "bad", "kind": "", "idempotencyKey": ""}]
+}

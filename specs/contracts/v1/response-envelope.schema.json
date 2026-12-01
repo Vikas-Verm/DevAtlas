@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/response-envelope",
+  "title": "ResponseEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "requestId", "correlationId", "status"],
+  "properties": {
+    "schemaVersion": {"const": "1.0"},
+    "requestId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "correlationId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "status": {"enum": ["OK", "ERROR"]},
+    "data": {"type": ["object", "array", "null"]},
+    "error": {"type": ["object", "null"]}
+  },
+  "examples": [{"schemaVersion": "1.0", "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "correlationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "status": "OK", "data": {}}],
+  "x-invalidExamples": [{"schemaVersion": "2.0", "requestId": "bad", "correlationId": "bad", "status": "DONE", "unknown": true}]
+}

@@ -27,6 +27,25 @@ Start with MASTER_PRODUCT_BLUEPRINT.md. For development, follow START_WITH_CODEX
 - docs/DISTRIBUTION_STRATEGY.md — packaging and commercial review
 - docs/TASK_001_ARCHITECTURE_REVIEW.md — prior-task review conditions
 - docs/learning/PHASE_0_2_ARCHITECTURE.md — learning guide
+- docs/LOW_LEVEL_DESIGN.md — logical low-level module boundaries
+- docs/IDENTITY_AND_REVISION_MODEL.md — entity and snapshot identities
+- docs/DATA_CONTRACTS.md — versioned contract policy
+- docs/IPC_PROTOCOL_SPECIFICATION.md — proposed IPC channels
+- docs/PERMISSION_MODEL.md — capability and scope rules
+- docs/SQLITE_SCHEMA_DESIGN.md — canonical schema design
+- docs/EVIDENCE_MODEL.md — provenance and state dimensions
+- docs/JOB_EXECUTION_MODEL.md — job state machine
+- docs/GRAPH_PROJECTION_DESIGN.md — Neo4j projection design
+- docs/PROJECTION_CONSISTENCY_MODEL.md — outbox and eventual consistency
+- docs/VECTOR_AND_RETRIEVAL_CONTRACTS.md — vector/retrieval contracts
+- docs/AI_SERVICE_CONTRACTS.md — optional AI/agent interfaces
+- docs/ERROR_HANDLING_SPECIFICATION.md — shared error model
+- docs/THREAT_MODEL.md — STRIDE-oriented risks
+- docs/SEQUENCE_DIAGRAMS.md — Phase 0.3 flows
+- docs/PHASE_0_3_TRACEABILITY.md — feature-to-design mapping
+- docs/learning/PHASE_0_3_LOW_LEVEL_DESIGN.md — learning guide
+- specs/contracts/v1/ — JSON Schema contract artifacts
+- specs/sqlite_v1.sql — in-memory validated SQL specification
 - docs/modules.json — structured module inventory
 - AGENTS.md — persistent repository instructions
 - PROJECT_STATUS.md — initial implementation state

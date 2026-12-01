@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/job-event",
+  "title": "JobEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "jobId", "sequence", "eventType"],
+  "properties": {
+    "eventId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "jobId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "sequence": {"type": "integer", "minimum": 0},
+    "eventType": {"enum": ["QUEUED", "STARTED", "PROGRESS", "CANCELLING", "CANCELLED", "SUCCEEDED", "FAILED", "TIMED_OUT", "INTERRUPTED"]},
+    "payload": {"type": "object", "additionalProperties": false}
+  },
+  "examples": [{"eventId": "77777777-7777-4777-8777-777777777777", "jobId": "66666666-6666-4666-8666-666666666666", "sequence": 0, "eventType": "QUEUED", "payload": {}}],
+  "x-invalidExamples": [{"eventId": "bad", "jobId": "bad", "sequence": -1, "eventType": "DONE", "payload": {}}]
+}

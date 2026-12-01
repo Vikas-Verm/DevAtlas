@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/cancellation-request",
+  "title": "CancellationRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "jobId", "reason"],
+  "properties": {
+    "requestId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "jobId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+    "requestedBy": {"type": "string", "maxLength": 200}
+  },
+  "examples": [{"requestId": "88888888-8888-4888-8888-888888888888", "jobId": "66666666-6666-4666-8666-666666666666", "reason": "user requested"}],
+  "x-invalidExamples": [{"requestId": "bad", "jobId": "bad", "reason": ""}]
+}

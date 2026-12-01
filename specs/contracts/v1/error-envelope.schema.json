@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/error-envelope",
+  "title": "ErrorEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "safeMessage", "correlationId", "retryable"],
+  "properties": {
+    "code": {"enum": ["VALIDATION_ERROR", "PERMISSION_DENIED", "NOT_FOUND", "RESOURCE_UNAVAILABLE", "VERSION_CONFLICT", "UNSUPPORTED", "TIMEOUT", "CANCELLED", "STORAGE_FAILURE", "PROJECTION_STALE", "SERVICE_UNAVAILABLE", "INTERNAL_ERROR"]},
+    "safeMessage": {"type": "string", "minLength": 1, "maxLength": 500},
+    "correlationId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "retryable": {"type": "boolean"},
+    "component": {"type": "string", "maxLength": 100}
+  },
+  "examples": [{"code": "PERMISSION_DENIED", "safeMessage": "Access denied", "correlationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "retryable": false}],
+  "x-invalidExamples": [{"code": "NOPE", "safeMessage": "", "correlationId": "bad", "retryable": "no"}]
+}

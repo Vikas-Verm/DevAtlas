@@ -23,3 +23,7 @@ Synthetic responses must cover Cloud/Data Center capability differences, paginat
 ## Adapter and lifecycle shape
 
 The manual adapter is always available and stores locally entered tickets. Cloud and Data Center adapters implement the same normalized contract but advertise provider capabilities. A local cache owns freshness and stale state; an OS credential provider supplies secrets; a scheduler requests incremental sync; a change-preview service prepares writes; an audit trail records authorization and result. Ticket-to-branch, commit and evidence mappings remain local derived links. No real Jira connection is made in this task.
+
+## Phase 0.3 contracts
+
+Conceptual interfaces are `ManualTicketProvider`, `JiraCloudProvider`, `JiraDataCenterProvider`, `CredentialProvider`, `TicketSyncJob`, `TicketSnapshot`, `TicketRevision`, `TicketChangePreview`, `TicketWriteApproval` and `TicketWriteResult`. A connection has local connectionId, provider, scoped project keys, capability set and secure credentialRef; credentials never appear in ticket payloads. A sync records lastSuccessfulSync, cursor, remoteVersion, localObservedAt, freshness, staleReason and redactionState. Writes require a version-bound preview, explicit Jira-write capability, approval actor/evidence, idempotency key and audit result. Manual workflows remain available without Jira.

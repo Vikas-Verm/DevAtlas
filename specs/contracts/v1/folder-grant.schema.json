@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/folder-grant",
+  "title": "FolderGrant",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["grantId", "workspaceId", "projectId", "root", "capability", "state"],
+  "properties": {
+    "grantId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "workspaceId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "projectId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "root": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "capability": {"enum": ["READ_SOURCE", "READ_GIT", "RUN_TEST", "READ_JIRA", "WRITE_JIRA", "AI_CONTEXT"]},
+    "state": {"enum": ["ACTIVE", "REVOKED", "EXPIRED"]}
+  },
+  "examples": [{"grantId": "33333333-3333-4333-8333-333333333333", "workspaceId": "00000000-0000-4000-8000-000000000000", "projectId": "11111111-1111-4111-8111-111111111111", "root": "/synthetic", "capability": "READ_SOURCE", "state": "ACTIVE"}],
+  "x-invalidExamples": [{"grantId": "bad", "workspaceId": "bad", "projectId": "bad", "root": "../secret", "capability": "ALL", "state": "ACTIVE"}]
+}
