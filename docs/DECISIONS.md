@@ -4,6 +4,8 @@ Accepted constraints: local-first; privacy-first; read-only source by default; n
 
 Accepted development workflow: DevAtlas itself uses `feature → dev → stage → master` with reviewed promotion and no force-push. This does not change the finished product’s read-only default for monitored repositories.
 
+Phase 0.3 boundary: low-level design, versioned contracts, synthetic specification validation and threat modeling are authorized; application/runtime implementation, dependency installation and service startup remain out of scope. See ADR-0031.
+
 Proposed defaults (validate before locking): Electron/Vue/TypeScript, Quasar/Pinia, Node/NestJS and optional Python/FastAPI, SQLite canonical state, Neo4j derived graph, Qdrant production-oriented vector adapter, NumPy learning vector store, local embeddings and Ollama/llama.cpp, LangGraph, MCP, OpenTelemetry, Playwright. macOS first, later Windows/Linux. Initial supported stack Node/Express/Vue/Mongoose/Git; add others incrementally. No mandatory concurrent services. Priorities and release sequence are proposed, not scope deletion. Version choices intentionally deferred until implementation compatibility checks. Licensing must be reviewed before commercial packaging. Actual resource limits depend on benchmark and hardware.
 
 V1.1 proposal: Module 45 Jira support is optional, read-only by default and primarily scheduled for Phase 13. Cloud and Data Center support share a typed adapter contract but their authentication and capability differences must be verified before implementation.

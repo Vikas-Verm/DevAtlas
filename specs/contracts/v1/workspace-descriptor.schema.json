@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/workspace-descriptor",
+  "title": "WorkspaceDescriptor",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workspaceId", "name", "state"],
+  "properties": {
+    "workspaceId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 200},
+    "state": {"enum": ["ACTIVE", "STALE", "REVOKED"]}
+  }
+}

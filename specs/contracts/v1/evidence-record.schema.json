@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/evidence-record",
+  "title": "EvidenceRecord",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["evidenceId", "projectId", "evidenceType", "verificationStatus", "freshness", "producer", "limitations"],
+  "properties": {
+    "evidenceId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "projectId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "evidenceType": {"enum": ["OBSERVED_RUNTIME", "STATIC_ANALYSIS", "HISTORICAL", "HUMAN_CONFIRMED", "INFERRED", "PROPOSED_CHANGE", "UNTESTED", "UNAVAILABLE"]},
+    "verificationStatus": {"enum": ["OBSERVED", "STATIC", "HISTORICAL", "HUMAN_CONFIRMED", "INFERRED", "PROPOSED", "UNTESTED", "UNAVAILABLE"]},
+    "freshness": {"enum": ["CURRENT", "STALE", "INVALIDATED"]},
+    "producer": {"type": "string", "minLength": 1, "maxLength": 100},
+    "limitations": {"type": "array", "items": {"type": "string", "maxLength": 500}, "maxItems": 50}
+  }
+}

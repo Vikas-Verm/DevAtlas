@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/folder-grant",
+  "title": "FolderGrant",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["grantId", "workspaceId", "projectId", "root", "capability", "state"],
+  "properties": {
+    "grantId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "workspaceId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "projectId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "root": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "capability": {"enum": ["READ_SOURCE", "READ_GIT", "RUN_TEST", "READ_JIRA", "WRITE_JIRA", "AI_CONTEXT"]},
+    "state": {"enum": ["ACTIVE", "REVOKED", "EXPIRED"]}
+  }
+}

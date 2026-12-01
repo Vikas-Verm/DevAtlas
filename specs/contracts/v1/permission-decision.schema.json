@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/permission-decision",
+  "title": "PermissionDecision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "capability", "scope"],
+  "properties": {
+    "decision": {"enum": ["ALLOW", "DENY", "REQUIRES_APPROVAL"]},
+    "capability": {"type": "string", "minLength": 1, "maxLength": 80},
+    "scope": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "reason": {"type": "string", "maxLength": 500}
+  }
+}

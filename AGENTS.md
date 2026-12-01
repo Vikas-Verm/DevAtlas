@@ -12,3 +12,5 @@ Read MASTER_PRODUCT_BLUEPRINT.md, docs/ENGINEERING_SPEC.md, docs/MODULE_SPECIFIC
 ## Git workflow
 
 Development changes use `feature/DEVATLAS-XXX-short-description` branches from `dev`, then reviewed promotion through `dev` → `stage` → `master`. Do not work directly on release branches, force-push, delete remote branches or merge/promote automatically. The finished DevAtlas product remains read-only by default for monitored repositories; authorization to develop this repository does not grant product write authority.
+
+Phase 0.3 permits low-level design, versioned contracts, synthetic validators and threat modeling only. Do not install dependencies, scaffold the application, start services or mark product features implemented without runtime evidence.

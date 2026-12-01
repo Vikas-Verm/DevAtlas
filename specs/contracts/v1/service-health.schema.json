@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/service-health",
+  "title": "ServiceHealth",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service", "state", "checkedAt"],
+  "properties": {
+    "service": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,50}$"},
+    "state": {"enum": ["STOPPED", "STARTING", "READY", "DEGRADED", "STOPPING", "FAILED", "UNAVAILABLE"]},
+    "checkedAt": {"type": "string", "format": "date-time"},
+    "reason": {"type": "string", "maxLength": 500}
+  }
+}

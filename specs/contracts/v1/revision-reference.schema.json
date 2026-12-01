@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/revision-reference",
+  "title": "RevisionReference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revisionId", "kind", "snapshotFingerprint"],
+  "properties": {
+    "revisionId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "kind": {"enum": ["GIT", "WORKTREE", "NO_GIT"]},
+    "gitSha": {"type": "string", "pattern": "^[0-9a-f]{7,64}$"},
+    "snapshotFingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "dirty": {"type": "boolean"}
+  }
+}
