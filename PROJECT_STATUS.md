@@ -7,7 +7,7 @@ Current increment: 0.2 — GitHub foundation, high-level architecture and techno
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. All remain PLANNED; no product feature is implemented or verified by this increment.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
-Completed in 0.2: initialized local Git; connected authorized origin; pushed `master`, `stage` and `dev` at the validated baseline; created `feature/DEVATLAS-002-system-architecture`; added Git workflow, PR template, high-level architecture, data/evidence, AI, lifecycle, security, testing, distribution and learning documentation; added independent V1.0 baseline manifest and coordinated-change validation.
+Completed in 0.2: initialized local Git; connected authorized origin; pushed `master`, `stage` and `dev` at baseline `9008faa`; created and pushed `feature/DEVATLAS-002-system-architecture` at `4002551`; added Git workflow, PR template, high-level architecture, data/evidence, AI, lifecycle, security, testing, distribution and learning documentation; added independent V1.0 baseline manifest and coordinated-change validation.
 
 Checks: `python3 scripts/validate_blueprint.py` exited 0; `python3 -m unittest discover -s tests -v` exited 0 with 9 tests; `python3 -m json.tool docs/modules.json` exited 0. Full evidence is in `docs/BLUEPRINT_V1_1_RECONCILIATION_REPORT.md`.
 
