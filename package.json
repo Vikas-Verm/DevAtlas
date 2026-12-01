@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "pnpm dev:desktop",
-    "dev:desktop": "pnpm --filter @devatlas/desktop dev",
+    "dev:desktop": "node scripts/dev_desktop.mjs",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint .",

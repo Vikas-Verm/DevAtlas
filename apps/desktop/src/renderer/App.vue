@@ -9,13 +9,13 @@ const metadata = ref<{
   jiraConnected: boolean;
 } | null>(null);
 const groups = [
-  'Workspace',
-  'Intelligence',
-  'Developer Tools',
-  'Planning & Verification',
-  'Knowledge',
-  'AI Engineering',
-  'Administration',
+  { label: 'Workspace', icon: '⌂' },
+  { label: 'Intelligence', icon: '✦' },
+  { label: 'Developer Tools', icon: '⌘' },
+  { label: 'Planning & Verification', icon: '✓' },
+  { label: 'Knowledge', icon: '▤' },
+  { label: 'AI Engineering', icon: '◎' },
+  { label: 'Administration', icon: '⚙' },
 ];
 onMounted(async () => {
   if (window.devatlas) metadata.value = await window.devatlas.getMetadata();
@@ -29,7 +29,7 @@ onMounted(async () => {
       <div class="toolbar-title">Engineering intelligence workspace</div>
       <div class="toolbar-state">Local-first · Read-only</div>
     </header>
-    <div class="body">
+    <div class="body" :class="{ 'sidebar-collapsed': collapsed }">
       <aside class="sidebar" :class="{ collapsed }">
         <button
           class="collapse"
@@ -40,10 +40,13 @@ onMounted(async () => {
           {{ collapsed ? '›' : '‹' }}
         </button>
         <nav aria-label="Primary navigation">
-          <section v-for="group in groups" :key="group" class="nav-group">
-            <h2 v-if="!collapsed">{{ group }}</h2>
-            <button class="nav-item" type="button" disabled :title="`${group} planned`">
-              {{ collapsed ? group[0] : 'Planned · ' + group }}
+          <section v-for="group in groups" :key="group.label" class="nav-group">
+            <h2 v-if="!collapsed">{{ group.label }}</h2>
+            <button class="nav-item" type="button" disabled :title="`${group.label} planned`">
+              <span class="nav-icon" aria-hidden="true">{{ group.icon }}</span><span
+                v-if="!collapsed"
+                >{{ group.label }}</span
+              >
             </button>
           </section>
         </nav>
@@ -87,6 +90,9 @@ onMounted(async () => {
 }
 body {
   margin: 0;
+  min-width: 0;
+  height: 100vh;
+  overflow: hidden;
   background: var(--da-color-background);
   color: var(--da-color-text-primary);
   font-family: var(--da-font-interface);
@@ -94,10 +100,17 @@ body {
 button {
   font: inherit;
 }
+.shell,
+#app {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
 .shell {
-  min-height: 100vh;
   display: grid;
-  grid-template-rows: 56px 1fr 42px 28px;
+  grid-template-rows: 56px minmax(0, 1fr) minmax(42px, auto) 28px;
+  overflow: hidden;
   background: var(--da-color-background);
 }
 .toolbar,
@@ -128,17 +141,28 @@ button {
 }
 .body {
   min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: 220px 1fr 240px;
+  overflow: hidden;
+}
+.body.sidebar-collapsed {
+  grid-template-columns: 64px minmax(0, 1fr) 240px;
 }
 .sidebar,
 .inspector,
 .bottom-panel {
+  min-width: 0;
+  min-height: 0;
   background: var(--da-color-sidebar);
   border-right: 1px solid var(--da-color-border);
 }
 .sidebar.collapsed {
   width: 64px;
+}
+.sidebar {
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .collapse {
   float: right;
@@ -168,6 +192,20 @@ button {
   color: var(--da-color-text-secondary);
   text-align: left;
   cursor: not-allowed;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: var(--da-radius-sm);
+}
+.nav-item:hover {
+  background: var(--da-color-hover);
+  color: var(--da-color-text-primary);
+}
+.nav-icon {
+  width: 20px;
+  flex: 0 0 20px;
+  color: var(--da-color-primary);
+  text-align: center;
 }
 .nav-item:focus-visible,
 .collapse:focus-visible {
@@ -175,6 +213,9 @@ button {
   outline-offset: 2px;
 }
 .workspace {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -182,6 +223,7 @@ button {
 }
 .welcome {
   max-width: 620px;
+  width: min(100%, 620px);
 }
 .eyebrow {
   color: var(--da-color-primary);
@@ -219,6 +261,7 @@ button {
 }
 .inspector {
   padding: 18px;
+  overflow: auto;
   border-left: 1px solid var(--da-color-border);
   border-right: 0;
 }
@@ -232,6 +275,7 @@ button {
   border-right: 0;
   color: var(--da-color-text-secondary);
   font-size: 12px;
+  overflow: auto;
 }
 .statusbar {
   justify-content: space-between;
@@ -239,5 +283,19 @@ button {
   border-bottom: 0;
   color: var(--da-color-text-secondary);
   font-size: 11px;
+}
+@media (max-width: 980px) {
+  .body {
+    grid-template-columns: 176px minmax(0, 1fr) 200px;
+  }
+  .body.sidebar-collapsed {
+    grid-template-columns: 64px minmax(0, 1fr) 200px;
+  }
+  .workspace {
+    padding: 28px;
+  }
+  .welcome h1 {
+    font-size: 32px;
+  }
 }
 </style>

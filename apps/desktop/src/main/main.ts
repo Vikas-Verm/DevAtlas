@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
+const rendererUrl = process.env.DEVATLAS_RENDERER_URL;
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -17,7 +18,14 @@ function createWindow(): void {
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  void window.loadFile(join(currentDirectory, '../renderer/index.html'));
+  window.webContents.on('will-navigate', (event, url) => {
+    const allowed = rendererUrl
+      ? url === rendererUrl || url.startsWith(`${rendererUrl}/`)
+      : url.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
+  if (rendererUrl) void window.loadURL(rendererUrl);
+  else void window.loadFile(join(currentDirectory, '../renderer/index.html'));
 }
 
 app.whenReady().then(() => {
