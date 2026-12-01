@@ -1,0 +1,41 @@
+{
+  "name": "devatlas",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "DevAtlas AI local-first software engineering intelligence foundation",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
+  "scripts": {
+    "dev": "pnpm dev:desktop",
+    "dev:desktop": "pnpm --filter @devatlas/desktop dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write --ignore-path .prettierignore packages services apps scripts *.json *.yaml *.js",
+    "format:check": "prettier --check --ignore-path .prettierignore packages services apps scripts *.json *.yaml *.js",
+    "test": "pnpm -r --if-present test",
+    "test:watch": "pnpm -r --if-present test:watch",
+    "test:coverage": "pnpm --filter @devatlas/contracts test -- --coverage",
+    "validate:blueprint": "python3 scripts/validate_blueprint.py",
+    "validate:specs": "python3 scripts/validate_phase03.py",
+    "test:specs": "python3 -m unittest discover -s tests -v",
+    "check": "pnpm validate:blueprint && pnpm validate:specs && pnpm test:specs && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^24.10.1",
+    "@typescript-eslint/eslint-plugin": "^8.47.0",
+    "@typescript-eslint/parser": "^8.47.0",
+    "typescript-eslint": "^8.74.0",
+    "eslint": "^9.39.1",
+    "eslint-import-resolver-typescript": "^4.4.4",
+    "eslint-plugin-import": "^2.32.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.14"
+  }
+}
