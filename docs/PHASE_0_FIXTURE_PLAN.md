@@ -1,6 +1,6 @@
 # Phase 0 synthetic Express fixture plan
 
-Status: specification only; implementation is intentionally deferred to the next approved increment. All data is synthetic.
+Status: implemented for Task #005 / Phase 0.5; the fixture remains synthetic and is not product functionality.
 
 The fixture is a small Express project with local Git history and existing tests. It contains `GET /health`, `PATCH /users/:id`, middleware, mounted route prefixes, predictable source and stack locations, one successful request and one intentionally failing audit lookup. It also includes an unsupported dynamic route pattern for parser coverage. No employer source, production database or proprietary record is used.
 
