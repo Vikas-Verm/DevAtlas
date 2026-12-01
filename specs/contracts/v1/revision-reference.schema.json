@@ -11,5 +11,7 @@
     "gitSha": {"type": "string", "pattern": "^[0-9a-f]{7,64}$"},
     "snapshotFingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "dirty": {"type": "boolean"}
-  }
+  },
+  "examples": [{"revisionId": "55555555-5555-4555-8555-555555555555", "kind": "WORKTREE", "snapshotFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "dirty": true}],
+  "x-invalidExamples": [{"revisionId": "bad", "kind": "UNKNOWN", "snapshotFingerprint": "short", "gitSha": "not-a-sha"}]
 }

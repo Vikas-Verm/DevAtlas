@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/redaction-metadata",
+  "title": "RedactionMetadata",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["state", "policyVersion", "redactedFields"],
+  "properties": {
+    "state": {"enum": ["NOT_REDACTED", "REDACTED", "PARTIAL"]},
+    "policyVersion": {"type": "string", "minLength": 1, "maxLength": 100},
+    "redactedFields": {"type": "array", "items": {"type": "string", "maxLength": 200}, "maxItems": 100},
+    "reason": {"type": "string", "maxLength": 500}
+  },
+  "examples": [{"state": "REDACTED", "policyVersion": "privacy-1", "redactedFields": ["authorization"]}],
+  "x-invalidExamples": [{"state": "CLEAR", "policyVersion": "", "redactedFields": "authorization"}]
+}

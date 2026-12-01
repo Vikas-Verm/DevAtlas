@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/audit-event",
+  "title": "AuditEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["auditId", "workspaceId", "action", "outcome", "occurredAt"],
+  "properties": {
+    "auditId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "workspaceId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "projectId": {"type": ["string", "null"], "pattern": "^[0-9a-f-]{36}$"},
+    "action": {"type": "string", "pattern": "^[a-z][a-z0-9._-]{1,100}$"},
+    "outcome": {"enum": ["ALLOWED", "DENIED", "REQUIRES_APPROVAL", "FAILED"]},
+    "occurredAt": {"type": "string", "format": "date-time"},
+    "redactionState": {"enum": ["NOT_APPLICABLE", "REDACTED", "CLEARED"]}
+  },
+  "examples": [{"auditId": "99999999-9999-4999-8999-999999999999", "workspaceId": "00000000-0000-4000-8000-000000000000", "projectId": null, "action": "jira.write", "outcome": "REQUIRES_APPROVAL", "occurredAt": "2026-12-01T00:00:00Z", "redactionState": "CLEARED"}],
+  "x-invalidExamples": [{"auditId": "bad", "workspaceId": "bad", "action": "", "outcome": "OK", "occurredAt": "yesterday"}]
+}

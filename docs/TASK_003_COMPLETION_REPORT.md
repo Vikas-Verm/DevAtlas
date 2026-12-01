@@ -310,3 +310,7 @@ Acceptance tests:
 
 Task #003 stops at Phase 0.3. No Task #004 work, runtime implementation, dependency installation, service startup, merge or promotion is authorized by this report.
 
+## Remediation R1
+
+The post-review remediation is documented in [`docs/TASK_003_REMEDIATION_REPORT.md`](TASK_003_REMEDIATION_REPORT.md). It preserves this historical report and records the correction from 10 to 20 machine-readable contracts, the selected compatibility policy, the lightweight validator limitations, expanded specification tests, the 25-topic learning coverage matrix, storage observations and final branch evidence. Product features remain PLANNED; the remediation does not implement application services or begin Task #004.
+

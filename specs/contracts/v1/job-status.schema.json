@@ -10,5 +10,7 @@
     "state": {"enum": ["QUEUED", "RUNNING", "CANCELLING", "CANCELLED", "SUCCEEDED", "FAILED", "TIMED_OUT", "INTERRUPTED"]},
     "attempt": {"type": "integer", "minimum": 0},
     "progress": {"type": "number", "minimum": 0, "maximum": 1}
-  }
+  },
+  "examples": [{"jobId": "66666666-6666-4666-8666-666666666666", "state": "RUNNING", "attempt": 0, "progress": 0.25}],
+  "x-invalidExamples": [{"jobId": "bad", "state": "DONE", "attempt": -1, "progress": 2}]
 }

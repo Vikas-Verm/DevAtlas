@@ -19,6 +19,23 @@ class Phase03SpecificationTests(unittest.TestCase):
     def test_all_specifications_validate(self):
         self.assertEqual(MODULE.validate(ROOT), [])
 
+    def test_valid_and_invalid_examples_for_all_contracts(self):
+        for path in sorted((ROOT / "specs/contracts/v1").glob("*.schema.json")):
+            schema = json.loads(path.read_text(encoding="utf-8"))
+            self.assertTrue(schema.get("examples"), path.name)
+            self.assertTrue(schema.get("x-invalidExamples"), path.name)
+            for example in schema["examples"]:
+                self.assertEqual(MODULE.validate_instance(schema, example), [], path.name)
+            for example in schema["x-invalidExamples"]:
+                self.assertTrue(MODULE.validate_instance(schema, example), path.name)
+
+    def test_compatibility_and_unsupported_keyword_policy(self):
+        schema = self.schema("request-envelope.schema.json")
+        request = {"schemaVersion": "2.0", "requestId": "a" * 36, "correlationId": "b" * 36, "operation": "workspace.get", "payload": {}}
+        self.assertTrue(MODULE.validate_instance(schema, request))
+        self.assertIn("pattern", MODULE.validation_limitations())
+        self.assertIn("format", MODULE.validation_limitations())
+
     def test_missing_required_field(self):
         schema = self.schema("folder-grant.schema.json")
         errors = MODULE.validate_instance(schema, {"grantId": "bad"})
@@ -41,6 +58,36 @@ class Phase03SpecificationTests(unittest.TestCase):
     def test_evidence_transition(self):
         self.assertTrue(MODULE.evidence_transition("CURRENT", "STALE"))
         self.assertFalse(MODULE.evidence_transition("INVALIDATED", "CURRENT"))
+
+    def test_permission_reference_policy(self):
+        fixtures = json.loads((ROOT / "specs/policy/permission_fixtures.json").read_text(encoding="utf-8"))
+        for fixture in fixtures:
+            actual = MODULE.permission_decision(fixture["projectId"], fixture["requestedProjectId"], fixture["capability"], fixture["grantState"], fixture["expired"], fixture["approved"])
+            self.assertEqual(actual, fixture["expected"], fixture["name"])
+
+    def test_projection_and_vector_scope_invariants(self):
+        self.assertTrue(MODULE.projection_scope_ok("p1", "p1"))
+        self.assertFalse(MODULE.projection_scope_ok("p1", "p2"))
+        self.assertTrue(MODULE.vector_compatible(3, 3, "model-v1", "model-v1", "p1", "p1"))
+        self.assertFalse(MODULE.vector_compatible(3, 4, "model-v1", "model-v1", "p1", "p1"))
+        self.assertFalse(MODULE.vector_compatible(3, 3, "model-v1", "model-v2", "p1", "p1"))
+        self.assertFalse(MODULE.vector_compatible(3, 3, "model-v1", "model-v1", "p1", "p2"))
+
+    def test_event_delivery_and_projection_state_invariants(self):
+        self.assertEqual(MODULE.event_decision({"e1"}, 4, "e1", 5), "DUPLICATE")
+        self.assertEqual(MODULE.event_decision(set(), 4, "e2", 4), "OUT_OF_ORDER")
+        self.assertEqual(MODULE.event_decision(set(), 4, "e2", 5), "ACCEPT")
+        self.assertFalse(MODULE.worker_result_allowed("CANCELLED"))
+        self.assertFalse(MODULE.worker_result_allowed("CANCELLING"))
+        self.assertTrue(MODULE.projection_transition("STALE", "REBUILDING"))
+        self.assertFalse(MODULE.projection_transition("CURRENT", "CURRENT"))
+        self.assertTrue(MODULE.idempotency_consistent("p1", "p1", "k1", "k1"))
+        self.assertFalse(MODULE.idempotency_consistent("p1", "p2", "k1", "k1"))
+
+    def test_evidence_provenance_promotion_is_not_implicit(self):
+        self.assertFalse(MODULE.evidence_promotion_allowed("INFERRED", "OBSERVED"))
+        self.assertFalse(MODULE.evidence_promotion_allowed("PROPOSED", "OBSERVED"))
+        self.assertTrue(MODULE.evidence_promotion_allowed("OBSERVED", "VERIFIED"))
 
     def test_sql_foreign_key_and_uniqueness(self):
         self.assertEqual(MODULE.validate_sql(), [])

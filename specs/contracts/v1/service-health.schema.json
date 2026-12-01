@@ -10,5 +10,7 @@
     "state": {"enum": ["STOPPED", "STARTING", "READY", "DEGRADED", "STOPPING", "FAILED", "UNAVAILABLE"]},
     "checkedAt": {"type": "string", "format": "date-time"},
     "reason": {"type": "string", "maxLength": 500}
-  }
+  },
+  "examples": [{"service": "core-engine", "state": "READY", "checkedAt": "2026-12-01T00:00:00Z"}],
+  "x-invalidExamples": [{"service": "", "state": "DONE", "checkedAt": "never"}]
 }

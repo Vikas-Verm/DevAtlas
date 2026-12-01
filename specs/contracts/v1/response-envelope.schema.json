@@ -12,5 +12,7 @@
     "status": {"enum": ["OK", "ERROR"]},
     "data": {"type": ["object", "array", "null"]},
     "error": {"type": ["object", "null"]}
-  }
+  },
+  "examples": [{"schemaVersion": "1.0", "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "correlationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "status": "OK", "data": {}}],
+  "x-invalidExamples": [{"schemaVersion": "2.0", "requestId": "bad", "correlationId": "bad", "status": "DONE", "unknown": true}]
 }

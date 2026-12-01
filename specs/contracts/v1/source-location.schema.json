@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "devatlas://contracts/v1/source-location",
+  "title": "SourceLocation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sourceRootId", "relativePath", "startLine", "startColumn"],
+  "properties": {
+    "sourceRootId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "relativePath": {"type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+", "maxLength": 4096},
+    "startLine": {"type": "integer", "minimum": 1},
+    "startColumn": {"type": "integer", "minimum": 1},
+    "endLine": {"type": "integer", "minimum": 1},
+    "endColumn": {"type": "integer", "minimum": 1}
+  },
+  "examples": [{"sourceRootId": "33333333-3333-4333-8333-333333333333", "relativePath": "src/routes/health.ts", "startLine": 4, "startColumn": 1}],
+  "x-invalidExamples": [{"sourceRootId": "bad", "relativePath": "../secret", "startLine": 0, "startColumn": 0}]
+}

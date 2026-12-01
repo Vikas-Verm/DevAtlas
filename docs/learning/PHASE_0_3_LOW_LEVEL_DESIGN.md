@@ -1,25 +1,36 @@
 # Phase 0.3 low-level design learning guide
 
-## Concepts connected to DevAtlas
+## Twenty-five-topic coverage matrix
 
-1. HLD vs LLD: HLD chooses processes; LLD chooses fields, transitions and validation.
-2. Data contracts: shared promises between renderer, core and adapters.
-3. JSON Schema: machine-readable shape constraints, not authorization.
-4. Validation vs authorization: a valid path may still be outside a grant.
-5. UUIDs/content hashes: logical identity survives edits; hashes identify content.
-6. Git revisions/working trees: commit history is not the whole current snapshot.
-7. Normalization/keys/indexes: relational structure prevents ambiguity and speeds scoped queries.
-8. Transactions/WAL/migrations: atomic updates, concurrent readers and controlled schema evolution.
-9. State machines: legal transitions make cancellation and failure explicit.
-10. Idempotency/outbox: retries do not duplicate projection effects.
-11. At-least-once/eventual consistency: derived stores may replay or lag.
-12. Capability security/trust boundaries: authority is explicit at each crossing.
-13. STRIDE: systematic threat review rather than intuition.
-14. Evidence provenance: every claim names producer, revision and limitations.
-15. Graph modeling: relationships and traversal need stable scoped identities.
-16. Vector dimensions: embeddings are only comparable within compatible spaces.
-17. AI tool authorization: models propose; policy and humans authorize effects.
-18. Human approval: ambiguity and external mutation require an accountable decision.
+| # | Topic | DevAtlas-specific learning objective and example |
+|---:|---|---|
+| 1 | High-level versus low-level design | HLD sets bounded contexts and trust boundaries; LLD fixes fields, transitions and validation for a `JobRequest`. |
+| 2 | Data contracts | JSON contracts are the shared promises between renderer, core and adapters. |
+| 3 | JSON Schema | Draft 2020-12 describes shapes and constraints; it does not grant permission. |
+| 4 | Schema validation versus authorization | A valid `SourceLocation` can still be denied when its folder grant is revoked. |
+| 5 | UUIDs and content-addressed identities | UUIDs identify logical workspaces/evidence; content hashes identify exact bytes and revisions. |
+| 6 | Git revisions and working-tree snapshots | A commit is not a dirty working tree; `SourceSnapshot` records both revision reference and observed state. |
+| 7 | Database normalization | Separate workspace, project, repository and grant tables prevent repeated contradictory facts. |
+| 8 | Primary and foreign keys | IDs identify rows; foreign keys reject orphan projects, jobs and evidence. |
+| 9 | Database indexes | Scoped indexes make project/revision lookups predictable without weakening tenant boundaries. |
+| 10 | Transactions | A canonical mutation and its pending projection event commit atomically. |
+| 11 | SQLite WAL | WAL supports readers during writes, with explicit tradeoffs around checkpointing and disk usage. |
+| 12 | Schema migrations | Versioned migrations evolve SQLite deliberately; rollback and backup policy remain release decisions. |
+| 13 | State machines | Job cancellation is observable through legal `RUNNING → CANCELLING → CANCELLED` transitions. |
+| 14 | Idempotency | Replayed event or projection keys must produce the same result, not duplicate effects. |
+| 15 | Transactional outbox | The SQLite outbox is the durable handoff to graph/vector projections. |
+| 16 | At-least-once event delivery | Consumers must tolerate duplicates and retries; exactly-once delivery is not claimed. |
+| 17 | Eventual consistency | Graph/vector projections may lag SQLite and must expose `STALE` or `REBUILDING`. |
+| 18 | Capability-based security | Operations require explicit capabilities such as `READ_SOURCE` or `WRITE_JIRA`. |
+| 19 | Trust boundaries | Renderer, core, adapters, local data and optional AI/Jira services are separate trust zones. |
+| 20 | STRIDE threat modeling | Spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege structure review. |
+| 21 | Evidence provenance | Every claim names producer, source/revision, timestamps and limitations; inferred data is not silently observed data. |
+| 22 | Graph data modeling | Stable, project-scoped nodes and typed edges support revision-aware traversal. |
+| 23 | Vector dimensions and model compatibility | Embeddings compare only when dimensions, model identity/version and project scope match. |
+| 24 | AI tool authorization | The AI may propose a tool call; policy validates it and the core enforces capability and scope. |
+| 25 | Human-in-the-loop approvals | Jira writes and other external mutations require an accountable human approval record. |
+
+The matrix is learning coverage, not evidence of product implementation. All product features remain PLANNED.
 
 Common mistakes include treating JSON validation as permission, using commit SHA for dirty state, claiming exactly-once delivery, storing secrets in SQLite settings, allowing generic IPC, and promoting AI inference to fact.
 

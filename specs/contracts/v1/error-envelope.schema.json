@@ -11,5 +11,7 @@
     "correlationId": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
     "retryable": {"type": "boolean"},
     "component": {"type": "string", "maxLength": 100}
-  }
+  },
+  "examples": [{"code": "PERMISSION_DENIED", "safeMessage": "Access denied", "correlationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "retryable": false}],
+  "x-invalidExamples": [{"code": "NOPE", "safeMessage": "", "correlationId": "bad", "retryable": "no"}]
 }

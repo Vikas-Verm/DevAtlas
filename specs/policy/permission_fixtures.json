@@ -1,0 +1,9 @@
+[
+  {"name": "same-project-read", "projectId": "p1", "requestedProjectId": "p1", "capability": "READ_SOURCE", "grantState": "ACTIVE", "expired": false, "approved": false, "expected": "ALLOW"},
+  {"name": "cross-project-read", "projectId": "p1", "requestedProjectId": "p2", "capability": "READ_SOURCE", "grantState": "ACTIVE", "expired": false, "approved": false, "expected": "DENY"},
+  {"name": "revoked-grant", "projectId": "p1", "requestedProjectId": "p1", "capability": "READ_SOURCE", "grantState": "REVOKED", "expired": false, "approved": false, "expected": "DENY"},
+  {"name": "expired-grant", "projectId": "p1", "requestedProjectId": "p1", "capability": "READ_SOURCE", "grantState": "ACTIVE", "expired": true, "approved": false, "expected": "DENY"},
+  {"name": "missing-capability", "projectId": "p1", "requestedProjectId": "p1", "capability": "WRITE_SOURCE", "grantState": "ACTIVE", "expired": false, "approved": false, "expected": "DENY"},
+  {"name": "jira-write-needs-approval", "projectId": "p1", "requestedProjectId": "p1", "capability": "WRITE_JIRA", "grantState": "ACTIVE", "expired": false, "approved": false, "expected": "REQUIRES_APPROVAL"},
+  {"name": "jira-write-approved", "projectId": "p1", "requestedProjectId": "p1", "capability": "WRITE_JIRA", "grantState": "ACTIVE", "expired": false, "approved": true, "expected": "ALLOW"}
+]
