@@ -38,7 +38,7 @@ The fixture is now included as the seventh pnpm workspace project under `fixture
 
 ## 4. Dependencies introduced
 
-Direct fixture dependencies are Express `5.3.0`, `@types/express` `5.0.6`, `@types/node` `24.19.4`, `tsx` `4.23.15`, TypeScript `5.9.3` and Vitest `4.1.12`, as resolved in `pnpm-lock.yaml`. No database, Docker image, AI dependency, model, paid API or external service was added. These packages use permissive/open-source licenses; exact license verification remains a package-audit follow-up rather than an invented claim in this report.
+Direct fixture dependencies are Express `5.3.0`, `@types/express` `5.0.6`, `@types/node` `24.19.4`, `tsx` `4.23.15`, TypeScript `5.9.3` and Vitest `4.1.12`, as resolved in `pnpm-lock.yaml`. The optional Allure experiment adds `allure-vitest` `3.15.0`, `allure-js-commons` `3.15.0` and Allure Report 3 package `allure` `3.33.0`. Official npm metadata declares Apache-2.0 for the Allure packages. Allure Vitest supports Node-based Vitest runs with Vitest >=1.3.0; Allure Report 3 requires Node >=22.18.0, so Node 24.15.0 is compatible. No Java, database, Docker image, AI dependency, model, paid API or external service was added.
 
 ## 5. Implemented endpoints
 
@@ -97,6 +97,8 @@ Exit code: 0. It ran blueprint validation, Phase 0.3 validation, 26 Python speci
 
 The fixture suite: 2 test files, 7 tests passed, 0 failed, exit code 0. The combined TypeScript suite: 19 tests passed (12 existing foundation tests plus 7 fixture tests), 0 failed, exit code 0. The historical Python suite: 26 passed, 0 failed, exit code 0. The fixture test is invoked twice by the current `check` composition (`pnpm test` and explicit `pnpm fixture:test`); both executions passed.
 
+Optional Allure verification: `PATH=/Users/apple/.nvm/versions/node/v24.15.0/bin:$PATH pnpm fixture:test:allure` exited 0 with 3 test files and 9 tests passed. It produced 13 ignored result/attachment files. `PATH=/Users/apple/.nvm/versions/node/v24.15.0/bin:$PATH pnpm fixture:report` generated `fixtures/express-demo/allure-report/index.html` successfully. The standard Vitest configuration excludes the Allure-only test file, so ordinary tests do not require the Allure reporter path; CI and `pnpm check` remain unchanged.
+
 Additional observed commands:
 
 | Command | Result |
@@ -121,9 +123,9 @@ Task #004 packages remained intact. The final check preserved the 45-module/1,02
 
 ## 12. Files changed
 
-Created: the fixture package source, tests, generator and README; `docs/PHASE_0_5_TRACEABILITY.md`; `docs/adr/ADR-0040-express-fixture.md`; `docs/learning/PHASE_0_5_EXPRESS_FIXTURE.md`; and this report.
+Created: the fixture package source, tests, generator and README; the optional Allure test/configuration files; `docs/PHASE_0_5_TRACEABILITY.md`; `docs/adr/ADR-0040-express-fixture.md`; `docs/adr/ADR-0041-optional-allure-fixture-reporting.md`; `docs/learning/PHASE_0_5_EXPRESS_FIXTURE.md`; and this report.
 
-Modified: `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `PROJECT_STATUS.md`, `fixtures/README.md` and `docs/PHASE_0_FIXTURE_PLAN.md`.
+Modified: `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.gitignore`, `eslint.config.js`, `PROJECT_STATUS.md`, `fixtures/README.md` and `docs/PHASE_0_FIXTURE_PLAN.md`. Generated Allure results/reports are ignored and untracked.
 
 ## 13. Product feature traceability
 
@@ -153,6 +155,8 @@ curl -X PATCH http://127.0.0.1:4100/api/users/user-001 -H 'content-type: applica
 curl -X PATCH 'http://127.0.0.1:4100/api/users/user-001?auditScenario=timing-failure' -H 'content-type: application/json' -d '{"credit_limit":3000}'
 pnpm fixture:test
 pnpm fixture:git /tmp/devatlas-express-history-owner
+pnpm fixture:test:allure
+pnpm fixture:report
 ```
 
 Stop the development server with Ctrl-C. The fixture does not require Electron, Docker or a database.
@@ -164,3 +168,7 @@ Perform a Phase 0 exit assessment: independently review the fixture evidence, ca
 ## 18. Commit and remote status
 
 Implementation commit: `837f2ab383e01cf4f665c2aaa4be205f84fbe723` (`feat(DEVATLAS-005): implement synthetic Express reference fixture`), followed by documentation-only verification commits. The branch was pushed successfully to `origin/feature/DEVATLAS-005-express-fixture`; the final local and remote tip SHA is returned separately with this report. GitHub’s public commit-status endpoint reported `pending` with zero status entries for the implementation commit; no remote CI result was available at report time. No merge was performed.
+
+## 19. Optional Allure addendum
+
+The experiment is deliberately fixture-local and optional. Its future architecture is: test runners → optional Allure adapter → normalized DevAtlas evidence → SQLite → native dashboard → optional Neo4j/AI analysis. This task does not implement the production result adapter or Testing Workbench UI. Allure result files and attachments remain untrusted local inputs; future ingestion must preserve redaction, project scope, path containment and local-first behavior. Generated `allure-results/` and `allure-report/` directories are ignored and were not committed. No new product module IDs or feature statuses were added.

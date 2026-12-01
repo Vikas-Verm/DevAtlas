@@ -10,10 +10,8 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
       .json({ error: { code: error.code, message: error.message }, correlationId });
     return;
   }
-  res
-    .status(500)
-    .json({
-      error: { code: 'AUDIT_NOT_READY', message: 'The audit record was not ready for lookup' },
-      correlationId,
-    });
+  res.status(500).json({
+    error: { code: 'AUDIT_NOT_READY', message: 'The audit record was not ready for lookup' },
+    correlationId,
+  });
 };

@@ -14,6 +14,8 @@
     "fixture:dev": "pnpm --filter @devatlas/express-demo dev",
     "fixture:build": "pnpm --filter @devatlas/express-demo build",
     "fixture:test": "pnpm --filter @devatlas/express-demo test",
+    "fixture:test:allure": "pnpm --filter @devatlas/express-demo test:allure",
+    "fixture:report": "pnpm --filter @devatlas/express-demo report",
     "fixture:git": "pnpm --filter @devatlas/express-demo exec tsx scripts/generate_git_history.ts",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",

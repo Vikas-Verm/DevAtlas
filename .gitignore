@@ -3,6 +3,8 @@ node_modules/
 dist/
 build/
 coverage/
+fixtures/express-demo/allure-results/
+fixtures/express-demo/allure-report/
 .vite/
 *.asar
 
