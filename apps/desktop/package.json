@@ -1,0 +1,27 @@
+{
+  "name": "@devatlas/desktop",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "dev": "vite --config vite.config.ts",
+    "build": "tsc -p tsconfig.main.json && vite build --config vite.config.ts",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@devatlas/configuration": "workspace:*",
+    "@devatlas/design-tokens": "workspace:*",
+    "quasar": "^2.18.5",
+    "vue": "^3.5.24"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.1",
+    "electron": "^42.11.16",
+    "sass": "^1.93.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.14"
+  }
+}

@@ -51,4 +51,4 @@ Start with MASTER_PRODUCT_BLUEPRINT.md. For development, follow START_WITH_CODEX
 - PROJECT_STATUS.md — initial implementation state
 - START_WITH_CODEX.md — start, resume and review prompts
 
-This is a documentation-only baseline, not working software. Detailed low-level class designs and per-feature executable tests are to be refined and verified in each slice. No paid APIs, third-party account access or production code required to start. `scripts/validate_blueprint.py` validates the reconciled scope without network access or third-party packages.
+Task #004 adds the first executable foundation while preserving the documentation and feature-register baseline. Use `docs/DEVELOPMENT_SETUP.md` for Node 24/pnpm setup. The contracts, design tokens, configuration, deterministic core policies and minimal secure desktop shell are executable; product capabilities remain planned unless independently verified. No paid APIs, AI models, graph/vector services, Jira connection or production source access is required.

@@ -18,4 +18,8 @@ Audit date: 2026-12-01 (Asia/Kolkata). This is the Task #002 re-audit. Read-only
 
 Feasibility: lightweight deterministic development is feasible with current Node/Python/Git tooling and no AI service. Neo4j, Qdrant and local LLM profiles are possible in principle but blocked from a responsible capacity claim by restricted RAM/CPU observations, low disk headroom and no benchmark. No software was installed, no container/model was started and no remote service was contacted.
 
-Re-audit conclusion: current storage is approximately 1 GiB lower than the previous recorded measurement, so no storage improvement is claimed. The difference may reflect filesystem/reporting variance; no cache cleanup or deletion was performed.
+## Task #004 owner-confirmed and measured observations
+
+The owner confirmed a MacBook Air, Apple Silicon ARM64, 8 GiB unified memory and 8 logical CPU cores. Owner terminal evidence reported `/dev/disk3s5`, 228 GiB total, 142 GiB used and 36 GiB available at `/System/Volumes/Data`. The owner also separately reported System Settings totals of 245.11 GB total, 203.32 GB used and 41.79 GB calculated remaining. These accounting methods are not equivalent. A current `df -h /System/Volumes/Data` before dependency installation showed 38 GiB available; after installing the foundation workspace it was rechecked and must be recorded in the Task #004 report. No cleanup or unrelated deletion was performed.
+
+Task #004 verified Node 24.15.0 is installed alongside older user-level Node versions, pnpm 11.25.0 is available, and the workspace uses the selected Node/pnpm pair. The foundation deliberately does not install AI libraries, models, Neo4j, Qdrant, Java, Docker services or Python AI environments.

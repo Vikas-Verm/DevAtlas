@@ -43,3 +43,6 @@ SQLite is canonical for local configuration, job state, evidence metadata and no
 ## Optional lifecycle
 
 Services start on demand, are health-checked, receive cancellation and bounded retries, and shut down in reverse dependency order. No external broker is required; Kafka, Redis and RabbitMQ are out of scope unless a measured later requirement justifies one.
+## Phase 0.4 implementation alignment
+
+The executable monorepo now follows the owner-approved `apps/desktop`, `services/core-engine`, `services/ai-engine`, and `packages/{contracts,design-tokens,configuration}` structure. The core remains a deterministic library in this increment; managed NestJS process supervision is future work. The AI service is optional and documentation-only. See `docs/MONOREPO_ARCHITECTURE.md`.

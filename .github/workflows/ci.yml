@@ -1,0 +1,44 @@
+name: DevAtlas foundation CI
+
+on:
+  push:
+    branches: [dev, stage, master, 'feature/**']
+  pull_request:
+    branches: [dev, stage, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devatlas-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Install pnpm
+        run: npm install --global pnpm@11.25.0
+      - name: Verify runtime toolchain
+        run: |
+          node --version
+          pnpm --version
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Blueprint validation
+        run: python3 scripts/validate_blueprint.py
+      - name: Phase 0.3 specification validation
+        run: python3 scripts/validate_phase03.py
+      - name: Existing Python tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Foundation checks
+        run: pnpm check

@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+docs/BASELINE_V1_0_MANIFEST.json
+docs/modules.json
+FEATURE_REGISTER.csv
+DevAtlas_Chat_Handover.md
+specs/contracts/v1

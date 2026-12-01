@@ -11,6 +11,8 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
 
+COPY_IGNORES = shutil.ignore_patterns(".git", "__pycache__", "node_modules", "dist", "coverage", ".vite")
+
 
 class Phase03SpecificationTests(unittest.TestCase):
     def schema(self, name):
@@ -95,7 +97,7 @@ class Phase03SpecificationTests(unittest.TestCase):
     def test_baseline_source_tampering_detected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree(ROOT, root, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            shutil.copytree(ROOT, root, dirs_exist_ok=True, ignore=COPY_IGNORES)
             manifest = root / "docs/BASELINE_V1_0_MANIFEST.json"
             manifest.write_text(manifest.read_text(encoding="utf-8").replace("26e194", "00e194", 1), encoding="utf-8")
             self.assertIn("blueprint validator failed", MODULE.validate(root))
@@ -103,7 +105,7 @@ class Phase03SpecificationTests(unittest.TestCase):
     def test_unauthorized_verified_promotion_detected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree(ROOT, root, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            shutil.copytree(ROOT, root, dirs_exist_ok=True, ignore=COPY_IGNORES)
             register = root / "FEATURE_REGISTER.csv"
             text = register.read_text(encoding="utf-8")
             lines = text.splitlines()
@@ -121,7 +123,7 @@ class Phase03SpecificationTests(unittest.TestCase):
     def test_incorrect_jira_id_detected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree(ROOT, root, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            shutil.copytree(ROOT, root, dirs_exist_ok=True, ignore=COPY_IGNORES)
             register = root / "FEATURE_REGISTER.csv"
             text = register.read_text(encoding="utf-8").replace("45.32,Optional Jira", "45.99,Optional Jira", 1)
             register.write_text(text, encoding="utf-8")
