@@ -163,4 +163,4 @@ Perform a Phase 0 exit assessment: independently review the fixture evidence, ca
 
 ## 18. Commit and remote status
 
-Implementation commit: `837f2ab383e01cf4f665c2aaa4be205f84fbe723` (`feat(DEVATLAS-005): implement synthetic Express reference fixture`). It was pushed successfully to `origin/feature/DEVATLAS-005-express-fixture`, and local `HEAD` equals the remote-tracking SHA. GitHub’s public commit-status endpoint currently reports `pending` with zero status entries; no remote CI result was available at report time. No merge was performed.
+Implementation commit: `837f2ab383e01cf4f665c2aaa4be205f84fbe723` (`feat(DEVATLAS-005): implement synthetic Express reference fixture`). Documentation follow-up commit: `954df6bc2a964ec09f69fd713fffc17b0cfb75d8`. The branch was pushed successfully to `origin/feature/DEVATLAS-005-express-fixture`, and local `HEAD` equals the remote-tracking SHA `954df6bc2a964ec09f69fd713fffc17b0cfb75d8`. GitHub’s public commit-status endpoint reported `pending` with zero status entries for the implementation commit; no remote CI result was available at report time. No merge was performed.
