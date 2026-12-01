@@ -244,4 +244,4 @@ The historical Phase 0.2 label is already complete in this repository; no Phase 
 
 ## Q. Final Git evidence
 
-Final verified state: branch `feature/DEVATLAS-003-data-contracts`; local HEAD and remote feature SHA `31f6f6c8d43b0f3ab06cb535f7e43474d60e20b3`; `origin/dev` remains `8d9aae787dd36aee5a2790193474cf4f64a99612`. The remediation commit and final report-verification commit were pushed successfully. The working tree was clean immediately after the final push. No merge, force-push, reset, or promotion was performed. The attempted PR lookup returned no accessible Task #003 PR.
+Final verified state: branch `feature/DEVATLAS-003-data-contracts`; `origin/dev` remains `8d9aae787dd36aee5a2790193474cf4f64a99612`; the remediation and report-only commits were pushed successfully and the working tree was clean after verification. The exact SHA of the final commit carrying this report is returned in the final handoff, because embedding a commit’s own SHA in its contents would necessarily change that SHA. No merge, force-push, reset, or promotion was performed. The attempted PR lookup returned no accessible Task #003 PR.
