@@ -23,10 +23,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.25.0
+      - name: Install pnpm
+        run: npm install --global pnpm@11.25.0
+      - name: Verify runtime toolchain
+        run: |
+          node --version
+          pnpm --version
       - name: Install JavaScript dependencies
         run: pnpm install --frozen-lockfile
       - uses: actions/setup-python@v5
