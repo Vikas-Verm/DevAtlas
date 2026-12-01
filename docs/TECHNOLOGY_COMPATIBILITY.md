@@ -18,6 +18,10 @@ Status: preliminary planning evidence, re-audited 2026-12-01. Not an approval to
 | OpenTelemetry | Optional local observability | UNVERIFIED | SDK/runtime alignment | Apache-2.0 ecosystem; audit exporters | No | Official docs: https://opentelemetry.io/docs/ UNVERIFIED |
 | Docker Desktop | Optional local services | 28.5.1 | Storage/resource profile | Commercial use terms depend on organization size/use; review before team rollout | No | Docker terms/docs: https://docs.docker.com/subscription/ UNVERIFIED |
 
+## Task #004 verified selection
+
+Node.js `24.15.0` is selected through `.node-version`; pnpm `11.25.0` is selected in `package.json`. The installed ARM64 toolchain passed TypeScript, lint, format, Vitest and workspace build checks. Electron `39.8.10`, Vue `3.5.25`, Quasar `2.36.0`, Vite `7.3.1` and Sass `1.97.3` built on the local machine. Electron embeds its own Node runtime; this does not claim packaging or GUI startup compatibility on every platform.
+
 ## Runtime recommendations
 
 | Area | Candidate | Recommendation/status |

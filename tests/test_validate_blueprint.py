@@ -1,6 +1,7 @@
 import csv
 import importlib.util
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,8 +23,7 @@ class BlueprintValidationTests(unittest.TestCase):
                 continue
             target = destination / source.name
             if source.is_dir():
-                import shutil
-                shutil.copytree(source, target)
+                shutil.copytree(source, target, ignore=shutil.ignore_patterns("node_modules", "dist", "coverage", ".vite", "__pycache__"))
             else:
                 target.write_bytes(source.read_bytes())
         return temp, destination

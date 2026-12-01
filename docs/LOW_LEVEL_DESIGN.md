@@ -28,3 +28,6 @@ Status: Phase 0.3 specification; proposed implementation contracts, not runtime 
 | Configuration | Validate profiles/policy | config → effective policy | local settings | schema package; no secrets in files | invalid config rejected | config tests; 7.16 |
 
 Dependency direction is inward: adapters implement contracts owned by the core; UI depends on preload contracts; projections depend on canonical records; AI depends on approved redacted evidence. No boundary can elevate an inferred result to observed evidence.
+## Phase 0.4 executable boundary
+
+The first implementation contains pure contract validation, configuration, permission/path policy, job/evidence/projection invariants and a secure desktop boundary. Filesystem realpath checks, persistence, workers, graph/vector adapters and AI remain deferred. This preserves the distinction between reusable foundation implementation and complete product features.
