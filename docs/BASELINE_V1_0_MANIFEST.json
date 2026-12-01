@@ -1,0 +1,16 @@
+{
+  "manifestVersion": "1.0",
+  "baselineName": "DevAtlas V1.0 feature catalogue recovered from handover",
+  "sourceFile": "DevAtlas_Chat_Handover.md",
+  "sourceSha256": "26e194037473c3f0b717147590d40b8b40e7b310db7f4d9e708ca5831046c5d7",
+  "extraction": {
+    "startMarker": "## Source document: `docs/FEATURE_CATALOGUE.md` (V1.0)",
+    "endMarker": "## Source document: `docs/ENGINEERING_SPEC.md` (V1.0)",
+    "featurePattern": "- **<module>.<feature>** <requirement>",
+    "method": "Read the handover appendix between the two markers and extract each numbered requirement line; compare IDs and requirement text against the reconciled CSV and catalogue."
+  },
+  "moduleCount": 44,
+  "entryCount": 994,
+  "idPrefixRange": ["1", "44"],
+  "independence": "This manifest is based on the preserved handover appendix, not the reconciled CSV or catalogue. The validator checks the source hash and extracts the baseline at validation time."
+}

@@ -1,0 +1,47 @@
+# JavaScript and Electron
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.asar
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# Local runtime state
+*.sqlite
+*.sqlite3
+*.db
+neo4j/data/
+neo4j/logs/
+qdrant/storage/
+models/
+model-cache/
+embedding-cache/
+traces/
+logs/
+tmp/
+temp/
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
