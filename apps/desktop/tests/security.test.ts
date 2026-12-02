@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import {
+  getApprovedDevelopmentRendererUrl,
+  isAllowedDevelopmentNavigation,
+} from '../src/main/renderer-url.js';
 
 describe('desktop boundary policy', () => {
   it('documents the restricted preload surface', () => {
@@ -11,5 +15,28 @@ describe('desktop boundary policy', () => {
     expect(source).toContain('DEVATLAS_RENDERER_URL');
     expect(source).toContain('loadURL');
     expect(source).toContain('loadFile');
+  });
+
+  it('keeps privileged Electron controls independent from branding assets', () => {
+    const source = readFileSync(new URL('../src/main/main.ts', import.meta.url), 'utf8');
+    expect(source).toContain('contextIsolation: true');
+    expect(source).toContain('sandbox: true');
+    expect(source).toContain('nodeIntegration: false');
+    expect(source).toContain('webSecurity: true');
+    expect(source).toContain("action: 'deny'");
+  });
+
+  it('accepts only loopback HTTP renderer URLs and same-origin navigation', () => {
+    expect(getApprovedDevelopmentRendererUrl('http://127.0.0.1:5173')?.origin).toBe(
+      'http://127.0.0.1:5173',
+    );
+    expect(getApprovedDevelopmentRendererUrl('https://example.com')).toBeUndefined();
+    expect(getApprovedDevelopmentRendererUrl('http://user:pass@127.0.0.1:5173')).toBeUndefined();
+    expect(isAllowedDevelopmentNavigation('http://127.0.0.1:5173', 'http://127.0.0.1:5173/')).toBe(
+      true,
+    );
+    expect(isAllowedDevelopmentNavigation('http://127.0.0.1:5173', 'https://example.com/')).toBe(
+      false,
+    );
   });
 });

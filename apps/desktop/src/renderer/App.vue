@@ -25,12 +25,22 @@ onMounted(async () => {
 <template>
   <div class="shell">
     <header class="toolbar">
-      <div class="wordmark">Dev<span>Atlas</span></div>
+      <div class="wordmark" aria-label="DevAtlas AI">
+        <img src="/branding/devatlas-logo.png" alt="" />
+        <span>Dev<span>Atlas</span> <small>AI</small></span>
+      </div>
       <div class="toolbar-title">Engineering intelligence workspace</div>
       <div class="toolbar-state">Local-first · Read-only</div>
     </header>
     <div class="body" :class="{ 'sidebar-collapsed': collapsed }">
       <aside class="sidebar" :class="{ collapsed }">
+        <div class="brand-header">
+          <img src="/branding/devatlas-logo.png" alt="DevAtlas AI" />
+          <div v-if="!collapsed" class="brand-copy">
+            <strong>DevAtlas AI</strong>
+            <span>See it execute.</span>
+          </div>
+        </div>
         <button
           class="collapse"
           type="button"
@@ -53,8 +63,11 @@ onMounted(async () => {
       </aside>
       <main class="workspace">
         <div class="welcome">
+          <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
           <p class="eyebrow">WELCOME</p>
-          <h1>No project connected</h1>
+          <h1>DevAtlas AI</h1>
+          <p class="tagline">Don't just read your code. See it execute.</p>
+          <h2>No project connected</h2>
           <p>
             Connect a local project when the workspace foundation is ready. DevAtlas has not indexed
             source files or attached a runtime session.
@@ -123,9 +136,23 @@ button {
   background: var(--da-color-sidebar);
 }
 .wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--da-color-primary);
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+.wordmark img {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.wordmark small {
+  color: var(--da-color-primary);
+  font-size: 10px;
+  letter-spacing: 0.12em;
 }
 .wordmark span {
   color: var(--da-color-text-primary);
@@ -163,6 +190,38 @@ button {
 .sidebar {
   overflow-y: auto;
   overflow-x: hidden;
+}
+.brand-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 12px;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.brand-header img {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.brand-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.brand-copy strong {
+  color: var(--da-color-text-primary);
+  font-size: 13px;
+}
+.brand-copy span {
+  color: var(--da-color-text-secondary);
+  font-size: 10px;
+}
+.sidebar.collapsed .brand-header {
+  justify-content: center;
+  padding-inline: 8px;
 }
 .collapse {
   float: right;
@@ -225,6 +284,15 @@ button {
   max-width: 620px;
   width: min(100%, 620px);
 }
+.welcome-logo {
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 1px var(--da-color-border),
+    0 12px 32px rgb(0 0 0 / 28%);
+}
 .eyebrow {
   color: var(--da-color-primary);
   font-size: 12px;
@@ -233,6 +301,16 @@ button {
 .welcome h1 {
   font-size: 40px;
   margin: 8px 0 16px;
+}
+.welcome h2 {
+  margin: 28px 0 10px;
+  font-size: 18px;
+}
+.tagline {
+  margin: -8px 0 0;
+  color: var(--da-color-primary) !important;
+  font-family: var(--da-font-code);
+  font-size: 13px;
 }
 .welcome p:not(.eyebrow) {
   color: var(--da-color-text-secondary);
