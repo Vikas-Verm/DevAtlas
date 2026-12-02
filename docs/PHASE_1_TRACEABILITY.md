@@ -6,4 +6,4 @@
 | 1.17       | Read-only connections    | `services/core-engine/src/workspace.ts` (`READ_SOURCE`, `readOnly: true`), revocation tests                                                               | IMPLEMENTED_UNVERIFIED pending manual desktop acceptance |
 | 1.18       | Exclusion rules boundary | No scanning or exclusion execution in Task #007; no source access API exposed                                                                             | DEFERRED to later discovery increment                    |
 
-Task #007 intentionally does not implement persistence, source traversal, module registry, indexing, AI, Jira or production filesystem enforcement. All other product features remain PLANNED.
+Task #007 intentionally does not implement persistence, source traversal, module registry, indexing, AI, Jira or production filesystem enforcement. Task #008 implements only the 1.12, 1.13, 1.16 and 1.19 workspace metadata persistence slice behind a transitional storage adapter; production SQLite migration, source observations and the module registry remain future work. All other product features remain PLANNED.
