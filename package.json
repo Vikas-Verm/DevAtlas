@@ -11,6 +11,12 @@
   "scripts": {
     "dev": "pnpm dev:desktop",
     "dev:desktop": "node scripts/dev_desktop.mjs",
+    "fixture:dev": "pnpm --filter @devatlas/express-demo dev",
+    "fixture:build": "pnpm --filter @devatlas/express-demo build",
+    "fixture:test": "pnpm --filter @devatlas/express-demo test",
+    "fixture:test:allure": "pnpm --filter @devatlas/express-demo test:allure",
+    "fixture:report": "pnpm --filter @devatlas/express-demo report",
+    "fixture:git": "pnpm --filter @devatlas/express-demo exec tsx scripts/generate_git_history.ts",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint .",
@@ -23,7 +29,7 @@
     "validate:blueprint": "python3 scripts/validate_blueprint.py",
     "validate:specs": "python3 scripts/validate_phase03.py",
     "test:specs": "python3 -m unittest discover -s tests -v",
-    "check": "pnpm validate:blueprint && pnpm validate:specs && pnpm test:specs && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm validate:blueprint && pnpm validate:specs && pnpm test:specs && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm fixture:test && pnpm build"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

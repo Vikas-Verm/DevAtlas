@@ -3,6 +3,8 @@ node_modules/
 dist/
 build/
 coverage/
+fixtures/express-demo/allure-results/
+fixtures/express-demo/allure-report/
 .vite/
 *.asar
 
@@ -33,7 +35,7 @@ secrets.json
 neo4j/data/
 neo4j/logs/
 qdrant/storage/
-models/
+/models/
 model-cache/
 embedding-cache/
 traces/
