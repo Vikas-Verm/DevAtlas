@@ -12,4 +12,13 @@ describe('desktop boundary policy', () => {
     expect(source).toContain('loadURL');
     expect(source).toContain('loadFile');
   });
+
+  it('keeps privileged Electron controls independent from branding assets', () => {
+    const source = readFileSync(new URL('../src/main/main.ts', import.meta.url), 'utf8');
+    expect(source).toContain('contextIsolation: true');
+    expect(source).toContain('sandbox: true');
+    expect(source).toContain('nodeIntegration: false');
+    expect(source).toContain('webSecurity: true');
+    expect(source).toContain("action: 'deny'");
+  });
 });

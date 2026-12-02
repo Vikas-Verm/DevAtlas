@@ -12,6 +12,18 @@ describe('stable source evidence', () => {
     expect(app).toContain("app.use('/api', createUserRouter");
     expect(route).toContain("router.patch('/users/:id'");
     expect(service).toContain('updateUser');
-    expect(existsSync(resolve(root, 'dist/src/server.js.map'))).toBe(true);
+    const mapPath = resolve(root, 'dist/src/server.js.map');
+    expect(existsSync(mapPath)).toBe(true);
+    const sourceMap = JSON.parse(readFileSync(mapPath, 'utf8')) as {
+      file: string;
+      sources: string[];
+      mappings: string;
+    };
+    expect(sourceMap.file).toBe('server.js');
+    expect(sourceMap.sources).toContain('../../src/server.ts');
+    expect(sourceMap.mappings.length).toBeGreaterThan(20);
+    expect(readFileSync(resolve(root, 'dist/src/server.js'), 'utf8')).toContain(
+      'sourceMappingURL=server.js.map',
+    );
   });
 });
