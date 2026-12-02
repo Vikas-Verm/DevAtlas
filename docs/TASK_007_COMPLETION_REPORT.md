@@ -28,11 +28,16 @@ Decision record: `docs/adr/ADR-0043-workspace-selection-and-session-grants.md`. 
 
 Targeted results before the final full check:
 
-| Command                                    | Result                 |
-| ------------------------------------------ | ---------------------- |
-| `pnpm --filter @devatlas/core-engine test` | exit 0; 6 tests passed |
-| `pnpm --filter @devatlas/desktop test`     | exit 0; 9 tests passed |
-| core/desktop typechecks                    | exit 0                 |
+| Command                                    | Result                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `pnpm --filter @devatlas/core-engine test` | exit 0; 6 tests passed                                                                     |
+| `pnpm --filter @devatlas/desktop test`     | exit 0; 9 tests passed                                                                     |
+| core/desktop typechecks                    | exit 0                                                                                     |
+| `pnpm fixture:test:allure`                 | exit 0; 13 tests passed                                                                    |
+| `pnpm fixture:report`                      | exit 0; optional HTML report generated                                                     |
+| `pnpm check`                               | exit 0; 26 Python and 34 TypeScript tests passed; lint, format, typecheck and build passed |
+
+The 34 standard TypeScript tests comprise 2 configuration, 3 contracts, 3 design-token, 6 core-engine, 9 desktop and 11 fixture tests. The pre-existing 52 standard tests remain represented by the original 26 Python and 26 TypeScript assertions; Task #007 adds eight focused tests without weakening them. The fixture continues to execute once through recursive `pnpm test`; no explicit duplicate fixture command was added to `pnpm check`.
 
 Coverage includes native dialog cancellation, strict payload/version rejection, missing/non-directory/access-denied paths, canonical duplicate detection, multiple roots, symlink-alias normalization, session binding, unknown/wrong-scope/revoked grants, cleanup, unauthorized frames, remote/file-origin restrictions and production renderer URL policy. GUI/manual selection was not executed in this headless verification context.
 
@@ -53,3 +58,10 @@ In the standalone Electron window, click **Connect local folder**, select `fixtu
 Blueprint and foundation scope remains unchanged: 45 modules, 1,026 entries, 994 original IDs, 32 Jira IDs, 25 specialized agents, 18 phases and 20 contracts. Optional Allure, the Express fixture and official branding remain intact. Task #008 persistence, Task #009 bounded observations and Task #011 module registry were not started.
 
 Final commit SHA, push verification and remote CI status are added after final validation. Proposed PR title: `feat(DEVATLAS-007): implement secure workspace selection and folder grants` targeting `dev`.
+
+## Final validation evidence
+
+- Implementation commit: `bebed583aa29f5a1a6bdb0c8638cc87da1360d87`.
+- A fresh detached worktree at that exact SHA completed `pnpm install --frozen-lockfile` and `pnpm check` with exit code 0, producing the same 26 Python and 34 standard TypeScript passing tests and successful builds.
+- GitHub Actions `foundation` for that SHA completed successfully: run `46832292168`, job `143292105583`.
+- The branch was pushed to `origin/feature/DEVATLAS-007-workspace-selection`. A later report-only documentation commit may change the branch tip; the final branch SHA is reported separately with push verification.
