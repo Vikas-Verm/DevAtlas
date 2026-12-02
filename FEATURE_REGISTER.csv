@@ -1,5 +1,5 @@
 id,module,requirement,priority,phase,status,acceptance_test,evidence
-1.01,Project connectivity and workspace,Connect local folder,P0,1,PLANNED,,
+1.01,Project connectivity and workspace,Connect local folder,P0,1,IMPLEMENTED_UNVERIFIED,workspace IPC and desktop manual folder selection,docs/TASK_007_COMPLETION_REPORT.md;apps/desktop/tests/workspace-ipc.test.ts
 1.02,Project connectivity and workspace,Connect multiple folders,P0,1,PLANNED,,
 1.03,Project connectivity and workspace,Connect frontend/backend repositories,P0,1,PLANNED,,
 1.04,Project connectivity and workspace,Connect microservices/workflows,P0,1,PLANNED,,
@@ -15,7 +15,7 @@ id,module,requirement,priority,phase,status,acceptance_test,evidence
 1.14,Project connectivity and workspace,Watch local files,P0,1,PLANNED,,
 1.15,Project connectivity and workspace,Incremental synchronization,P0,1,PLANNED,,
 1.16,Project connectivity and workspace,Project settings,P0,1,PLANNED,,
-1.17,Project connectivity and workspace,Read-only connections,P0,1,PLANNED,,
+1.17,Project connectivity and workspace,Read-only connections,P0,1,IMPLEMENTED_UNVERIFIED,session-bound READ_SOURCE grant and revocation tests,docs/TASK_007_COMPLETION_REPORT.md;services/core-engine/tests/workspace.test.ts
 1.18,Project connectivity and workspace,Exclusion rules,P0,1,PLANNED,,
 1.19,Project connectivity and workspace,Workspace backup/restore,P0,1,PLANNED,,
 1.20,Project connectivity and workspace,Connection health,P0,1,PLANNED,,

@@ -1,5 +1,23 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+
+type ProjectRole = 'FRONTEND' | 'BACKEND' | 'FULL_STACK' | 'OTHER';
+interface ProjectSession {
+  projectId: string;
+  workspaceId: string;
+  name: string;
+  role: ProjectRole;
+  state: 'ACTIVE' | 'STALE' | 'ARCHIVED';
+  sessionState: 'ACTIVE' | 'REVOKED';
+  grantId: string;
+}
+interface WorkspaceState {
+  workspace?: { workspaceId: string; name: string; state: string };
+  projects: ProjectSession[];
+  activeProjectCount: number;
+  registeredProjectCount: number;
+  readOnly: true;
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -8,6 +26,27 @@ const metadata = ref<{
   aiEnabled: boolean;
   jiraConnected: boolean;
 } | null>(null);
+const workspaceState = ref<WorkspaceState>({
+  projects: [],
+  activeProjectCount: 0,
+  registeredProjectCount: 0,
+  readOnly: true,
+});
+const workspaceName = ref('Local workspace');
+const projectName = ref('');
+const projectRole = ref<ProjectRole>('OTHER');
+const operationMessage = ref('');
+const operationError = ref('');
+const isConnecting = ref(false);
+const desktopAvailable = ref(false);
+const showAddProject = ref(false);
+const activeProjectCount = computed(() => workspaceState.value.activeProjectCount);
+const requiredBridgeMethods = [
+  'getMetadata',
+  'selectFolder',
+  'listWorkspace',
+  'disconnectProject',
+] as const;
 const groups = [
   { label: 'Workspace', icon: '⌂' },
   { label: 'Intelligence', icon: '✦' },
@@ -18,8 +57,136 @@ const groups = [
   { label: 'Administration', icon: '⚙' },
 ];
 onMounted(async () => {
-  if (window.devatlas) metadata.value = await window.devatlas.getMetadata();
+  const bridge = getDesktopBridge();
+  if (!bridge) {
+    operationError.value =
+      'Desktop bridge unavailable. Launch `pnpm dev:desktop`; browser preview cannot open local folders.';
+    return;
+  }
+  desktopAvailable.value = true;
+  metadata.value = await bridge.getMetadata();
+  await refreshWorkspace();
 });
+
+function getDesktopBridge(): Window['devatlas'] | undefined {
+  const bridge = window.devatlas;
+  if (!bridge) return undefined;
+  return requiredBridgeMethods.every((method) => typeof bridge[method] === 'function')
+    ? bridge
+    : undefined;
+}
+
+async function refreshWorkspace(): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge) return;
+  try {
+    workspaceState.value = (await bridge.listWorkspace()) as WorkspaceState;
+  } catch {
+    operationError.value = 'The workspace session could not be read.';
+  }
+}
+
+async function connectProject(): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge || isConnecting.value) return;
+  isConnecting.value = true;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    const result = (await bridge.selectFolder({
+      ...(workspaceState.value.registeredProjectCount === 0
+        ? { workspaceName: workspaceName.value }
+        : {}),
+      ...(projectName.value.trim() ? { projectName: projectName.value.trim() } : {}),
+      role: projectRole.value,
+    })) as {
+      status?: string;
+      code?: string;
+      state?: WorkspaceState;
+      project?: ProjectSession;
+    };
+    if (result.status === 'CANCELLED') operationMessage.value = 'Folder selection cancelled.';
+    else if (result.status === 'DUPLICATE')
+      operationError.value = `${result.project?.name ?? 'That project'} is already connected to this workspace.`;
+    else if (result.status === 'RECONNECT_REQUIRED')
+      operationError.value = `${result.project?.name ?? 'That project'} was disconnected. Use Reconnect to authorize its folder again.`;
+    else if (result.status === 'ERROR' && result.code === 'WORKSPACE_NAME_MISMATCH')
+      operationError.value = `This session uses workspace "${workspaceState.value.workspace?.name ?? 'Local workspace'}". New projects are added to that workspace automatically.`;
+    else if (result.status === 'ERROR' && result.code === 'RECONNECT_ROOT_MISMATCH')
+      operationError.value = 'Select the original project folder to reconnect this project.';
+    else if (result.status === 'ERROR')
+      operationError.value = `Folder selection failed: ${result.code ?? 'unknown error'}.`;
+    else if ((result.status === 'REGISTERED' || result.status === 'RECONNECTED') && result.state) {
+      workspaceState.value = result.state;
+      projectName.value = '';
+      showAddProject.value = false;
+      operationMessage.value =
+        result.status === 'RECONNECTED'
+          ? 'Project reconnected with a new read-only grant for this desktop session.'
+          : 'Project connected for this desktop session only.';
+    } else operationError.value = 'The desktop returned an invalid workspace response.';
+  } catch {
+    operationError.value = 'The folder could not be connected.';
+  } finally {
+    isConnecting.value = false;
+  }
+}
+
+function beginAddProject(): void {
+  operationMessage.value = '';
+  operationError.value = '';
+  projectName.value = '';
+  projectRole.value = 'OTHER';
+  showAddProject.value = true;
+}
+
+async function reconnectProject(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge || isConnecting.value) return;
+  isConnecting.value = true;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    const result = (await bridge.selectFolder({
+      workspaceName: workspaceState.value.workspace?.name ?? workspaceName.value,
+      projectName: project.name,
+      role: project.role,
+      reconnectProjectId: project.projectId,
+    })) as { status?: string; code?: string; state?: WorkspaceState };
+    if (result.status === 'CANCELLED')
+      operationMessage.value = 'Reconnection cancelled; project state unchanged.';
+    else if (result.status === 'RECONNECTED' && result.state) {
+      workspaceState.value = result.state;
+      operationMessage.value = `${project.name} reconnected with a new read-only grant.`;
+    } else if (result.status === 'ERROR' && result.code === 'RECONNECT_ROOT_MISMATCH') {
+      operationError.value = 'Select the original project folder to reconnect this project.';
+    } else if (result.status === 'DUPLICATE') {
+      operationError.value = `${project.name} is already connected to this workspace.`;
+    } else {
+      operationError.value = `Reconnection failed: ${result.code ?? 'unknown error'}.`;
+    }
+  } catch {
+    operationError.value = 'The project could not be reconnected.';
+  } finally {
+    isConnecting.value = false;
+  }
+}
+
+async function disconnectProject(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge) return;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    workspaceState.value = (await bridge.disconnectProject({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+    })) as WorkspaceState;
+    operationMessage.value = `${project.name} disconnected; its read-only grant was revoked.`;
+  } catch {
+    operationError.value = 'The project could not be disconnected.';
+  }
+}
 </script>
 
 <template>
@@ -62,25 +229,137 @@ onMounted(async () => {
         </nav>
       </aside>
       <main class="workspace">
-        <div class="welcome">
-          <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
-          <p class="eyebrow">WELCOME</p>
-          <h1>DevAtlas AI</h1>
-          <p class="tagline">Don't just read your code. See it execute.</p>
-          <h2>No project connected</h2>
-          <p>
-            Connect a local project when the workspace foundation is ready. DevAtlas has not indexed
-            source files or attached a runtime session.
-          </p>
-          <div class="status-grid">
-            <div><strong>AI</strong><span>Disabled</span></div>
-            <div><strong>Jira</strong><span>Not connected</span></div>
-            <div><strong>Source</strong><span>Read-only</span></div>
+        <template v-if="!workspaceState.registeredProjectCount">
+          <header class="workspace-header empty-header">
+            <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
+            <p class="eyebrow">WELCOME</p>
+            <h1>DevAtlas AI</h1>
+            <p class="tagline">Don't just read your code. See it execute.</p>
+          </header>
+          <div class="project-content">
+            <div class="welcome">
+              <h2>Connect your first project</h2>
+              <p>
+                Select a local folder to register a read-only session grant. DevAtlas will not index
+                source files or attach a runtime session in this increment.
+              </p>
+              <form class="connect-form" @submit.prevent="connectProject">
+                <label>Workspace name<input v-model="workspaceName" maxlength="120" /></label>
+                <label
+                  >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
+                /></label>
+                <label
+                  >Project role<select v-model="projectRole">
+                    <option value="OTHER">Other</option>
+                    <option value="FRONTEND">Frontend</option>
+                    <option value="BACKEND">Backend</option>
+                    <option value="FULL_STACK">Full-stack</option>
+                  </select></label
+                >
+                <button
+                  class="primary-action"
+                  type="submit"
+                  :disabled="isConnecting || !desktopAvailable"
+                >
+                  {{ isConnecting ? 'Waiting for folder…' : 'Connect local folder' }}
+                </button>
+              </form>
+            </div>
           </div>
-          <small v-if="metadata"
-            >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
-          >
-        </div>
+        </template>
+        <template v-else>
+          <header class="workspace-header registered-header">
+            <div>
+              <p class="eyebrow">WORKSPACE</p>
+              <h1>{{ workspaceState.workspace?.name ?? 'Local workspace' }}</h1>
+              <p class="session-note">Session-only · Read-only access</p>
+            </div>
+            <div class="project-counts" aria-label="Project counts">
+              <strong
+                >{{ workspaceState.registeredProjectCount }} registered ·
+                {{ activeProjectCount }} active</strong
+              >
+              <span>Canonical folders authorized in this session</span>
+            </div>
+          </header>
+          <div class="project-content">
+            <div class="welcome">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">PROJECTS</p>
+                  <h2>Registered projects</h2>
+                </div>
+                <button class="secondary-action" type="button" @click="beginAddProject">
+                  Add project
+                </button>
+              </div>
+              <div class="project-list" aria-label="Registered projects">
+                <article
+                  v-for="project in workspaceState.projects"
+                  :key="project.projectId"
+                  class="project-card"
+                >
+                  <div>
+                    <strong>{{ project.name }}</strong>
+                    <span
+                      >{{ project.role.replace('_', ' ') }} ·
+                      {{
+                        project.sessionState === 'ACTIVE'
+                          ? 'Read-only grant active'
+                          : 'Grant revoked'
+                      }}</span
+                    >
+                  </div>
+                  <button
+                    v-if="project.sessionState === 'ACTIVE'"
+                    type="button"
+                    @click="disconnectProject(project)"
+                  >
+                    Disconnect
+                  </button>
+                  <button v-else type="button" @click="reconnectProject(project)">Reconnect</button>
+                </article>
+              </div>
+              <form v-if="showAddProject" class="connect-form" @submit.prevent="connectProject">
+                <p class="form-heading">Add a project to {{ workspaceState.workspace?.name }}</p>
+                <label
+                  >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
+                /></label>
+                <label
+                  >Project role<select v-model="projectRole">
+                    <option value="OTHER">Other</option>
+                    <option value="FRONTEND">Frontend</option>
+                    <option value="BACKEND">Backend</option>
+                    <option value="FULL_STACK">Full-stack</option>
+                  </select></label
+                >
+                <button
+                  class="primary-action"
+                  type="submit"
+                  :disabled="isConnecting || !desktopAvailable"
+                >
+                  {{ isConnecting ? 'Waiting for folder…' : 'Choose folder and connect' }}
+                </button>
+              </form>
+              <p v-if="operationMessage" class="operation-message" role="status">
+                {{ operationMessage }}
+              </p>
+              <p v-if="operationError" class="operation-error" role="alert">{{ operationError }}</p>
+              <div class="status-grid">
+                <div><strong>AI</strong><span>Disabled</span></div>
+                <div><strong>Jira</strong><span>Not connected</span></div>
+                <div><strong>Source</strong><span>Read-only</span></div>
+              </div>
+              <small v-if="metadata"
+                >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
+              >
+            </div>
+          </div>
+          <div class="workspace-brand-mark" aria-label="DevAtlas AI">
+            <img src="/branding/devatlas-logo.png" alt="" />
+            <span>DevAtlas AI</span>
+          </div>
+        </template>
       </main>
       <aside class="inspector" aria-label="Inspector">
         <h2>Inspector</h2>
@@ -91,7 +370,11 @@ onMounted(async () => {
       <span>Activity panel · Planned</span>
     </section>
     <footer class="statusbar">
-      <span>Ready for local setup</span><span>0 connected projects</span>
+      <span>{{ workspaceState.readOnly ? 'Read-only session' : 'Session unavailable' }}</span>
+      <span
+        >{{ workspaceState.registeredProjectCount }} registered ·
+        {{ activeProjectCount }} active</span
+      >
     </footer>
   </div>
 </template>
@@ -232,7 +515,7 @@ button {
   cursor: pointer;
 }
 .sidebar nav {
-  padding: 24px 12px;
+  padding: 10px 12px 16px;
   clear: both;
 }
 .nav-group h2,
@@ -274,15 +557,66 @@ button {
 .workspace {
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: start;
+  justify-items: center;
+  gap: 14px;
+  padding: 20px 40px 12px;
+}
+.workspace-header,
+.project-content {
+  min-width: 0;
+  width: min(100%, 620px);
+}
+.workspace-header {
+  flex: 0 0 auto;
+}
+.empty-header {
+  text-align: center;
+}
+.registered-header {
   display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 48px;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  width: min(100%, 760px);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.registered-header h1 {
+  margin: 2px 0 0;
+  font-size: 26px;
+}
+.session-note,
+.project-counts span {
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.session-note {
+  margin: 5px 0 0;
+}
+.project-counts {
+  display: grid;
+  gap: 4px;
+  text-align: right;
+}
+.project-counts strong {
+  color: var(--da-color-primary);
+  font-size: 14px;
+}
+.project-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.workspace-header .welcome-logo {
+  display: block;
+  margin: 0 auto;
 }
 .welcome {
-  max-width: 620px;
-  width: min(100%, 620px);
+  width: 100%;
 }
 .welcome-logo {
   width: 88px;
@@ -298,15 +632,43 @@ button {
   font-size: 12px;
   letter-spacing: 0.12em;
 }
-.welcome h1 {
+.workspace-header h1 {
   font-size: 40px;
   margin: 8px 0 16px;
 }
 .welcome h2 {
-  margin: 28px 0 10px;
+  margin: 0;
   font-size: 18px;
 }
-.tagline {
+.section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.section-heading .eyebrow {
+  margin: 0 0 4px;
+}
+.secondary-action {
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-primary);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 12px;
+}
+.secondary-action:hover,
+.secondary-action:focus-visible {
+  background: var(--da-color-hover);
+}
+.form-heading {
+  margin: 0 0 2px;
+  color: var(--da-color-text-primary) !important;
+  font-weight: 700;
+}
+.workspace-header .tagline {
   margin: -8px 0 0;
   color: var(--da-color-primary) !important;
   font-family: var(--da-font-code);
@@ -322,6 +684,20 @@ button {
   gap: 12px;
   margin: 28px 0;
 }
+.workspace-brand-mark {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.workspace-brand-mark img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
+}
 .status-grid div {
   border: 1px solid var(--da-color-border);
   background: var(--da-color-surface);
@@ -331,6 +707,87 @@ button {
 .status-grid strong,
 .status-grid span {
   display: block;
+}
+.connect-form {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--da-color-border);
+  background: var(--da-color-surface);
+  border-radius: var(--da-radius-md);
+}
+.connect-form label {
+  display: grid;
+  gap: 5px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.connect-form label span {
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.connect-form input,
+.connect-form select {
+  min-height: 34px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-background);
+  color: var(--da-color-text-primary);
+  padding: 6px 9px;
+}
+.primary-action,
+.project-card button {
+  border: 1px solid var(--da-color-primary);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-primary);
+  color: #101010;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 12px;
+}
+.primary-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.project-list {
+  display: grid;
+  gap: 8px;
+}
+.project-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+}
+.project-card div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.project-card span {
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.project-card button {
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--da-color-primary);
+}
+.operation-message,
+.operation-error {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.operation-message {
+  color: var(--da-color-success);
+}
+.operation-error {
+  color: var(--da-color-error);
 }
 .status-grid span {
   margin-top: 6px;
@@ -370,10 +827,27 @@ button {
     grid-template-columns: 64px minmax(0, 1fr) 200px;
   }
   .workspace {
-    padding: 28px;
+    padding: 18px 24px 10px;
   }
-  .welcome h1 {
+  .empty-header h1 {
     font-size: 32px;
+  }
+  .registered-header {
+    width: 100%;
+  }
+}
+@media (max-width: 760px) {
+  .registered-header {
+    align-items: start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .project-counts {
+    text-align: left;
+  }
+  .section-heading {
+    align-items: start;
+    flex-direction: column;
   }
 }
 </style>
