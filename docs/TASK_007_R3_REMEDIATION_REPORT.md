@@ -76,4 +76,4 @@ The correction retains sandboxing, context isolation, disabled node integration,
 - `PROJECT_STATUS.md`
 - `docs/TASK_007_R3_REMEDIATION_REPORT.md`
 
-The implementation commit SHA and remote CI result will be recorded in the final handoff after commit and push. The final branch remains `feature/DEVATLAS-007-workspace-selection`.
+The implementation commit is `0dd965d9686b5da4f77ec4807e33c80759f61aca`; it is pushed to `origin/feature/DEVATLAS-007-workspace-selection`, and GitHub Actions `foundation` completed successfully for that SHA. The final branch remains `feature/DEVATLAS-007-workspace-selection`.
