@@ -38,4 +38,10 @@ Expected runtime evidence is a \`DEVATLAS_ELECTRON_SMOKE\` line listing \`availa
 - Native dialog interaction with the owner's valid form values, connecting \`fixtures/express-demo/\`, multiple-project selection, duplicate rejection and disconnect revocation still require interactive owner acceptance. The real Electron smoke verifies bridge availability, not an automated click through the native dialog.
 - The optional Allure integration and synthetic Express fixture remain unchanged and are covered by the full workspace check.
 
-The clean-checkout result, remediation commit SHA, push SHA and remote CI status will be appended after the remediation commit is validated in an isolated worktree.
+## Clean checkout and push evidence
+
+- Final implementation/test SHA validated in the isolated worktree: \`186d3f2875c4c285716b03583584528de74fba7a\`.
+- \`pnpm install --frozen-lockfile --offline\`: exit 0.
+- \`pnpm check\`: exit 0 in the clean worktree; 26 Python and 36 standard TypeScript tests passed, with formatting, lint, typechecks and builds successful.
+- The exact branch tip was pushed to \`origin/feature/DEVATLAS-007-workspace-selection\`. The report-only documentation update that records this evidence is the next commit; its final SHA is reported separately.
+- Remote CI was observed as successful for the pre-report implementation commit \`1b6f10a2ee9343cfd6b001b6cb55dc5d1b370a6e\` when available; the final report-only push is checked separately and is not claimed successful until GitHub reports completion.
