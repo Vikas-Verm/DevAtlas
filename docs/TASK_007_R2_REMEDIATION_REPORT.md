@@ -61,4 +61,4 @@ Use only disposable local directories such as `/tmp/devatlas-007-a`, `/tmp/devat
 
 Native dialog interaction, symlink behavior on every supported OS, and visual small-window layout were not automated in this headless run. Realpath/TOCTOU hardening, persistent workspace storage, production filesystem enforcement and managed core-engine integration remain later Phase 1 work. No product feature status was promoted to `VERIFIED`.
 
-The implementation commit SHA and push verification are supplied in the final handoff after commit. No merge into `dev`, `stage` or `master` was performed, and Task #008 was not started.
+The implementation commit was `df3ad40185bb14bed2b158d3c0691816252310fe`, and that SHA was pushed to `origin/feature/DEVATLAS-007-workspace-selection`. GitHub Actions check `foundation` completed successfully for this SHA. A subsequent documentation-only commit may update this report; the final branch SHA is supplied in the handoff. No merge into `dev`, `stage` or `master` was performed, and Task #008 was not started.
