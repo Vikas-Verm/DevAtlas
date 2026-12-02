@@ -39,6 +39,7 @@ const operationMessage = ref('');
 const operationError = ref('');
 const isConnecting = ref(false);
 const desktopAvailable = ref(false);
+const showAddProject = ref(false);
 const activeProjectCount = computed(() => workspaceState.value.activeProjectCount);
 const requiredBridgeMethods = [
   'getMetadata',
@@ -93,7 +94,9 @@ async function connectProject(): Promise<void> {
   operationError.value = '';
   try {
     const result = (await bridge.selectFolder({
-      workspaceName: workspaceName.value,
+      ...(workspaceState.value.registeredProjectCount === 0
+        ? { workspaceName: workspaceName.value }
+        : {}),
       ...(projectName.value.trim() ? { projectName: projectName.value.trim() } : {}),
       role: projectRole.value,
     })) as {
@@ -107,13 +110,16 @@ async function connectProject(): Promise<void> {
       operationError.value = `${result.project?.name ?? 'That project'} is already connected to this workspace.`;
     else if (result.status === 'RECONNECT_REQUIRED')
       operationError.value = `${result.project?.name ?? 'That project'} was disconnected. Use Reconnect to authorize its folder again.`;
-    else if (result.status === 'WORKSPACE_NAME_MISMATCH')
-      operationError.value = `This session uses workspace "${workspaceState.value.workspace?.name ?? 'Local workspace'}". Start a new session to use another workspace name.`;
+    else if (result.status === 'ERROR' && result.code === 'WORKSPACE_NAME_MISMATCH')
+      operationError.value = `This session uses workspace "${workspaceState.value.workspace?.name ?? 'Local workspace'}". New projects are added to that workspace automatically.`;
+    else if (result.status === 'ERROR' && result.code === 'RECONNECT_ROOT_MISMATCH')
+      operationError.value = 'Select the original project folder to reconnect this project.';
     else if (result.status === 'ERROR')
       operationError.value = `Folder selection failed: ${result.code ?? 'unknown error'}.`;
     else if ((result.status === 'REGISTERED' || result.status === 'RECONNECTED') && result.state) {
       workspaceState.value = result.state;
       projectName.value = '';
+      showAddProject.value = false;
       operationMessage.value =
         result.status === 'RECONNECTED'
           ? 'Project reconnected with a new read-only grant for this desktop session.'
@@ -124,6 +130,14 @@ async function connectProject(): Promise<void> {
   } finally {
     isConnecting.value = false;
   }
+}
+
+function beginAddProject(): void {
+  operationMessage.value = '';
+  operationError.value = '';
+  projectName.value = '';
+  projectRole.value = 'OTHER';
+  showAddProject.value = true;
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -215,79 +229,137 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         </nav>
       </aside>
       <main class="workspace">
-        <header class="workspace-header">
-          <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
-          <p class="eyebrow">WELCOME</p>
-          <h1>DevAtlas AI</h1>
-          <p class="tagline">Don't just read your code. See it execute.</p>
-        </header>
-        <div class="project-content">
-          <div class="welcome">
-            <h2>{{ activeProjectCount ? 'Registered projects' : 'No project connected' }}</h2>
-            <p v-if="!workspaceState.registeredProjectCount">
-              Select a local folder to register a read-only session grant. DevAtlas will not index
-              source files or attach a runtime session in this increment.
-            </p>
-            <div v-else class="project-list" aria-label="Registered projects">
-              <article
-                v-for="project in workspaceState.projects"
-                :key="project.projectId"
-                class="project-card"
-              >
-                <div>
-                  <strong>{{ project.name }}</strong>
-                  <span
-                    >{{ project.role.replace('_', ' ') }} ·
-                    {{
-                      project.sessionState === 'ACTIVE' ? 'Read-only grant active' : 'Grant revoked'
-                    }}</span
-                  >
-                </div>
-                <button
-                  v-if="project.sessionState === 'ACTIVE'"
-                  type="button"
-                  @click="disconnectProject(project)"
+        <template v-if="!workspaceState.registeredProjectCount">
+          <header class="workspace-header empty-header">
+            <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
+            <p class="eyebrow">WELCOME</p>
+            <h1>DevAtlas AI</h1>
+            <p class="tagline">Don't just read your code. See it execute.</p>
+          </header>
+          <div class="project-content">
+            <div class="welcome">
+              <h2>Connect your first project</h2>
+              <p>
+                Select a local folder to register a read-only session grant. DevAtlas will not index
+                source files or attach a runtime session in this increment.
+              </p>
+              <form class="connect-form" @submit.prevent="connectProject">
+                <label>Workspace name<input v-model="workspaceName" maxlength="120" /></label>
+                <label
+                  >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
+                /></label>
+                <label
+                  >Project role<select v-model="projectRole">
+                    <option value="OTHER">Other</option>
+                    <option value="FRONTEND">Frontend</option>
+                    <option value="BACKEND">Backend</option>
+                    <option value="FULL_STACK">Full-stack</option>
+                  </select></label
                 >
-                  Disconnect
+                <button
+                  class="primary-action"
+                  type="submit"
+                  :disabled="isConnecting || !desktopAvailable"
+                >
+                  {{ isConnecting ? 'Waiting for folder…' : 'Connect local folder' }}
                 </button>
-                <button v-else type="button" @click="reconnectProject(project)">Reconnect</button>
-              </article>
+              </form>
             </div>
-            <form class="connect-form" @submit.prevent="connectProject">
-              <label>Workspace name<input v-model="workspaceName" maxlength="120" /></label>
-              <label
-                >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
-              /></label>
-              <label
-                >Project role<select v-model="projectRole">
-                  <option value="OTHER">Other</option>
-                  <option value="FRONTEND">Frontend</option>
-                  <option value="BACKEND">Backend</option>
-                  <option value="FULL_STACK">Full-stack</option>
-                </select></label
-              >
-              <button
-                class="primary-action"
-                type="submit"
-                :disabled="isConnecting || !desktopAvailable"
-              >
-                {{ isConnecting ? 'Waiting for folder…' : 'Connect local folder' }}
-              </button>
-            </form>
-            <p v-if="operationMessage" class="operation-message" role="status">
-              {{ operationMessage }}
-            </p>
-            <p v-if="operationError" class="operation-error" role="alert">{{ operationError }}</p>
-            <div class="status-grid">
-              <div><strong>AI</strong><span>Disabled</span></div>
-              <div><strong>Jira</strong><span>Not connected</span></div>
-              <div><strong>Source</strong><span>Read-only</span></div>
-            </div>
-            <small v-if="metadata"
-              >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
-            >
           </div>
-        </div>
+        </template>
+        <template v-else>
+          <header class="workspace-header registered-header">
+            <div>
+              <p class="eyebrow">WORKSPACE</p>
+              <h1>{{ workspaceState.workspace?.name ?? 'Local workspace' }}</h1>
+              <p class="session-note">Session-only · Read-only access</p>
+            </div>
+            <div class="project-counts" aria-label="Project counts">
+              <strong
+                >{{ workspaceState.registeredProjectCount }} registered ·
+                {{ activeProjectCount }} active</strong
+              >
+              <span>Canonical folders authorized in this session</span>
+            </div>
+          </header>
+          <div class="project-content">
+            <div class="welcome">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">PROJECTS</p>
+                  <h2>Registered projects</h2>
+                </div>
+                <button class="secondary-action" type="button" @click="beginAddProject">
+                  Add project
+                </button>
+              </div>
+              <div class="project-list" aria-label="Registered projects">
+                <article
+                  v-for="project in workspaceState.projects"
+                  :key="project.projectId"
+                  class="project-card"
+                >
+                  <div>
+                    <strong>{{ project.name }}</strong>
+                    <span
+                      >{{ project.role.replace('_', ' ') }} ·
+                      {{
+                        project.sessionState === 'ACTIVE'
+                          ? 'Read-only grant active'
+                          : 'Grant revoked'
+                      }}</span
+                    >
+                  </div>
+                  <button
+                    v-if="project.sessionState === 'ACTIVE'"
+                    type="button"
+                    @click="disconnectProject(project)"
+                  >
+                    Disconnect
+                  </button>
+                  <button v-else type="button" @click="reconnectProject(project)">Reconnect</button>
+                </article>
+              </div>
+              <form v-if="showAddProject" class="connect-form" @submit.prevent="connectProject">
+                <p class="form-heading">Add a project to {{ workspaceState.workspace?.name }}</p>
+                <label
+                  >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
+                /></label>
+                <label
+                  >Project role<select v-model="projectRole">
+                    <option value="OTHER">Other</option>
+                    <option value="FRONTEND">Frontend</option>
+                    <option value="BACKEND">Backend</option>
+                    <option value="FULL_STACK">Full-stack</option>
+                  </select></label
+                >
+                <button
+                  class="primary-action"
+                  type="submit"
+                  :disabled="isConnecting || !desktopAvailable"
+                >
+                  {{ isConnecting ? 'Waiting for folder…' : 'Choose folder and connect' }}
+                </button>
+              </form>
+              <p v-if="operationMessage" class="operation-message" role="status">
+                {{ operationMessage }}
+              </p>
+              <p v-if="operationError" class="operation-error" role="alert">{{ operationError }}</p>
+              <div class="status-grid">
+                <div><strong>AI</strong><span>Disabled</span></div>
+                <div><strong>Jira</strong><span>Not connected</span></div>
+                <div><strong>Source</strong><span>Read-only</span></div>
+              </div>
+              <small v-if="metadata"
+                >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
+              >
+            </div>
+          </div>
+          <div class="workspace-brand-mark" aria-label="DevAtlas AI">
+            <img src="/branding/devatlas-logo.png" alt="" />
+            <span>DevAtlas AI</span>
+          </div>
+        </template>
       </main>
       <aside class="inspector" aria-label="Inspector">
         <h2>Inspector</h2>
@@ -298,8 +370,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
       <span>Activity panel · Planned</span>
     </section>
     <footer class="statusbar">
-      <span>{{ workspaceState.readOnly ? 'Read-only session' : 'Session unavailable' }}</span><span
-        >{{ activeProjectCount }} connected projects</span
+      <span>{{ workspaceState.readOnly ? 'Read-only session' : 'Session unavailable' }}</span>
+      <span
+        >{{ workspaceState.registeredProjectCount }} registered ·
+        {{ activeProjectCount }} active</span
       >
     </footer>
   </div>
@@ -441,7 +515,7 @@ button {
   cursor: pointer;
 }
 .sidebar nav {
-  padding: 24px 12px;
+  padding: 10px 12px 16px;
   clear: both;
 }
 .nav-group h2,
@@ -485,11 +559,11 @@ button {
   min-height: 0;
   overflow: hidden;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   align-content: start;
   justify-items: center;
-  gap: 18px;
-  padding: 32px 48px 28px;
+  gap: 14px;
+  padding: 20px 40px 12px;
 }
 .workspace-header,
 .project-content {
@@ -498,6 +572,39 @@ button {
 }
 .workspace-header {
   flex: 0 0 auto;
+}
+.empty-header {
+  text-align: center;
+}
+.registered-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  width: min(100%, 760px);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.registered-header h1 {
+  margin: 2px 0 0;
+  font-size: 26px;
+}
+.session-note,
+.project-counts span {
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.session-note {
+  margin: 5px 0 0;
+}
+.project-counts {
+  display: grid;
+  gap: 4px;
+  text-align: right;
+}
+.project-counts strong {
+  color: var(--da-color-primary);
+  font-size: 14px;
 }
 .project-content {
   min-height: 0;
@@ -530,8 +637,36 @@ button {
   margin: 8px 0 16px;
 }
 .welcome h2 {
-  margin: 28px 0 10px;
+  margin: 0;
   font-size: 18px;
+}
+.section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.section-heading .eyebrow {
+  margin: 0 0 4px;
+}
+.secondary-action {
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-primary);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 12px;
+}
+.secondary-action:hover,
+.secondary-action:focus-visible {
+  background: var(--da-color-hover);
+}
+.form-heading {
+  margin: 0 0 2px;
+  color: var(--da-color-text-primary) !important;
+  font-weight: 700;
 }
 .workspace-header .tagline {
   margin: -8px 0 0;
@@ -548,6 +683,20 @@ button {
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
   margin: 28px 0;
+}
+.workspace-brand-mark {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.workspace-brand-mark img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
 }
 .status-grid div {
   border: 1px solid var(--da-color-border);
@@ -678,10 +827,27 @@ button {
     grid-template-columns: 64px minmax(0, 1fr) 200px;
   }
   .workspace {
-    padding: 28px;
+    padding: 18px 24px 10px;
   }
-  .workspace-header h1 {
+  .empty-header h1 {
     font-size: 32px;
+  }
+  .registered-header {
+    width: 100%;
+  }
+}
+@media (max-width: 760px) {
+  .registered-header {
+    align-items: start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .project-counts {
+    text-align: left;
+  }
+  .section-heading {
+    align-items: start;
+    flex-direction: column;
   }
 }
 </style>

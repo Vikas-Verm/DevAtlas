@@ -104,12 +104,16 @@ export function validateWorkspaceSelectionRequest(
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) {
     return { ok: false, code: 'INVALID_REQUEST' };
   }
-  const workspaceName = cleanName(value.workspaceName, 'Local workspace');
+  const workspaceName =
+    value.workspaceName === undefined ? undefined : cleanName(value.workspaceName, '');
   const projectName = cleanName(value.projectName, '');
   const role = value.role === undefined ? 'OTHER' : value.role;
   const reconnectProjectId =
     value.reconnectProjectId === undefined ? undefined : cleanIdentifier(value.reconnectProjectId);
-  if (!workspaceName || (projectName === undefined && value.projectName !== undefined)) {
+  if (value.workspaceName !== undefined && !workspaceName) {
+    return { ok: false, code: 'INVALID_REQUEST' };
+  }
+  if (projectName === undefined && value.projectName !== undefined) {
     return { ok: false, code: 'INVALID_REQUEST' };
   }
   if (value.reconnectProjectId !== undefined && !reconnectProjectId) {
@@ -121,7 +125,7 @@ export function validateWorkspaceSelectionRequest(
   return {
     ok: true,
     value: {
-      workspaceName,
+      ...(workspaceName ? { workspaceName } : {}),
       ...(projectName ? { projectName } : {}),
       role: role as ProjectRole,
       ...(reconnectProjectId ? { reconnectProjectId } : {}),
@@ -186,7 +190,11 @@ export class WorkspaceSessionManager {
       return { status: 'ERROR', code };
     }
 
-    if (this.projects.size > 0 && request.workspaceName !== this.workspace.name) {
+    if (
+      this.projects.size > 0 &&
+      request.workspaceName &&
+      request.workspaceName !== this.workspace.name
+    ) {
       return { status: 'ERROR', code: 'WORKSPACE_NAME_MISMATCH' };
     }
 

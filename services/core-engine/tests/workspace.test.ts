@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import {
   WorkspaceSessionManager,
@@ -26,7 +29,7 @@ describe('workspace selection and capability grants', () => {
   it('validates strict metadata without accepting renderer paths', () => {
     expect(validateWorkspaceSelectionRequest({ role: 'BACKEND' })).toEqual({
       ok: true,
-      value: { workspaceName: 'Local workspace', role: 'BACKEND' },
+      value: { role: 'BACKEND' },
     });
     expect(validateWorkspaceSelectionRequest({ path: '/private/source' })).toEqual({
       ok: false,
@@ -187,5 +190,39 @@ describe('workspace selection and capability grants', () => {
         reconnectProjectId: registered.project.projectId,
       }),
     ).toEqual({ status: 'ERROR', code: 'RECONNECT_ROOT_MISMATCH' });
+  });
+
+  it('accepts canonical folders inside the repository, HOME and /tmp in one workspace', async () => {
+    const repoFolder = await mkdtemp(join(process.cwd(), '.devatlas-r3-repo-'));
+    const homeFolder = await mkdtemp(join(homedir(), '.devatlas-r3-home-'));
+    const tmpFolder = await mkdtemp(join(tmpdir(), 'devatlas-r3-tmp-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const first = await manager.registerSelectedFolder(repoFolder, {
+        workspaceName: 'External Folder Acceptance',
+        projectName: 'Repo Fixture',
+      });
+      const second = await manager.registerSelectedFolder(homeFolder, {
+        projectName: 'Home Fixture',
+        role: 'BACKEND',
+      });
+      const third = await manager.registerSelectedFolder(tmpFolder, {
+        projectName: 'Tmp Fixture',
+        role: 'FRONTEND',
+      });
+      expect(first.status).toBe('REGISTERED');
+      expect(second.status).toBe('REGISTERED');
+      expect(third.status).toBe('REGISTERED');
+      expect(manager.getState()).toMatchObject({
+        activeProjectCount: 3,
+        registeredProjectCount: 3,
+      });
+    } finally {
+      await Promise.all([
+        rm(repoFolder, { recursive: true, force: true }),
+        rm(homeFolder, { recursive: true, force: true }),
+        rm(tmpFolder, { recursive: true, force: true }),
+      ]);
+    }
   });
 });
