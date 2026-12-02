@@ -8,7 +8,11 @@ import {
 function adapter(paths: Record<string, 'directory' | 'file'>): DirectoryAdapter {
   return {
     realpath: async (path) => {
-      const canonical = path === '/alias/project' ? '/tmp/project' : path;
+      const aliases: Record<string, string> = {
+        '/alias/project': '/tmp/project',
+        '/alias/first': '/tmp/first',
+      };
+      const canonical = aliases[path] ?? path;
       if (!(canonical in paths)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
       return canonical;
     },
@@ -106,5 +110,82 @@ describe('workspace selection and capability grants', () => {
     });
     manager.cleanup();
     expect(manager.getState().projects[0]?.sessionState).toBe('REVOKED');
+  });
+
+  it('supports distinct roots, explicit reconnection and revoked-grant history', async () => {
+    const manager = new WorkspaceSessionManager(
+      adapter({
+        '/tmp/first': 'directory',
+        '/tmp/second': 'directory',
+        '/tmp/third': 'directory',
+      }),
+    );
+    const first = await manager.registerSelectedFolder('/tmp/first', {
+      workspaceName: 'Workspace',
+      projectName: 'First',
+    });
+    const second = await manager.registerSelectedFolder('/tmp/second', {
+      workspaceName: 'Workspace',
+      projectName: 'Second',
+    });
+    if (first.status !== 'REGISTERED' || second.status !== 'REGISTERED')
+      throw new Error('expected registrations');
+    expect(manager.revokeProject(second.project.workspaceId, second.project.projectId)).toBe(true);
+    const third = await manager.registerSelectedFolder('/tmp/third', {
+      workspaceName: 'Workspace',
+      projectName: 'Third',
+    });
+    expect(third.status).toBe('REGISTERED');
+    const oldGrant = second.project.grantId;
+    const reconnect = await manager.registerSelectedFolder('/tmp/second', {
+      workspaceName: 'Workspace',
+      projectName: 'Second',
+      role: 'OTHER',
+      reconnectProjectId: second.project.projectId,
+    });
+    expect(reconnect.status).toBe('RECONNECTED');
+    if (reconnect.status !== 'RECONNECTED') throw new Error('expected reconnection');
+    expect(reconnect.project.grantId).not.toBe(oldGrant);
+    expect(
+      manager.authorize(
+        oldGrant,
+        manager.getSessionId(),
+        second.project.workspaceId,
+        second.project.projectId,
+        'READ_SOURCE',
+      ),
+    ).toEqual({
+      allowed: false,
+      code: 'REVOKED_GRANT',
+    });
+    expect(manager.getState()).toMatchObject({ activeProjectCount: 3, registeredProjectCount: 3 });
+  });
+
+  it('requires explicit reconnection for a revoked root and rejects wrong roots', async () => {
+    const manager = new WorkspaceSessionManager(
+      adapter({ '/tmp/project': 'directory', '/tmp/second': 'directory' }),
+    );
+    const registered = await manager.registerSelectedFolder('/tmp/project', {
+      workspaceName: 'Workspace',
+    });
+    if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+    manager.revokeProject(registered.project.workspaceId, registered.project.projectId);
+    expect(
+      await manager.registerSelectedFolder('/tmp/project', { workspaceName: 'Workspace' }),
+    ).toMatchObject({
+      status: 'RECONNECT_REQUIRED',
+    });
+    expect(await manager.registerSelectedFolder('/tmp/second', { workspaceName: 'Other' })).toEqual(
+      {
+        status: 'ERROR',
+        code: 'WORKSPACE_NAME_MISMATCH',
+      },
+    );
+    expect(
+      await manager.registerSelectedFolder('/tmp/second', {
+        workspaceName: 'Workspace',
+        reconnectProjectId: registered.project.projectId,
+      }),
+    ).toEqual({ status: 'ERROR', code: 'RECONNECT_ROOT_MISMATCH' });
   });
 });

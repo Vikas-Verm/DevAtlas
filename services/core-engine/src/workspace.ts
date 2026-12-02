@@ -10,6 +10,7 @@ export interface WorkspaceSelectionRequest {
   workspaceName?: string;
   projectName?: string;
   role?: ProjectRole;
+  reconnectProjectId?: string;
 }
 
 export interface WorkspaceDescriptor {
@@ -31,6 +32,8 @@ export interface ProjectSessionDescriptor {
 export interface WorkspaceSessionState {
   workspace: WorkspaceDescriptor | undefined;
   projects: ProjectSessionDescriptor[];
+  activeProjectCount: number;
+  registeredProjectCount: number;
   readOnly: true;
 }
 
@@ -51,10 +54,19 @@ export interface DirectoryAdapter {
 
 export type WorkspaceSelectionResult =
   | { status: 'REGISTERED'; state: WorkspaceSessionState; project: ProjectSessionDescriptor }
+  | { status: 'RECONNECTED'; state: WorkspaceSessionState; project: ProjectSessionDescriptor }
   | { status: 'DUPLICATE'; project: ProjectSessionDescriptor }
+  | { status: 'RECONNECT_REQUIRED'; project: ProjectSessionDescriptor }
   | {
       status: 'ERROR';
-      code: 'NOT_FOUND' | 'NOT_DIRECTORY' | 'ACCESS_DENIED' | 'INVALID_PATH' | 'INVALID_REQUEST';
+      code:
+        | 'NOT_FOUND'
+        | 'NOT_DIRECTORY'
+        | 'ACCESS_DENIED'
+        | 'INVALID_PATH'
+        | 'INVALID_REQUEST'
+        | 'WORKSPACE_NAME_MISMATCH'
+        | 'RECONNECT_ROOT_MISMATCH';
     };
 
 export type CapabilityAuthorizationResult =
@@ -77,19 +89,30 @@ function cleanName(value: unknown, fallback: string): string | undefined {
   return trimmed.length > 0 && trimmed.length <= 120 ? trimmed : undefined;
 }
 
+function cleanIdentifier(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 100 ? trimmed : undefined;
+}
+
 export function validateWorkspaceSelectionRequest(
   value: unknown,
 ): { ok: true; value: WorkspaceSelectionRequest } | { ok: false; code: 'INVALID_REQUEST' } {
   if (value === undefined) return { ok: true, value: {} };
   if (!isRecord(value)) return { ok: false, code: 'INVALID_REQUEST' };
-  const allowedKeys = new Set(['workspaceName', 'projectName', 'role']);
+  const allowedKeys = new Set(['workspaceName', 'projectName', 'role', 'reconnectProjectId']);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) {
     return { ok: false, code: 'INVALID_REQUEST' };
   }
   const workspaceName = cleanName(value.workspaceName, 'Local workspace');
   const projectName = cleanName(value.projectName, '');
   const role = value.role === undefined ? 'OTHER' : value.role;
+  const reconnectProjectId =
+    value.reconnectProjectId === undefined ? undefined : cleanIdentifier(value.reconnectProjectId);
   if (!workspaceName || (projectName === undefined && value.projectName !== undefined)) {
+    return { ok: false, code: 'INVALID_REQUEST' };
+  }
+  if (value.reconnectProjectId !== undefined && !reconnectProjectId) {
     return { ok: false, code: 'INVALID_REQUEST' };
   }
   if (typeof role !== 'string' || !roles.has(role as ProjectRole)) {
@@ -101,6 +124,7 @@ export function validateWorkspaceSelectionRequest(
       workspaceName,
       ...(projectName ? { projectName } : {}),
       role: role as ProjectRole,
+      ...(reconnectProjectId ? { reconnectProjectId } : {}),
     },
   };
 }
@@ -127,7 +151,8 @@ export class WorkspaceSessionManager {
   private readonly workspace: WorkspaceDescriptor;
   private readonly projects = new Map<string, ProjectSessionDescriptor>();
   private readonly grants = new Map<string, ActiveFolderGrant>();
-  private readonly roots = new Map<string, string>();
+  private readonly activeRoots = new Map<string, string>();
+  private readonly projectRoots = new Map<string, string>();
 
   public constructor(
     private readonly directories: DirectoryAdapter = defaultDirectoryAdapter,
@@ -161,10 +186,55 @@ export class WorkspaceSessionManager {
       return { status: 'ERROR', code };
     }
 
-    const existingProjectId = this.roots.get(canonicalRoot);
+    if (this.projects.size > 0 && request.workspaceName !== this.workspace.name) {
+      return { status: 'ERROR', code: 'WORKSPACE_NAME_MISMATCH' };
+    }
+
+    const existingProjectId = this.activeRoots.get(canonicalRoot);
     if (existingProjectId) {
       const existingProject = this.projects.get(existingProjectId);
       if (existingProject) return { status: 'DUPLICATE', project: { ...existingProject } };
+    }
+
+    const historicalProjectId = [...this.projectRoots.entries()].find(
+      ([, root]) => root === canonicalRoot,
+    )?.[0];
+    if (historicalProjectId) {
+      const historicalProject = this.projects.get(historicalProjectId);
+      if (historicalProject?.sessionState === 'REVOKED' && !request.reconnectProjectId) {
+        return { status: 'RECONNECT_REQUIRED', project: { ...historicalProject } };
+      }
+    }
+
+    if (request.reconnectProjectId) {
+      const historicalProject = this.projects.get(request.reconnectProjectId);
+      if (!historicalProject || historicalProject.workspaceId !== this.workspaceId) {
+        return { status: 'ERROR', code: 'RECONNECT_ROOT_MISMATCH' };
+      }
+      if (historicalProject.sessionState !== 'REVOKED') {
+        return { status: 'DUPLICATE', project: { ...historicalProject } };
+      }
+      if (this.projectRoots.get(historicalProject.projectId) !== canonicalRoot) {
+        return { status: 'ERROR', code: 'RECONNECT_ROOT_MISMATCH' };
+      }
+      const grantId = randomUUID();
+      historicalProject.grantId = grantId;
+      historicalProject.sessionState = 'ACTIVE';
+      this.activeRoots.set(canonicalRoot, historicalProject.projectId);
+      this.grants.set(grantId, {
+        grantId,
+        sessionId: this.sessionId,
+        workspaceId: this.workspaceId,
+        projectId: historicalProject.projectId,
+        canonicalRoot,
+        capability: 'READ_SOURCE',
+        state: 'ACTIVE',
+      });
+      return {
+        status: 'RECONNECTED',
+        state: this.getState(),
+        project: { ...historicalProject },
+      };
     }
 
     const projectId = randomUUID();
@@ -182,7 +252,8 @@ export class WorkspaceSessionManager {
       grantId,
     };
     this.projects.set(projectId, project);
-    this.roots.set(canonicalRoot, projectId);
+    this.activeRoots.set(canonicalRoot, projectId);
+    this.projectRoots.set(projectId, canonicalRoot);
     this.grants.set(grantId, {
       grantId,
       sessionId: this.sessionId,
@@ -199,6 +270,10 @@ export class WorkspaceSessionManager {
     return {
       workspace: { ...this.workspace },
       projects: [...this.projects.values()].map((project) => ({ ...project })),
+      activeProjectCount: [...this.projects.values()].filter(
+        (project) => project.sessionState === 'ACTIVE',
+      ).length,
+      registeredProjectCount: this.projects.size,
       readOnly: true,
     };
   }
@@ -227,6 +302,10 @@ export class WorkspaceSessionManager {
     const grant = this.grants.get(project.grantId);
     if (grant) grant.state = 'REVOKED';
     project.sessionState = 'REVOKED';
+    const canonicalRoot = this.projectRoots.get(projectId);
+    if (canonicalRoot && this.activeRoots.get(canonicalRoot) === projectId) {
+      this.activeRoots.delete(canonicalRoot);
+    }
     return true;
   }
 
@@ -236,5 +315,6 @@ export class WorkspaceSessionManager {
       if (grant) grant.state = 'REVOKED';
       project.sessionState = 'REVOKED';
     }
+    this.activeRoots.clear();
   }
 }
