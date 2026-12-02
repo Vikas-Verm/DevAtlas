@@ -74,4 +74,4 @@ Generated `dist`, logs, storage files and temporary test directories are not com
 
 The transitional JSON adapter must be migrated to the approved SQLite canonical store in a future storage increment with validated migration tests. OS-level file authorization, file-open containment, symlink replacement protection, TOCTOU defense, source observations and the centralized 45-module registry remain future work. Recommended next task is Task #009 bounded, read-only project observations after owner/architect review and merge of this branch.
 
-Final commit SHA, remote branch SHA and CI status are supplied in the handoff after commit/push verification. Remote CI is not claimed as passed unless observed.
+Final implementation commit: `52df6c2c8a3397876ced6508ce76ff1de76d0fa1`. It was pushed successfully to `origin/feature/DEVATLAS-008-workspace-persistence` at the same SHA. A follow-up documentation-only commit may update this report; remote CI is not claimed as passed because no remote run was observed in this session.
