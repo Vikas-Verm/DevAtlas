@@ -2,9 +2,13 @@ import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import {
+  getApprovedDevelopmentRendererUrl,
+  isAllowedDevelopmentNavigation,
+} from './renderer-url.js';
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const rendererUrl = process.env.DEVATLAS_RENDERER_URL;
+const rendererUrl = getApprovedDevelopmentRendererUrl(process.env.DEVATLAS_RENDERER_URL);
 
 function createWindow(): void {
   const brandingAsset = rendererUrl
@@ -25,11 +29,11 @@ function createWindow(): void {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
     const allowed = rendererUrl
-      ? url === rendererUrl || url.startsWith(`${rendererUrl}/`)
+      ? isAllowedDevelopmentNavigation(rendererUrl.href, url)
       : url.startsWith('file://');
     if (!allowed) event.preventDefault();
   });
-  if (rendererUrl) void window.loadURL(rendererUrl);
+  if (rendererUrl) void window.loadURL(rendererUrl.href);
   else void window.loadFile(join(currentDirectory, '../renderer/index.html'));
 }
 
