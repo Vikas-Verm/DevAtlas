@@ -6,7 +6,7 @@ import {
   getApprovedDevelopmentRendererUrl,
   isAllowedDevelopmentNavigation,
 } from './renderer-url.js';
-import { WorkspaceSessionManager } from '@devatlas/core-engine';
+import { JsonWorkspacePersistence, WorkspaceSessionManager } from '@devatlas/core-engine';
 import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -15,7 +15,7 @@ const rendererFileUrl = pathToFileURL(rendererFile).href;
 const rendererUrl = app.isPackaged
   ? undefined
   : getApprovedDevelopmentRendererUrl(process.env.DEVATLAS_RENDERER_URL);
-const workspaceManager = new WorkspaceSessionManager();
+let workspaceManager: WorkspaceSessionManager;
 let workspaceIpcRegistered = false;
 
 function createWindow(): void {
@@ -52,7 +52,7 @@ function createWindow(): void {
             const bridge = window.devatlas;
             return {
               available: Boolean(bridge),
-              methods: ['getMetadata', 'selectFolder', 'listWorkspace', 'disconnectProject']
+        methods: ['getMetadata', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject']
                 .filter((method) => typeof bridge?.[method] === 'function'),
             };
           })()`,
@@ -72,34 +72,45 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   app.setName('DevAtlas AI');
-  const developmentBrandingAsset = resolve(
-    currentDirectory,
-    '../../assets/branding/devatlas-logo.png',
-  );
-  if (process.platform === 'darwin' && app.dock && existsSync(developmentBrandingAsset)) {
-    app.dock.setIcon(developmentBrandingAsset);
+  if (!app.isPackaged && process.env.DEVATLAS_USER_DATA_DIR) {
+    app.setPath('userData', resolve(process.env.DEVATLAS_USER_DATA_DIR));
   }
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
-    callback(false),
+  workspaceManager = new WorkspaceSessionManager(
+    undefined,
+    'Local workspace',
+    new JsonWorkspacePersistence(join(app.getPath('userData'), 'workspace-state.json')),
   );
-  if (!workspaceIpcRegistered) {
-    const handlers = createWorkspaceIpcHandlers(workspaceManager, dialog, BrowserWindow, (url) =>
-      isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
+  return workspaceManager.initialize().then(() => {
+    const developmentBrandingAsset = resolve(
+      currentDirectory,
+      '../../assets/branding/devatlas-logo.png',
     );
-    ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
-    ipcMain.handle('workspace.list', handlers.list);
-    ipcMain.handle('workspace.disconnect', handlers.disconnect);
-    workspaceIpcRegistered = true;
-  }
-  ipcMain.handle('app.getMetadata', () => ({
-    name: 'DevAtlas AI',
-    version: app.getVersion(),
-    aiEnabled: false,
-    jiraConnected: false,
-  }));
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (process.platform === 'darwin' && app.dock && existsSync(developmentBrandingAsset)) {
+      app.dock.setIcon(developmentBrandingAsset);
+    }
+    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
+      callback(false),
+    );
+    if (!workspaceIpcRegistered) {
+      const handlers = createWorkspaceIpcHandlers(workspaceManager, dialog, BrowserWindow, (url) =>
+        isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
+      );
+      ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
+      ipcMain.handle('workspace.list', handlers.list);
+      ipcMain.handle('workspace.disconnect', handlers.disconnect);
+      ipcMain.handle('workspace.reconnect', handlers.reconnect);
+      workspaceIpcRegistered = true;
+    }
+    ipcMain.handle('app.getMetadata', () => ({
+      name: 'DevAtlas AI',
+      version: app.getVersion(),
+      aiEnabled: false,
+      jiraConnected: false,
+    }));
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
   });
 });
 app.on('window-all-closed', () => {

@@ -11,4 +11,6 @@ contextBridge.exposeInMainWorld('devatlas', {
   listWorkspace: () => ipcRenderer.invoke('workspace.list'),
   disconnectProject: (input: { workspaceId: string; projectId: string }) =>
     ipcRenderer.invoke('workspace.disconnect', input),
+  reconnectProject: (input: { workspaceId: string; projectId: string }) =>
+    ipcRenderer.invoke('workspace.reconnect', input),
 });

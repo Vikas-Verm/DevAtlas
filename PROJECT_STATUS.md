@@ -3,7 +3,7 @@
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
 Current phase: 1 — desktop workspace and project connectivity foundation.
-Current increment: 1.01 — Task #007 secure workspace selection and capability-based folder grants.
+Current increment: 1.02 — Task #008 workspace metadata persistence and safe reconnection.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
@@ -18,10 +18,12 @@ In 1.01: verified Task #006 merged into `origin/dev` at `acc5654e`; created `fea
 Task #007-R2 corrected stale canonical-root handling: active roots are indexed separately from revoked project history, disconnected projects require explicit native-dialog reconnection, reconnection issues a new grant while the old grant remains revoked, and workspace-name changes are rejected rather than ignored. The renderer now keeps the DevAtlas AI heading/tagline in a non-scrolling header while project content scrolls independently. Focused lifecycle tests cover multiple projects, reconnection, revoked grants, wrong roots and workspace scope. Evidence is in `docs/TASK_007_R2_REMEDIATION_REPORT.md`.
 Task #007-R3 corrected the first-session workspace identity flow: only the first registration supplies a workspace name; later registrations use the trusted current session identity. The registered-workspace UI now uses a compact workspace header, trusted `registered · active` counts, an Add project flow without an editable workspace field, revoked-project history and a bottom-right brand mark. Actual Electron acceptance connected repository, HOME and `/tmp` folders, exercised disconnect/reconnect, duplicate selection and cancellation. Evidence is in `docs/TASK_007_R3_REMEDIATION_REPORT.md`.
 
+In 1.02: verified Task #007 merged into `origin/dev` at `d14fe71e`; created `feature/DEVATLAS-008-workspace-persistence`; added a versioned application-owned JSON persistence adapter behind the approved storage boundary, stable metadata restoration with no restored capabilities, direct trusted-root reconnection with explicit picker fallback, green connected/disconnected project styling and fixed compact sidebar branding. SQLite remains the approved long-term canonical-storage direction under ADR-0009/0021; this increment records the transitional adapter and migration boundary in ADR-0044. Evidence is in `docs/TASK_008_COMPLETION_REPORT.md`.
+
 Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing, the full 26-test unittest suite, 19 standard TypeScript tests, the optional 9-test Allure run and the full `pnpm check`; exact results are recorded in `docs/TASK_005_COMPLETION_REPORT.md`. The lightweight validator reports unsupported/non-enforced JSON Schema keywords explicitly.
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved review step: owner/architect/manual desktop review of Task #007 on `feature/DEVATLAS-007-workspace-selection`; do not merge to `dev` until approved. Task #008 persistence is not started.
+Next approved review step: owner/architect/manual desktop review of Task #008 on `feature/DEVATLAS-008-workspace-persistence`; do not merge to `dev` until approved. Task #009 bounded project observations are not started.
 
 Update format per slice: date; phase; feature IDs; changes; tests/commands/results; skipped checks; ADRs; limitations; learning exercise; next action.
