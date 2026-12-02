@@ -72,7 +72,8 @@ describe('optional Allure evidence experiment', () => {
       'Partial mutation summary',
       JSON.stringify({
         userCreditLimit: state.users.findById('user-001')?.credit_limit,
-        auditVisibleBeforeFlush: state.auditService.findById('audit-user-001') !== undefined,
+        auditVisibleBeforeFlush:
+          state.auditService.findById('audit-operation-user-001-1') !== undefined,
       }),
       ContentType.JSON,
     );

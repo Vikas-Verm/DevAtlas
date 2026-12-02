@@ -9,6 +9,8 @@ import type {
 } from '../models/types.js';
 
 export class UserService {
+  private operationSequence = 0;
+
   public constructor(
     private readonly users: UserRepositoryLike,
     private readonly audits: AuditServiceLike,
@@ -24,8 +26,10 @@ export class UserService {
     if (!existing) throw notFound('USER_NOT_FOUND', `User ${id} was not found`);
 
     const user = this.users.update(id, patch);
+    const operationId = `operation-${id}-${++this.operationSequence}`;
     const audit: AuditRecord = {
-      id: `audit-${id}`,
+      id: `audit-${operationId}`,
+      operationId,
       userId: id,
       action: 'user.updated',
       correlationId,

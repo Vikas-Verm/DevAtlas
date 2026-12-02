@@ -34,9 +34,12 @@ export class AuditService implements AuditServiceLike {
   public async flushPending(): Promise<void> {
     for (const [id, release] of this.releases) {
       release();
-      await this.pending.get(id);
-      this.releases.delete(id);
-      this.pending.delete(id);
+      try {
+        await this.pending.get(id);
+      } finally {
+        this.releases.delete(id);
+        this.pending.delete(id);
+      }
     }
   }
 }

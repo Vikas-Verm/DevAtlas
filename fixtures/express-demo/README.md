@@ -26,7 +26,7 @@ curl -X PATCH 'http://127.0.0.1:4100/api/users/user-001?auditScenario=timing-fai
 
 This returns `500 AUDIT_NOT_READY`, while the user mutation has already occurred. The audit persistence is held behind a deterministic promise barrier in the test harness; this is intentional teaching material, not a production pattern.
 
-Run `pnpm fixture:test` for the build plus seven Vitest checks. Run `pnpm fixture:build` to refresh `dist/` and verify `dist/src/server.js.map`. The dynamic route `/api/dynamic-reports/:id` works at runtime, but its computed route string is intentionally not a statically literal route candidate.
+Run `pnpm fixture:test` for the build plus eleven Vitest checks. Run `pnpm fixture:build` to refresh `dist/` and verify `dist/src/server.js.map`. The dynamic route `/api/dynamic-reports/:id` works at runtime, but its computed route string is intentionally not a statically literal route candidate.
 
 Allure is an optional local experiment. Run `pnpm fixture:test:allure` to execute the seven standard fixture checks plus two Allure-enriched checks and write ignored files under `allure-results/`. Run `pnpm fixture:report` to generate an ignored Allure Report 3 site under `allure-report/`. These commands do not run in ordinary `pnpm fixture:test`, `pnpm test`, `pnpm check` or CI. No Java, Allure TestOps account or cloud service is required.
 

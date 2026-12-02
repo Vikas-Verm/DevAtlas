@@ -95,9 +95,11 @@ PATH=/Users/apple/.nvm/versions/node/v24.15.0/bin:$PATH pnpm check
 
 Exit code: 0. It ran blueprint validation, Phase 0.3 validation, 26 Python specification tests, formatting, ESLint, type checks, all workspace Vitest tests, the fixture test command and builds.
 
-The fixture suite: 2 test files, 7 tests passed, 0 failed, exit code 0. The combined TypeScript suite: 19 tests passed (12 existing foundation tests plus 7 fixture tests), 0 failed, exit code 0. The historical Python suite: 26 passed, 0 failed, exit code 0. The fixture test is invoked twice by the current `check` composition (`pnpm test` and explicit `pnpm fixture:test`); both executions passed.
+The original fixture suite was 2 test files and 7 tests. Following the R1 audit-consistency remediation, it is 2 test files and 11 tests passed, 0 failed, exit code 0. The combined TypeScript suite is now 23 tests passed (12 existing foundation tests plus 11 fixture tests), 0 failed, exit code 0. The historical Python suite remains 26 passed, 0 failed, exit code 0. The fixture test is invoked twice by the current `check` composition (`pnpm test` and explicit `pnpm fixture:test`); both executions passed.
 
 Optional Allure verification: `PATH=/Users/apple/.nvm/versions/node/v24.15.0/bin:$PATH pnpm fixture:test:allure` exited 0 with 3 test files and 9 tests passed. It produced 13 ignored result/attachment files. `PATH=/Users/apple/.nvm/versions/node/v24.15.0/bin:$PATH pnpm fixture:report` generated `fixtures/express-demo/allure-report/index.html` successfully. The standard Vitest configuration excludes the Allure-only test file, so ordinary tests do not require the Allure reporter path; CI and `pnpm check` remain unchanged.
+
+After R1, the optional Allure run exited 0 with 3 test files and 13 tests passed; report generation again produced `fixtures/express-demo/allure-report/index.html` successfully.
 
 Additional observed commands:
 
@@ -172,3 +174,7 @@ Implementation commit: `837f2ab383e01cf4f665c2aaa4be205f84fbe723` (`feat(DEVATLA
 ## 19. Optional Allure addendum
 
 The experiment is deliberately fixture-local and optional. Its future architecture is: test runners → optional Allure adapter → normalized DevAtlas evidence → SQLite → native dashboard → optional Neo4j/AI analysis. This task does not implement the production result adapter or Testing Workbench UI. Allure result files and attachments remain untrusted local inputs; future ingestion must preserve redaction, project scope, path containment and local-first behavior. Generated `allure-results/` and `allure-report/` directories are ignored and were not committed. No new product module IDs or feature statuses were added.
+
+## 20. R1 audit lookup remediation
+
+The original fixed audit key `audit-user-001` allowed a prior committed audit record to satisfy a later timing-failure lookup. Each update now receives a distinct operation ID such as `operation-user-001-2`, and its audit event ID is `audit-operation-user-001-2`. The dependent lookup uses that current event ID, preserving historical records and the deferred promise-barrier bug. R1 regression evidence is in `docs/TASK_005_REMEDIATION_REPORT.md`.

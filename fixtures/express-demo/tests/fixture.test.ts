@@ -41,7 +41,8 @@ describe('synthetic Express fixture', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.user.credit_limit).toBe(2500);
-    expect(body.audit.id).toBe('audit-user-001');
+    expect(body.audit.id).toBe('audit-operation-user-001-1');
+    expect(body.audit.operationId).toBe('operation-user-001-1');
     expect(response.headers.get('x-correlation-id')).toBe('test-success');
   });
 
@@ -75,9 +76,98 @@ describe('synthetic Express fixture', () => {
       correlationId: 'test-failure',
     });
     expect(state.users.findById('user-001')?.credit_limit).toBe(3000);
-    expect(state.auditService.findById('audit-user-001')).toBeUndefined();
+    expect(state.auditService.findById('audit-operation-user-001-1')).toBeUndefined();
     await state.auditService.flushPending();
-    expect(state.auditService.findById('audit-user-001')?.creditLimit).toBe(3000);
+    expect(state.auditService.findById('audit-operation-user-001-1')?.creditLimit).toBe(3000);
+  });
+
+  it('does not let a historical audit satisfy a later timing-failure lookup', async () => {
+    const first = await fetch(`${baseUrl}/api/users/user-001`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'history-a' },
+      body: JSON.stringify({ credit_limit: 2500 }),
+    });
+    const firstBody = await first.json();
+    const second = await fetch(`${baseUrl}/api/users/user-001?auditScenario=timing-failure`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'history-b' },
+      body: JSON.stringify({ credit_limit: 3000 }),
+    });
+    expect(second.status).toBe(500);
+    expect((await second.json()).error.code).toBe('AUDIT_NOT_READY');
+    expect(state.auditService.findById(firstBody.audit.id)).toEqual(firstBody.audit);
+    expect(state.auditService.findById('audit-operation-user-001-2')).toBeUndefined();
+    expect(state.users.findById('user-001')?.credit_limit).toBe(3000);
+    await state.auditService.flushPending();
+    expect(state.auditService.findById('audit-operation-user-001-2')?.correlationId).toBe(
+      'history-b',
+    );
+  });
+
+  it('assigns distinct event identities and correlations to multiple successful updates', async () => {
+    const first = await fetch(`${baseUrl}/api/users/user-001`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'multi-a' },
+      body: JSON.stringify({ credit_limit: 2500 }),
+    });
+    const firstBody = await first.json();
+    const second = await fetch(`${baseUrl}/api/users/user-001`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'multi-b' },
+      body: JSON.stringify({ credit_limit: 3000 }),
+    });
+    const secondBody = await second.json();
+    expect(firstBody.audit.id).not.toBe(secondBody.audit.id);
+    expect(firstBody.audit.operationId).not.toBe(secondBody.audit.operationId);
+    expect(firstBody.audit.correlationId).toBe('multi-a');
+    expect(secondBody.audit.correlationId).toBe('multi-b');
+    expect(state.auditService.findById(firstBody.audit.id)).toEqual(firstBody.audit);
+    expect(state.auditService.findById(secondBody.audit.id)).toEqual(secondBody.audit);
+  });
+
+  it('returns AUDIT_NOT_READY with no history and recovers on a later success', async () => {
+    const failed = await fetch(`${baseUrl}/api/users/user-001?auditScenario=timing-failure`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'recover-a' },
+      body: JSON.stringify({ credit_limit: 2500 }),
+    });
+    expect(failed.status).toBe(500);
+    expect((await failed.json()).error.code).toBe('AUDIT_NOT_READY');
+    expect(state.auditService.findById('audit-operation-user-001-1')).toBeUndefined();
+    expect(state.users.findById('user-001')?.credit_limit).toBe(2500);
+
+    const recovered = await fetch(`${baseUrl}/api/users/user-001`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'recover-b' },
+      body: JSON.stringify({ credit_limit: 3000 }),
+    });
+    expect(recovered.status).toBe(200);
+    const recoveredBody = await recovered.json();
+    expect(recoveredBody.audit.operationId).toBe('operation-user-001-2');
+    expect(recoveredBody.audit.correlationId).toBe('recover-b');
+    expect(state.auditService.findById('audit-operation-user-001-1')).toBeUndefined();
+    await state.auditService.flushPending();
+    expect(state.auditService.findById('audit-operation-user-001-1')?.correlationId).toBe(
+      'recover-a',
+    );
+  });
+
+  it('fails when the historical and current credit limits are equal', async () => {
+    const first = await fetch(`${baseUrl}/api/users/user-001`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'equal-a' },
+      body: JSON.stringify({ credit_limit: 2500 }),
+    });
+    const firstBody = await first.json();
+    const failed = await fetch(`${baseUrl}/api/users/user-001?auditScenario=timing-failure`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-correlation-id': 'equal-b' },
+      body: JSON.stringify({ credit_limit: 2500 }),
+    });
+    expect(failed.status).toBe(500);
+    expect((await failed.json()).error.code).toBe('AUDIT_NOT_READY');
+    expect(state.auditService.findById(firstBody.audit.id)).toEqual(firstBody.audit);
+    expect(state.auditService.findById('audit-operation-user-001-2')).toBeUndefined();
   });
 
   it('keeps the mounted prefix and dynamic route behavior explicit', async () => {
