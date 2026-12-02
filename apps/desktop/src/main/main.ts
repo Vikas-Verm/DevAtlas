@@ -27,7 +27,7 @@ function createWindow(): void {
     height: 900,
     icon: brandingAsset,
     webPreferences: {
-      preload: join(currentDirectory, '../preload/preload.js'),
+      preload: join(currentDirectory, '../preload/preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -44,6 +44,30 @@ function createWindow(): void {
   window.on('closed', () => workspaceManager.cleanup());
   if (rendererUrl) void window.loadURL(rendererUrl.href);
   else void window.loadFile(rendererFile);
+  if (process.env.DEVATLAS_ELECTRON_SMOKE === '1') {
+    window.webContents.once('did-finish-load', () => {
+      void window.webContents
+        .executeJavaScript(
+          `(() => {
+            const bridge = window.devatlas;
+            return {
+              available: Boolean(bridge),
+              methods: ['getMetadata', 'selectFolder', 'listWorkspace', 'disconnectProject']
+                .filter((method) => typeof bridge?.[method] === 'function'),
+            };
+          })()`,
+          true,
+        )
+        .then((result) => {
+          console.log(`DEVATLAS_ELECTRON_SMOKE ${JSON.stringify(result)}`);
+          app.quit();
+        })
+        .catch((error: unknown) => {
+          console.error('DEVATLAS_ELECTRON_SMOKE_ERROR', error);
+          app.exit(1);
+        });
+    });
+  }
 }
 
 app.whenReady().then(() => {

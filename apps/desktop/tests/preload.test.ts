@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+
+describe('Electron preload bridge artifact', () => {
+  it('builds a CommonJS-compatible sandbox preload and points BrowserWindow to it', () => {
+    const source = readFileSync(new URL('../src/preload/preload.cts', import.meta.url), 'utf8');
+    const main = readFileSync(new URL('../src/main/main.ts', import.meta.url), 'utf8');
+    expect(source).toContain('contextBridge.exposeInMainWorld');
+    expect(source).toContain("'workspace.selectFolder'");
+    expect(main).toContain("'../preload/preload.cjs'");
+    expect(existsSync(new URL('../dist/preload/preload.cjs', import.meta.url))).toBe(true);
+    expect(readFileSync(new URL('../dist/preload/preload.cjs', import.meta.url), 'utf8')).toContain(
+      'require("electron")',
+    );
+  });
+
+  it('keeps the runtime smoke path limited to bridge availability', () => {
+    const main = readFileSync(new URL('../src/main/main.ts', import.meta.url), 'utf8');
+    expect(main).toContain('DEVATLAS_ELECTRON_SMOKE');
+    expect(main).toContain('getMetadata');
+    expect(main).toContain('selectFolder');
+    expect(main).toContain('listWorkspace');
+    expect(main).toContain('disconnectProject');
+  });
+});

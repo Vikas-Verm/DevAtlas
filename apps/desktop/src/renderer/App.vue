@@ -35,6 +35,12 @@ const desktopAvailable = ref(false);
 const activeProjectCount = computed(
   () => workspaceState.value.projects.filter((project) => project.sessionState === 'ACTIVE').length,
 );
+const requiredBridgeMethods = [
+  'getMetadata',
+  'selectFolder',
+  'listWorkspace',
+  'disconnectProject',
+] as const;
 const groups = [
   { label: 'Workspace', icon: '⌂' },
   { label: 'Intelligence', icon: '✦' },
@@ -45,31 +51,43 @@ const groups = [
   { label: 'Administration', icon: '⚙' },
 ];
 onMounted(async () => {
-  if (!window.devatlas) {
-    operationError.value = 'Connect is available in the standalone DevAtlas AI desktop app.';
+  const bridge = getDesktopBridge();
+  if (!bridge) {
+    operationError.value =
+      'Desktop bridge unavailable. Launch `pnpm dev:desktop`; browser preview cannot open local folders.';
     return;
   }
   desktopAvailable.value = true;
-  metadata.value = await window.devatlas.getMetadata();
+  metadata.value = await bridge.getMetadata();
   await refreshWorkspace();
 });
 
+function getDesktopBridge(): Window['devatlas'] | undefined {
+  const bridge = window.devatlas;
+  if (!bridge) return undefined;
+  return requiredBridgeMethods.every((method) => typeof bridge[method] === 'function')
+    ? bridge
+    : undefined;
+}
+
 async function refreshWorkspace(): Promise<void> {
-  if (!window.devatlas) return;
+  const bridge = getDesktopBridge();
+  if (!bridge) return;
   try {
-    workspaceState.value = (await window.devatlas.listWorkspace()) as WorkspaceState;
+    workspaceState.value = (await bridge.listWorkspace()) as WorkspaceState;
   } catch {
     operationError.value = 'The workspace session could not be read.';
   }
 }
 
 async function connectProject(): Promise<void> {
-  if (!window.devatlas || isConnecting.value) return;
+  const bridge = getDesktopBridge();
+  if (!bridge || isConnecting.value) return;
   isConnecting.value = true;
   operationMessage.value = '';
   operationError.value = '';
   try {
-    const result = (await window.devatlas.selectFolder({
+    const result = (await bridge.selectFolder({
       workspaceName: workspaceName.value,
       ...(projectName.value.trim() ? { projectName: projectName.value.trim() } : {}),
       role: projectRole.value,
@@ -92,11 +110,12 @@ async function connectProject(): Promise<void> {
 }
 
 async function disconnectProject(project: ProjectSession): Promise<void> {
-  if (!window.devatlas) return;
+  const bridge = getDesktopBridge();
+  if (!bridge) return;
   operationMessage.value = '';
   operationError.value = '';
   try {
-    workspaceState.value = (await window.devatlas.disconnectProject({
+    workspaceState.value = (await bridge.disconnectProject({
       workspaceId: project.workspaceId,
       projectId: project.projectId,
     })) as WorkspaceState;
