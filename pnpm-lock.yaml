@@ -47,6 +47,9 @@ importers:
       '@devatlas/configuration':
         specifier: workspace:*
         version: link:../../packages/configuration
+      '@devatlas/core-engine':
+        specifier: workspace:*
+        version: link:../../services/core-engine
       '@devatlas/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens

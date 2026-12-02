@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@devatlas/core-engine": "workspace:*",
     "@devatlas/configuration": "workspace:*",
     "@devatlas/design-tokens": "workspace:*",
     "quasar": "^2.18.5",

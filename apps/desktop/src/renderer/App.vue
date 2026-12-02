@@ -1,5 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+
+type ProjectRole = 'FRONTEND' | 'BACKEND' | 'FULL_STACK' | 'OTHER';
+interface ProjectSession {
+  projectId: string;
+  workspaceId: string;
+  name: string;
+  role: ProjectRole;
+  state: 'ACTIVE' | 'STALE' | 'ARCHIVED';
+  sessionState: 'ACTIVE' | 'REVOKED';
+  grantId: string;
+}
+interface WorkspaceState {
+  workspace?: { workspaceId: string; name: string; state: string };
+  projects: ProjectSession[];
+  readOnly: true;
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -8,6 +24,17 @@ const metadata = ref<{
   aiEnabled: boolean;
   jiraConnected: boolean;
 } | null>(null);
+const workspaceState = ref<WorkspaceState>({ projects: [], readOnly: true });
+const workspaceName = ref('Local workspace');
+const projectName = ref('');
+const projectRole = ref<ProjectRole>('OTHER');
+const operationMessage = ref('');
+const operationError = ref('');
+const isConnecting = ref(false);
+const desktopAvailable = ref(false);
+const activeProjectCount = computed(
+  () => workspaceState.value.projects.filter((project) => project.sessionState === 'ACTIVE').length,
+);
 const groups = [
   { label: 'Workspace', icon: '⌂' },
   { label: 'Intelligence', icon: '✦' },
@@ -18,8 +45,66 @@ const groups = [
   { label: 'Administration', icon: '⚙' },
 ];
 onMounted(async () => {
-  if (window.devatlas) metadata.value = await window.devatlas.getMetadata();
+  if (!window.devatlas) {
+    operationError.value = 'Connect is available in the standalone DevAtlas AI desktop app.';
+    return;
+  }
+  desktopAvailable.value = true;
+  metadata.value = await window.devatlas.getMetadata();
+  await refreshWorkspace();
 });
+
+async function refreshWorkspace(): Promise<void> {
+  if (!window.devatlas) return;
+  try {
+    workspaceState.value = (await window.devatlas.listWorkspace()) as WorkspaceState;
+  } catch {
+    operationError.value = 'The workspace session could not be read.';
+  }
+}
+
+async function connectProject(): Promise<void> {
+  if (!window.devatlas || isConnecting.value) return;
+  isConnecting.value = true;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    const result = (await window.devatlas.selectFolder({
+      workspaceName: workspaceName.value,
+      ...(projectName.value.trim() ? { projectName: projectName.value.trim() } : {}),
+      role: projectRole.value,
+    })) as { status?: string; code?: string; state?: WorkspaceState };
+    if (result.status === 'CANCELLED') operationMessage.value = 'Folder selection cancelled.';
+    else if (result.status === 'DUPLICATE')
+      operationError.value = 'That canonical project folder is already connected.';
+    else if (result.status === 'ERROR')
+      operationError.value = `Folder selection failed: ${result.code ?? 'unknown error'}.`;
+    else if (result.status === 'REGISTERED' && result.state) {
+      workspaceState.value = result.state;
+      projectName.value = '';
+      operationMessage.value = 'Project connected for this desktop session only.';
+    } else operationError.value = 'The desktop returned an invalid workspace response.';
+  } catch {
+    operationError.value = 'The folder could not be connected.';
+  } finally {
+    isConnecting.value = false;
+  }
+}
+
+async function disconnectProject(project: ProjectSession): Promise<void> {
+  if (!window.devatlas) return;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    workspaceState.value = (await window.devatlas.disconnectProject({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+    })) as WorkspaceState;
+    operationMessage.value = `${project.name} disconnected; its read-only grant was revoked.`;
+  } catch {
+    operationError.value = 'The project could not be disconnected.';
+  }
+}
 </script>
 
 <template>
@@ -67,11 +152,60 @@ onMounted(async () => {
           <p class="eyebrow">WELCOME</p>
           <h1>DevAtlas AI</h1>
           <p class="tagline">Don't just read your code. See it execute.</p>
-          <h2>No project connected</h2>
-          <p>
-            Connect a local project when the workspace foundation is ready. DevAtlas has not indexed
-            source files or attached a runtime session.
+          <h2>{{ activeProjectCount ? 'Registered projects' : 'No project connected' }}</h2>
+          <p v-if="!activeProjectCount">
+            Select a local folder to register a read-only session grant. DevAtlas will not index
+            source files or attach a runtime session in this increment.
           </p>
+          <div v-else class="project-list" aria-label="Connected projects">
+            <article
+              v-for="project in workspaceState.projects"
+              :key="project.projectId"
+              class="project-card"
+            >
+              <div>
+                <strong>{{ project.name }}</strong>
+                <span
+                  >{{ project.role.replace('_', ' ') }} ·
+                  {{
+                    project.sessionState === 'ACTIVE' ? 'Read-only grant active' : 'Grant revoked'
+                  }}</span
+                >
+              </div>
+              <button
+                v-if="project.sessionState === 'ACTIVE'"
+                type="button"
+                @click="disconnectProject(project)"
+              >
+                Disconnect
+              </button>
+            </article>
+          </div>
+          <form class="connect-form" @submit.prevent="connectProject">
+            <label>Workspace name<input v-model="workspaceName" maxlength="120" /></label>
+            <label
+              >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
+            /></label>
+            <label
+              >Project role<select v-model="projectRole">
+                <option value="OTHER">Other</option>
+                <option value="FRONTEND">Frontend</option>
+                <option value="BACKEND">Backend</option>
+                <option value="FULL_STACK">Full-stack</option>
+              </select></label
+            >
+            <button
+              class="primary-action"
+              type="submit"
+              :disabled="isConnecting || !desktopAvailable"
+            >
+              {{ isConnecting ? 'Waiting for folder…' : 'Connect local folder' }}
+            </button>
+          </form>
+          <p v-if="operationMessage" class="operation-message" role="status">
+            {{ operationMessage }}
+          </p>
+          <p v-if="operationError" class="operation-error" role="alert">{{ operationError }}</p>
           <div class="status-grid">
             <div><strong>AI</strong><span>Disabled</span></div>
             <div><strong>Jira</strong><span>Not connected</span></div>
@@ -91,7 +225,9 @@ onMounted(async () => {
       <span>Activity panel · Planned</span>
     </section>
     <footer class="statusbar">
-      <span>Ready for local setup</span><span>0 connected projects</span>
+      <span>{{ workspaceState.readOnly ? 'Read-only session' : 'Session unavailable' }}</span><span
+        >{{ activeProjectCount }} connected projects</span
+      >
     </footer>
   </div>
 </template>
@@ -331,6 +467,87 @@ button {
 .status-grid strong,
 .status-grid span {
   display: block;
+}
+.connect-form {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--da-color-border);
+  background: var(--da-color-surface);
+  border-radius: var(--da-radius-md);
+}
+.connect-form label {
+  display: grid;
+  gap: 5px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.connect-form label span {
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.connect-form input,
+.connect-form select {
+  min-height: 34px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-background);
+  color: var(--da-color-text-primary);
+  padding: 6px 9px;
+}
+.primary-action,
+.project-card button {
+  border: 1px solid var(--da-color-primary);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-primary);
+  color: #101010;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 12px;
+}
+.primary-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.project-list {
+  display: grid;
+  gap: 8px;
+}
+.project-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+}
+.project-card div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.project-card span {
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.project-card button {
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--da-color-primary);
+}
+.operation-message,
+.operation-error {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.operation-message {
+  color: var(--da-color-success);
+}
+.operation-error {
+  color: var(--da-color-error);
 }
 .status-grid span {
   margin-top: 6px;

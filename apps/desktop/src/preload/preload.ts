@@ -2,4 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('devatlas', {
   getMetadata: () => ipcRenderer.invoke('app.getMetadata'),
+  selectFolder: (input?: { workspaceName?: string; projectName?: string; role?: string }) =>
+    ipcRenderer.invoke('workspace.selectFolder', input),
+  listWorkspace: () => ipcRenderer.invoke('workspace.list'),
+  disconnectProject: (input: { workspaceId: string; projectId: string }) =>
+    ipcRenderer.invoke('workspace.disconnect', input),
 });

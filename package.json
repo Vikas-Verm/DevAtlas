@@ -18,7 +18,7 @@
     "fixture:report": "pnpm --filter @devatlas/express-demo report",
     "fixture:git": "pnpm --filter @devatlas/express-demo exec tsx scripts/generate_git_history.ts",
     "build": "pnpm -r --if-present build",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm --filter @devatlas/core-engine build && pnpm -r --if-present typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write --ignore-path .prettierignore packages services apps scripts *.json *.yaml *.js",

@@ -1,14 +1,22 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
 import {
   getApprovedDevelopmentRendererUrl,
   isAllowedDevelopmentNavigation,
 } from './renderer-url.js';
+import { WorkspaceSessionManager } from '@devatlas/core-engine';
+import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const rendererUrl = getApprovedDevelopmentRendererUrl(process.env.DEVATLAS_RENDERER_URL);
+const rendererFile = join(currentDirectory, '../renderer/index.html');
+const rendererFileUrl = pathToFileURL(rendererFile).href;
+const rendererUrl = app.isPackaged
+  ? undefined
+  : getApprovedDevelopmentRendererUrl(process.env.DEVATLAS_RENDERER_URL);
+const workspaceManager = new WorkspaceSessionManager();
+let workspaceIpcRegistered = false;
 
 function createWindow(): void {
   const brandingAsset = rendererUrl
@@ -30,11 +38,12 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event, url) => {
     const allowed = rendererUrl
       ? isAllowedDevelopmentNavigation(rendererUrl.href, url)
-      : url.startsWith('file://');
+      : url === rendererFileUrl;
     if (!allowed) event.preventDefault();
   });
+  window.on('closed', () => workspaceManager.cleanup());
   if (rendererUrl) void window.loadURL(rendererUrl.href);
-  else void window.loadFile(join(currentDirectory, '../renderer/index.html'));
+  else void window.loadFile(rendererFile);
 }
 
 app.whenReady().then(() => {
@@ -49,6 +58,15 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false),
   );
+  if (!workspaceIpcRegistered) {
+    const handlers = createWorkspaceIpcHandlers(workspaceManager, dialog, BrowserWindow, (url) =>
+      isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
+    );
+    ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
+    ipcMain.handle('workspace.list', handlers.list);
+    ipcMain.handle('workspace.disconnect', handlers.disconnect);
+    workspaceIpcRegistered = true;
+  }
   ipcMain.handle('app.getMetadata', () => ({
     name: 'DevAtlas AI',
     version: app.getVersion(),

@@ -2,9 +2,9 @@
 
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
-Current phase: 0 — planning and architecture validation.
-Current increment: 0.6 — Phase 0 exit assessment and official branding integration.
-Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. All remain PLANNED; no product feature is implemented or verified by this increment.
+Current phase: 1 — desktop workspace and project connectivity foundation.
+Current increment: 1.01 — Task #007 secure workspace selection and capability-based folder grants.
+Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
 Completed in 0.2: initialized local Git; connected authorized origin; pushed `master`, `stage` and `dev` at baseline `9008faa`; created and pushed `feature/DEVATLAS-002-system-architecture`; added Git workflow, PR template, high-level architecture, data/evidence, AI, lifecycle, security, testing, distribution and learning documentation; added independent V1.0 baseline manifest and coordinated-change validation.
@@ -14,10 +14,12 @@ In 0.5: verified Task #004 and its CI correction merged into `origin/dev` at `b1
 Task #005-R1 corrected audit lookup identity after sequential manual reproduction exposed stale historical-audit retrieval. Operation-scoped event IDs, historical preservation, recovery tests and the optional Allure regression remain on the same feature branch; evidence is in `docs/TASK_005_REMEDIATION_REPORT.md`.
 In 0.6: verified Task #005 merged into `origin/dev` at `86be1db6`; created `feature/DEVATLAS-006-phase-zero-exit`; integrated the owner-provided DevAtlas AI logo, optimized duplicate fixture execution, strengthened source-map evidence, audited security/scope and created the Phase 0 assessment, Phase 1 roadmap and learning review. Phase 0 closure remains pending owner/architect review; no Phase 1 implementation started.
 
+In 1.01: verified Task #006 merged into `origin/dev` at `acc5654e`; created `feature/DEVATLAS-007-workspace-selection`; implemented native main-process directory selection, session-only workspace/project registration, canonical duplicate detection, opaque session-bound read-only grants, revocation/cleanup, allowlisted workspace IPC and an honest desktop connection UI. No source scanning, persistence, writes, commands, network, AI or Jira access was added. Evidence is in `docs/TASK_007_COMPLETION_REPORT.md` and `docs/PHASE_1_TRACEABILITY.md`.
+
 Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing, the full 26-test unittest suite, 19 standard TypeScript tests, the optional 9-test Allure run and the full `pnpm check`; exact results are recorded in `docs/TASK_005_COMPLETION_REPORT.md`. The lightweight validator reports unsupported/non-enforced JSON Schema keywords explicitly.
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved review step: owner/architect review of Task #006 on `feature/DEVATLAS-006-phase-zero-exit`; do not merge to `dev` until approved. Recommended Task #007 is workspace selection and capability-based folder grants; no Phase 1 implementation is started here.
+Next approved review step: owner/architect/manual desktop review of Task #007 on `feature/DEVATLAS-007-workspace-selection`; do not merge to `dev` until approved. Task #008 persistence is not started.
 
 Update format per slice: date; phase; feature IDs; changes; tests/commands/results; skipped checks; ADRs; limitations; learning exercise; next action.

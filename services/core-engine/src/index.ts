@@ -192,3 +192,5 @@ export function projectionScopeMatches(projectId: string, requestedProjectId: st
 export function revisionConsistent(revisionIds: readonly string[]): boolean {
   return revisionIds.length > 0 && revisionIds.every((revision) => revision === revisionIds[0]);
 }
+
+export * from './workspace.js';

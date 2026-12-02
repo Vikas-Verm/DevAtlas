@@ -1,0 +1,106 @@
+import {
+  validateWorkspaceSelectionRequest,
+  type WorkspaceSelectionRequest,
+  type WorkspaceSessionManager,
+} from '@devatlas/core-engine';
+
+export interface WorkspaceIpcEvent {
+  sender: { id: number; mainFrame?: unknown };
+  senderFrame?: unknown;
+}
+
+export interface WorkspaceDialog {
+  showOpenDialog(
+    window: unknown,
+    options: { properties: ['openDirectory']; title: string },
+  ): Promise<{ canceled: boolean; filePaths: string[] }>;
+}
+
+export interface WorkspaceWindowResolver {
+  fromWebContents(sender: unknown): unknown;
+}
+
+export interface WorkspaceIpcHandlers {
+  selectFolder(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  list(event: WorkspaceIpcEvent): unknown;
+  disconnect(event: WorkspaceIpcEvent, input: unknown): unknown;
+}
+
+function validFrame(event: WorkspaceIpcEvent, trustedOrigin: (url: string) => boolean): boolean {
+  if (!event.senderFrame || event.sender.mainFrame !== event.senderFrame) return false;
+  const frame = event.senderFrame as { url?: unknown };
+  return typeof frame.url === 'string' && trustedOrigin(frame.url);
+}
+
+function validDisconnectInput(input: unknown): input is { workspaceId: string; projectId: string } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const value = input as Record<string, unknown>;
+  return (
+    Object.keys(value).length === 2 &&
+    typeof value.workspaceId === 'string' &&
+    typeof value.projectId === 'string' &&
+    value.workspaceId.length > 0 &&
+    value.projectId.length > 0
+  );
+}
+
+export function createWorkspaceIpcHandlers(
+  manager: WorkspaceSessionManager,
+  dialog: WorkspaceDialog,
+  windows: WorkspaceWindowResolver,
+  trustedOrigin: (url: string) => boolean,
+): WorkspaceIpcHandlers {
+  function assertTrusted(event: WorkspaceIpcEvent): void {
+    if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
+  }
+
+  return {
+    async selectFolder(event, input) {
+      assertTrusted(event);
+      const parsed = validateWorkspaceSelectionRequest(input);
+      if (!parsed.ok) throw new Error('VALIDATION_ERROR: invalid workspace selection request');
+      const selection = await dialog.showOpenDialog(windows.fromWebContents(event.sender), {
+        properties: ['openDirectory'],
+        title: 'Select a local project folder',
+      });
+      if (selection.canceled) return { status: 'CANCELLED' };
+      const selectedPath = selection.filePaths[0];
+      if (selection.filePaths.length !== 1 || !selectedPath) {
+        return { status: 'ERROR', code: 'INVALID_PATH' };
+      }
+      return manager.registerSelectedFolder(selectedPath, parsed.value);
+    },
+    list(event) {
+      assertTrusted(event);
+      return manager.getState();
+    },
+    disconnect(event, input) {
+      assertTrusted(event);
+      if (!validDisconnectInput(input))
+        throw new Error('VALIDATION_ERROR: invalid disconnect request');
+      const { workspaceId, projectId } = input;
+      if (!manager.revokeProject(workspaceId, projectId)) {
+        throw new Error('NOT_FOUND: project is not registered in this workspace');
+      }
+      return manager.getState();
+    },
+  };
+}
+
+export function isTrustedRendererOrigin(
+  url: string,
+  developmentUrl: string | undefined,
+  productionFileUrl: string,
+): boolean {
+  if (url === productionFileUrl) return true;
+  if (!developmentUrl) return false;
+  try {
+    const expected = new URL(developmentUrl);
+    const actual = new URL(url);
+    return expected.origin === actual.origin && actual.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export type { WorkspaceSelectionRequest };

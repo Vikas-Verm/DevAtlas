@@ -13,6 +13,7 @@ describe('desktop boundary policy', () => {
   it('keeps development and production renderer loading explicit', () => {
     const source = readFileSync(new URL('../src/main/main.ts', import.meta.url), 'utf8');
     expect(source).toContain('DEVATLAS_RENDERER_URL');
+    expect(source).toContain('app.isPackaged');
     expect(source).toContain('loadURL');
     expect(source).toContain('loadFile');
   });
