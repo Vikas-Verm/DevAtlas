@@ -254,6 +254,8 @@ describe('bounded project observations', () => {
           isDirectory: () => true,
           isSymbolicLink: () => false,
           isFile: () => path !== root,
+          dev: 1,
+          ino: 10,
         }),
         openDirectory: async () => [
           {
@@ -298,6 +300,8 @@ describe('bounded project observations', () => {
           isDirectory: () => true,
           isSymbolicLink: () => false,
           isFile: () => path !== root,
+          dev: 1,
+          ino: 10,
         }),
         openDirectory: async () => [
           {
@@ -349,6 +353,8 @@ describe('bounded project observations', () => {
           isDirectory: () => true,
           isSymbolicLink: () => false,
           isFile: () => path !== root,
+          dev: 1,
+          ino: 10,
         }),
         openDirectory: async () => [
           {
@@ -400,7 +406,12 @@ describe('bounded project observations', () => {
       });
       const filesystem = {
         realpath: async (path: string) => path,
-        lstat: async () => ({ isDirectory: () => true, isSymbolicLink: () => false }),
+        lstat: async () => ({
+          isDirectory: () => true,
+          isSymbolicLink: () => false,
+          dev: 1,
+          ino: 10,
+        }),
         openDirectory: async () => {
           await gate;
           return [];

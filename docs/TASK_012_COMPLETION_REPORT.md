@@ -24,6 +24,7 @@ Implementation is complete on `feature/DEVATLAS-012-phase-one-integration-securi
 - handles cancellation and revocation as `CANCELLED`, preventing a stale completed result.
 - reads supported manifest contents only through an `O_NOFOLLOW`-backed descriptor; adapters without `readFileNoFollow` are denied before content access;
 - rechecks authorization after the descriptor read and before parsing or publishing manifest evidence.
+- preserves `FAILED` after a changed or unavailable root identity; a generic completion path cannot overwrite the security failure.
 
 `services/core-engine/tests/observations.test.ts` adds deterministic coverage for root replacement, oversized manifests, pre-read cancellation and concurrent-observation limits. `packages/module-registry/tests/registry.test.ts` now compares generated phase and requirement counts directly with `docs/modules.json`.
 
@@ -45,6 +46,7 @@ Persistence, grant revocation/reconnection, trusted IPC, managed health-only eng
 | Deadline/cancellation/concurrency           | PASS                         | limits and focused tests                                               |
 | Descriptor-relative directory traversal    | DEFERRED / FAIL-CLOSED LIMIT | current Node abstraction enumerates directories by path; no broader read is granted |
 | Complete TOCTOU elimination / OS sandboxing | NOT CLAIMED                  | ancestor replacement can race path enumeration; checks reduce but do not eliminate risk |
+| Root identity unavailable                 | PASS / DENY                  | observation returns `FAILED:ROOT_IDENTITY_UNAVAILABLE` rather than establishing a new baseline |
 
 Persistence retains metadata and stable IDs, uses atomic JSON replacement, handles corrupt/unsupported data and does not persist active capability tokens; existing workspace tests cover these cases.
 
@@ -57,6 +59,7 @@ The generated catalogue remains exactly 45 unique modules, all seven groups are 
 | Command                                                 | Result                                                                                               |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `pnpm --filter @devatlas/core-engine test -- --run`     | PASS, 32 tests                                                                                       |
+| Targeted root-identity regression repeated 20 times     | PASS, 20/20 runs; 1 assertion passed per run                                                         |
 | `pnpm --filter @devatlas/module-registry test -- --run` | PASS, 3 tests                                                                                        |
 | `pnpm check`                                            | PASS, 26 Python + 67 TypeScript = 93 tests, 0 failures                                               |
 | `pnpm validate:blueprint`                               | PASS; 45 modules, 1,026 entries, 994 original IDs, 32 Jira IDs                                       |
@@ -112,7 +115,9 @@ Clean-checkout verification: the last isolated worktree at `af06106` completed `
 - A manifest whose canonical identity resolves outside the authorized root is rejected before any safe read.
 - Revocation during an outstanding descriptor read is rechecked before parse/publication and returns `CANCELLED` with no manifest evidence.
 - Ancestor-directory replacement between path validation and directory enumeration remains a residual TOCTOU limitation because portable descriptor-relative directory walking is not present in this abstraction. The affected operation is bounded observation only; no new arbitrary filesystem capability is exposed, and the limitation is not claimed as eliminated.
+- CI regression root cause: production code detected a changed root identity and set `FAILED`, then the later generic completion branch saw `status === FAILED` and incorrectly changed it to `COMPLETED`. The deterministic adapter test was valid; the defect was in production state handling, not a test-only issue.
+- The trusted root identity is captured once from the authorized adapter’s `dev:ino` pair. A later missing identity fails with `ROOT_IDENTITY_UNAVAILABLE`; a different pair fails with `ROOT_IDENTITY_CHANGED`. No replacement identity is adopted as a new baseline.
 
-Focused security tests: 32 core-engine tests passed, including safe-open denial, outside-root file replacement and revocation during read. Overall final validation is 26 Python plus 67 TypeScript tests (93 total), all passing.
+Focused security tests: 32 core-engine tests passed, including safe-open denial, outside-root file replacement, revocation during read and root identity transition. The root-identity regression passed 20/20 repeated runs. Overall final validation is 26 Python plus 67 TypeScript tests (93 total), all passing.
 
 Final security-verification commit: `924eee6b72e64671d012a19032d85749f47c9a93`. The final report update itself is a documentation-only follow-up commit; no additional application behavior is introduced.

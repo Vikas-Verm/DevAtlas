@@ -140,6 +140,11 @@ function addUnique(values: string[], value: string): void {
   if (!values.includes(value)) values.push(value);
 }
 
+function filesystemIdentity(stat: { dev?: number; ino?: number }): string | undefined {
+  if (typeof stat.dev !== 'number' || typeof stat.ino !== 'number') return undefined;
+  return `${stat.dev}:${stat.ino}`;
+}
+
 function parsePackageManifest(content: string): { frameworks: string[]; languages: string[] } {
   try {
     const parsed: unknown = JSON.parse(content);
@@ -254,6 +259,12 @@ export class ProjectObservationService {
       const initialRootStat = await this.filesystem.lstat(root);
       if (canonical !== root || !initialRootStat.isDirectory()) {
         result.errors.push('ROOT_IDENTITY_CHANGED');
+        result.completedAt = new Date().toISOString();
+        return result;
+      }
+      const initialRootIdentity = filesystemIdentity(initialRootStat);
+      if (!initialRootIdentity) {
+        result.errors.push('ROOT_IDENTITY_UNAVAILABLE');
         result.completedAt = new Date().toISOString();
         return result;
       }
@@ -428,17 +439,23 @@ export class ProjectObservationService {
       };
       await visit(root, 0);
       const finalRootStat = await this.filesystem.lstat(root);
-      if (
-        typeof initialRootStat.dev === 'number' &&
-        typeof initialRootStat.ino === 'number' &&
-        typeof finalRootStat.dev === 'number' &&
-        typeof finalRootStat.ino === 'number' &&
-        (initialRootStat.dev !== finalRootStat.dev || initialRootStat.ino !== finalRootStat.ino)
-      ) {
+      const finalRootIdentity = filesystemIdentity(finalRootStat);
+      let rootIdentityChanged = false;
+      if (!finalRootIdentity) {
+        rootIdentityChanged = true;
+        result.status = 'FAILED';
+        result.errors.push('ROOT_IDENTITY_UNAVAILABLE');
+      } else if (finalRootIdentity !== initialRootIdentity) {
+        rootIdentityChanged = true;
         result.status = 'FAILED';
         result.errors.push('ROOT_IDENTITY_CHANGED');
       }
-      if (result.status === 'FAILED' && !result.limitReached && checkAccess())
+      if (
+        !rootIdentityChanged &&
+        result.status === 'FAILED' &&
+        !result.limitReached &&
+        checkAccess()
+      )
         result.status = 'COMPLETED';
     } catch (error) {
       result.status = result.fileCount || result.directoryCount ? 'PARTIAL' : 'FAILED';
