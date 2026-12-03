@@ -14,6 +14,7 @@
     "@devatlas/core-engine": "workspace:*",
     "@devatlas/configuration": "workspace:*",
     "@devatlas/design-tokens": "workspace:*",
+    "@devatlas/module-registry": "workspace:*",
     "quasar": "^2.18.5",
     "vue": "^3.5.24"
   },

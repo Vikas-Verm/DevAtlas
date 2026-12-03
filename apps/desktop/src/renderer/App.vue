@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
+import {
+  MODULE_REGISTRY,
+  NAVIGATION_GROUPS,
+  searchModules,
+  type ModuleRegistryEntry,
+  type NavigationGroup,
+} from '@devatlas/module-registry';
 
 type ProjectRole = 'FRONTEND' | 'BACKEND' | 'FULL_STACK' | 'OTHER';
 interface ProjectSession {
@@ -64,6 +71,9 @@ const showAddProject = ref(false);
 const selectedProject = ref<ProjectSession | null>(null);
 const selectedObservation = ref<ProjectObservation | null>(null);
 const isObserving = ref(false);
+const activeModuleId = ref('01');
+const moduleSearch = ref('');
+const expandedGroups = ref(new Set<NavigationGroup>(NAVIGATION_GROUPS));
 let lastFocusedElement: HTMLElement | null = null;
 const activeProjectCount = computed(() => workspaceState.value.activeProjectCount);
 const pageSize = 5;
@@ -90,15 +100,26 @@ const requiredBridgeMethods = [
   'observeProject',
   'getCoreStatus',
 ] as const;
-const groups = [
-  { label: 'Workspace', icon: '⌂' },
-  { label: 'Intelligence', icon: '✦' },
-  { label: 'Developer Tools', icon: '⌘' },
-  { label: 'Planning & Verification', icon: '✓' },
-  { label: 'Knowledge', icon: '▤' },
-  { label: 'AI Engineering', icon: '◎' },
-  { label: 'Administration', icon: '⚙' },
-];
+const groupIcons: Record<NavigationGroup, string> = {
+  Workspace: '⌂',
+  Intelligence: '✦',
+  'Developer Tools': '⌘',
+  'Planning & Verification': '✓',
+  Knowledge: '▤',
+  'AI Engineering': '◎',
+  Administration: '⚙',
+};
+const activeModule = computed<ModuleRegistryEntry | undefined>(() =>
+  MODULE_REGISTRY.find((module) => module.id === activeModuleId.value),
+);
+const navigationGroups = computed(() => {
+  const matches = searchModules(moduleSearch.value);
+  return NAVIGATION_GROUPS.map((label) => ({
+    label,
+    icon: groupIcons[label],
+    modules: matches.filter((module) => module.group === label),
+  })).filter((group) => !moduleSearch.value.trim() || group.modules.length > 0);
+});
 onMounted(async () => {
   const bridge = getDesktopBridge();
   if (!bridge) {
@@ -137,6 +158,21 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
 
 function changePage(page: number): void {
   currentPage.value = Math.max(1, Math.min(page, totalPages.value));
+}
+
+function toggleGroup(group: NavigationGroup): void {
+  const next = new Set(expandedGroups.value);
+  if (next.has(group)) next.delete(group);
+  else next.add(group);
+  expandedGroups.value = next;
+}
+
+function selectModule(moduleId: string): void {
+  activeModuleId.value = moduleId;
+}
+
+function returnToWorkspace(): void {
+  activeModuleId.value = '01';
 }
 
 async function connectProject(): Promise<void> {
@@ -358,14 +394,43 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         </div>
         <div class="sidebar-navigation">
           <nav aria-label="Primary navigation">
-            <section v-for="group in groups" :key="group.label" class="nav-group">
-              <h2 v-if="!collapsed">{{ group.label }}</h2>
-              <button class="nav-item" type="button" disabled :title="`${group.label} planned`">
-                <span class="nav-icon" aria-hidden="true">{{ group.icon }}</span><span
-                  v-if="!collapsed"
-                  >{{ group.label }}</span
-                >
+            <label v-if="!collapsed" class="module-search-label">
+              <span>Search modules</span>
+              <input v-model="moduleSearch" type="search" placeholder="Name, ID or group" />
+              <button v-if="moduleSearch" type="button" @click="moduleSearch = ''">
+                Clear search
               </button>
+            </label>
+            <p v-if="!navigationGroups.length" class="nav-empty">No modules match this search.</p>
+            <section v-for="group in navigationGroups" :key="group.label" class="nav-group">
+              <button
+                class="nav-group-toggle"
+                type="button"
+                :aria-expanded="expandedGroups.has(group.label)"
+                :title="`${group.label} navigation group`"
+                @click="toggleGroup(group.label)"
+              >
+                <span class="nav-icon" aria-hidden="true">{{ group.icon }}</span>
+                <span v-if="!collapsed">{{ group.label }}</span>
+                <span v-if="!collapsed" class="nav-group-caret" aria-hidden="true">
+                  {{ expandedGroups.has(group.label) ? '⌄' : '›' }}
+                </span>
+              </button>
+              <div v-if="expandedGroups.has(group.label)" class="nav-module-list">
+                <button
+                  v-for="module in group.modules"
+                  :key="module.id"
+                  class="nav-module"
+                  :class="{ active: activeModuleId === module.id }"
+                  type="button"
+                  :title="`${module.id} · ${module.title} · ${module.status}`"
+                  @click="selectModule(module.id)"
+                >
+                  <span class="nav-module-id" aria-hidden="true">{{ module.id }}</span>
+                  <span v-if="!collapsed" class="nav-module-title">{{ module.title }}</span>
+                  <span v-if="!collapsed" class="nav-module-status">{{ module.status }}</span>
+                </button>
+              </div>
             </section>
           </nav>
         </div>
@@ -374,7 +439,36 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         class="workspace"
         :class="{ registered: Boolean(workspaceState.registeredProjectCount) }"
       >
-        <template v-if="!workspaceState.registeredProjectCount">
+        <template v-if="activeModuleId !== '01'">
+          <section class="module-page" aria-labelledby="module-page-title">
+            <div class="module-page-toolbar">
+              <button type="button" class="secondary-action" @click="returnToWorkspace">
+                ← Workspace
+              </button>
+              <span class="module-status-badge" :class="activeModule?.status.toLowerCase()">
+                {{ activeModule?.status }}
+              </span>
+            </div>
+            <p class="eyebrow">MODULE {{ activeModule?.id }}</p>
+            <h1 id="module-page-title">{{ activeModule?.title }}</h1>
+            <p class="module-description">{{ activeModule?.description }}</p>
+            <dl class="module-metadata">
+              <dt>Status</dt>
+              <dd>{{ activeModule?.status }}</dd>
+              <dt>Planned phase</dt>
+              <dd>Phase {{ activeModule?.phase }}</dd>
+              <dt>Requirements</dt>
+              <dd>{{ activeModule?.requirementCount }}</dd>
+              <dt>Group</dt>
+              <dd>{{ activeModule?.group }}</dd>
+            </dl>
+            <p class="module-honesty">
+              Catalogue metadata is available. This page does not claim that planned product
+              functionality is operational.
+            </p>
+          </section>
+        </template>
+        <template v-else-if="!workspaceState.registeredProjectCount">
           <header class="workspace-header empty-header">
             <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
             <p class="eyebrow">WELCOME</p>
@@ -832,6 +926,130 @@ button {
   background: var(--da-color-hover);
   color: var(--da-color-text-primary);
 }
+.module-search-label {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+  color: var(--da-color-text-secondary);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.module-search-label input {
+  min-width: 0;
+  min-height: 30px;
+  padding: 5px 7px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-background);
+  color: var(--da-color-text-primary);
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.module-search-label input:focus {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 1px;
+}
+.module-search-label button {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--da-color-primary);
+  cursor: pointer;
+  font-size: 10px;
+  text-transform: none;
+}
+.nav-empty {
+  margin: 10px 4px;
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.nav-group {
+  margin: 0 0 5px;
+}
+.nav-group-toggle,
+.nav-module {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--da-color-text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--da-radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+}
+.nav-group-toggle:hover,
+.nav-module:hover,
+.nav-module.active {
+  background: var(--da-color-hover);
+  color: var(--da-color-text-primary);
+}
+.nav-group-caret {
+  margin-left: auto;
+  color: var(--da-color-primary);
+  font-size: 14px;
+}
+.nav-module-list {
+  display: grid;
+  gap: 1px;
+  margin: 1px 0 4px 8px;
+}
+.nav-module {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 28px;
+  gap: 5px;
+  padding: 3px 5px;
+  border-left: 2px solid transparent;
+  border-radius: var(--da-radius-sm);
+  font-size: 10px;
+}
+.nav-module.active {
+  border-left-color: var(--da-color-primary);
+}
+.nav-module-id {
+  color: var(--da-color-primary);
+  font-family: var(--da-font-code);
+  font-size: 10px;
+}
+.nav-module-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-module-status {
+  color: var(--da-color-text-secondary);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+.sidebar.collapsed .sidebar-navigation nav {
+  padding-inline: 6px;
+}
+.sidebar.collapsed .nav-module-list {
+  margin-left: 0;
+}
+.sidebar.collapsed .nav-module {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  min-height: 30px;
+  padding-inline: 2px;
+}
+.sidebar.collapsed .nav-group-toggle {
+  justify-content: center;
+  padding-inline: 2px;
+}
 .nav-icon {
   width: 20px;
   flex: 0 0 20px;
@@ -978,6 +1196,67 @@ button {
 .workspace-header h1 {
   font-size: 30px;
   margin: 5px 0 8px;
+}
+.module-page {
+  width: min(100%, 900px);
+  margin: 0 auto;
+  padding: 18px 8px;
+}
+.module-page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+.secondary-action {
+  padding: 7px 11px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: transparent;
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+}
+.module-page h1 {
+  margin: 4px 0 8px;
+  font-size: 28px;
+}
+.module-description,
+.module-honesty {
+  max-width: 680px;
+  color: var(--da-color-text-secondary);
+  line-height: 1.5;
+}
+.module-metadata {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 8px 14px;
+  margin-top: 24px;
+  padding: 14px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-md);
+  background: var(--da-color-surface);
+  font-size: 12px;
+}
+.module-metadata dt {
+  color: var(--da-color-text-secondary);
+}
+.module-metadata dd {
+  margin: 0;
+}
+.module-status-badge {
+  padding: 4px 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: 999px;
+  color: var(--da-color-text-secondary);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.module-status-badge.partial {
+  border-color: var(--da-color-primary);
+  color: var(--da-color-primary);
+}
+.module-status-badge.planned {
+  color: var(--da-color-text-secondary);
 }
 .empty-header h1 {
   font-size: 28px;
@@ -1268,6 +1547,18 @@ button {
   color: #ededed !important;
   -webkit-text-fill-color: #ededed !important;
   caret-color: var(--da-color-primary);
+}
+.amber-dialog .q-field__native,
+.amber-dialog .q-field__input,
+.amber-dialog input.q-field__native,
+.amber-dialog input.q-field__input {
+  color: #ededed !important;
+  -webkit-text-fill-color: #ededed !important;
+  caret-color: var(--da-color-primary) !important;
+}
+.amber-dialog input::selection {
+  color: #101010;
+  background: var(--da-color-primary);
 }
 .amber-field .q-select__dropdown-icon,
 .amber-field :deep(.q-select__dropdown-icon) {
