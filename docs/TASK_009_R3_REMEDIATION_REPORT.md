@@ -64,11 +64,14 @@ The occupied-port regression remains covered by the existing desktop launcher an
 
 ## Clean-checkout requirement
 
-Pending until the focused R3 changes are committed: create a disposable worktree from the final commit, run `pnpm install --frozen-lockfile` and `pnpm check`, record both exit codes, then remove the worktree.
+An isolated detached worktree at `/tmp/devatlas-task009-r3-verify` was created from implementation commit `82c944b`. Both commands completed successfully and the worktree was removed afterward:
+
+- `pnpm install --frozen-lockfile` — exit code 0; pnpm 11.25.0; lockfile up to date; 513 packages provisioned from the local store.
+- `pnpm check` — exit code 0; blueprint and 20-contract validation passed; 26 Python tests and 46 workspace TypeScript tests passed; formatting, lint, typecheck and builds passed.
 
 ## Final handoff
 
-- Commit SHA: recorded after clean-checkout validation.
-- Remote feature-branch SHA: recorded after push verification.
+- Implementation commit SHA: `82c944b`.
+- Remote feature-branch SHA: recorded after the final push verification.
 - GitHub Actions status: report only if observed; otherwise mark unavailable.
 - Recommendation: owner/architect review the remaining visual acceptance limitations, especially the twelve-project state and exact viewport matrix, before merging.
