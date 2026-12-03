@@ -101,11 +101,11 @@ Then, using only disposable folders, verify startup/READY, connect and observe t
 
 Proposed PR title: `feat(DEVATLAS-012): strengthen phase one integration and security verification`.
 
-Final implementation commit SHA: `924eee6b72e64671d012a19032d85749f47c9a93`.
+Implementation correction commit SHA: `5a61c55c73b58b776f276e2097588c1c1f7d67d8`.
 
-Push verification: `git push origin feature/DEVATLAS-012-phase-one-integration-security` succeeded, advancing the branch from `af06106` to `924eee6`. The final docs-only evidence update is pending below. Local tracking resolves the final branch after push; remote CI status was not observed.
+Push verification: `git push origin feature/DEVATLAS-012-phase-one-integration-security` succeeded, advancing the branch from `7f00db8` to `5a61c55`. The final documentation pointer update is pending below. Remote CI status was not observed.
 
-Clean-checkout verification: the last isolated worktree at `af06106` completed `pnpm install --frozen-lockfile` with pnpm 11.25.0 and a full `pnpm check` successfully (26 Python and 64 TypeScript tests, 0 failures). The post-correction working-tree check at `924eee6` passed with 26 Python and 67 TypeScript tests, 0 failures. The temporary worktree was marked prunable by Git after validation; removal was restricted by the managed filesystem and did not modify the owner working tree.
+Clean-checkout verification: an isolated worktree at `5a61c55` completed `pnpm install --frozen-lockfile` with pnpm 11.25.0 and a full `pnpm check` successfully (26 Python and 67 TypeScript tests, 0 failures). The temporary worktree was marked prunable by Git after validation; removal was restricted by the managed filesystem and did not modify the owner working tree.
 
 ## Final filesystem-security verification
 
@@ -120,4 +120,4 @@ Clean-checkout verification: the last isolated worktree at `af06106` completed `
 
 Focused security tests: 32 core-engine tests passed, including safe-open denial, outside-root file replacement, revocation during read and root identity transition. The root-identity regression passed 20/20 repeated runs. Overall final validation is 26 Python plus 67 TypeScript tests (93 total), all passing.
 
-Final security-verification commit: `924eee6b72e64671d012a19032d85749f47c9a93`. The final report update itself is a documentation-only follow-up commit; no additional application behavior is introduced.
+Final security-verification commit: `5a61c55c73b58b776f276e2097588c1c1f7d67d8`. The final report pointer update is documentation-only; no additional application behavior is introduced.
