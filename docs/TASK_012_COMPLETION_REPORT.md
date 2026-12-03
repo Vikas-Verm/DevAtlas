@@ -94,4 +94,8 @@ Then, using only disposable folders, verify startup/READY, connect and observe t
 
 Proposed PR title: `feat(DEVATLAS-012): strengthen phase one integration and security verification`.
 
-Remote branch SHA, final commit SHA and CI status are to be recorded after the authorized commit/push. This report intentionally does not claim a remote CI result that was not observed.
+Final commit SHA: `fc770ff7b6c28d1f662887271a27cac80c636ee2`.
+
+Push verification: `git push -u origin feature/DEVATLAS-012-phase-one-integration-security` succeeded and established the upstream branch. Local tracking resolves both `HEAD` and `origin/feature/DEVATLAS-012-phase-one-integration-security` to the same SHA. A later `git ls-remote` confirmation was blocked by unavailable DNS for `github.com`; remote CI status was not observed.
+
+Clean-checkout verification: a detached worktree at `fc770ff` completed `pnpm install --frozen-lockfile` with pnpm 11.25.0 and a full `pnpm check` successfully (26 Python and 64 TypeScript tests, 0 failures). The temporary worktree was marked prunable by Git after validation; removal was restricted by the managed filesystem and did not modify the owner working tree.
