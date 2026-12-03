@@ -1,5 +1,7 @@
 export const CORE_ENGINE_PROTOCOL_VERSION = '1.0';
 export const CORE_ENGINE_VERSION = '0.4.0';
+export const MAX_CORE_ENGINE_MESSAGE_BYTES = 64 * 1024;
+export const MAX_CORE_ENGINE_IN_FLIGHT_REQUESTS = 32;
 
 export type CoreEngineCommand = 'health';
 

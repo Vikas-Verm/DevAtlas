@@ -5,6 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CORE_ENGINE_PROTOCOL_VERSION,
+  MAX_CORE_ENGINE_IN_FLIGHT_REQUESTS,
+  MAX_CORE_ENGINE_MESSAGE_BYTES,
   parseCoreEngineMessage,
   serializeCoreEngineMessage,
   type CoreEngineResponse,
@@ -58,6 +60,7 @@ export class ManagedCoreEngineClient {
         if (settled) return;
         settled = true;
         this.fail('CORE_ENGINE_START_TIMEOUT');
+        if (this.child && !this.child.killed) this.child.kill('SIGTERM');
         rejectStart(new Error('CORE_ENGINE_START_TIMEOUT'));
       }, timeoutMs);
       try {
@@ -91,7 +94,7 @@ export class ManagedCoreEngineClient {
             clearTimeout(timer);
             this.fail(`CORE_ENGINE_EXITED_${code ?? signal ?? 'UNKNOWN'}`);
             rejectStart(new Error(this.status.lastError));
-          } else if (this.status.state !== 'STOPPED') {
+          } else if (this.status.state !== 'STOPPED' && this.status.state !== 'FAILED') {
             this.fail(`CORE_ENGINE_EXITED_${code ?? signal ?? 'UNKNOWN'}`);
           }
         });
@@ -124,6 +127,8 @@ export class ManagedCoreEngineClient {
     await this.start(options.timeoutMs ?? 2_000);
     const child = this.child;
     if (!child || this.status.state !== 'READY') throw new Error('CORE_ENGINE_UNAVAILABLE');
+    if (this.pending.size >= MAX_CORE_ENGINE_IN_FLIGHT_REQUESTS)
+      throw new Error('CORE_ENGINE_CONCURRENCY_LIMIT');
     const requestId = randomUUID();
     const timeoutMs = options.timeoutMs ?? 2_000;
     return new Promise((resolveRequest, rejectRequest) => {
@@ -194,11 +199,21 @@ export class ManagedCoreEngineClient {
   }
 
   private send(message: Parameters<typeof serializeCoreEngineMessage>[0]): void {
-    if (this.child?.stdin.writable) this.child.stdin.write(serializeCoreEngineMessage(message));
+    const serialized = serializeCoreEngineMessage(message);
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_CORE_ENGINE_MESSAGE_BYTES) {
+      this.fail('CORE_ENGINE_MESSAGE_TOO_LARGE');
+      return;
+    }
+    if (this.child?.stdin.writable) this.child.stdin.write(serialized);
   }
 
   private consume(chunk: string): void {
     this.buffer += chunk;
+    if (Buffer.byteLength(this.buffer, 'utf8') > MAX_CORE_ENGINE_MESSAGE_BYTES) {
+      this.fail('CORE_ENGINE_MESSAGE_TOO_LARGE');
+      if (this.child && !this.child.killed) this.child.kill('SIGTERM');
+      return;
+    }
     let newline = this.buffer.indexOf('\n');
     while (newline >= 0) {
       const line = this.buffer.slice(0, newline);

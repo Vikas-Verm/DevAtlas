@@ -38,13 +38,19 @@ function respond(
   });
 }
 
-send({
-  type: 'ready',
-  protocolVersion: CORE_ENGINE_PROTOCOL_VERSION,
-  engineVersion: CORE_ENGINE_VERSION,
-  pid: process.pid,
-  capabilities: ['health'],
-});
+const readyDelayMs = Number(process.env.DEVATLAS_CORE_ENGINE_READY_DELAY_MS ?? 0);
+setTimeout(
+  () => {
+    send({
+      type: 'ready',
+      protocolVersion: CORE_ENGINE_PROTOCOL_VERSION,
+      engineVersion: CORE_ENGINE_VERSION,
+      pid: process.pid,
+      capabilities: ['health'],
+    });
+  },
+  Number.isFinite(readyDelayMs) && readyDelayMs > 0 ? readyDelayMs : 0,
+);
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 input.on('line', (line) => {
@@ -87,10 +93,23 @@ input.on('line', (line) => {
     return;
   }
   if (message.command === 'health') {
-    respond(message.requestId, {
-      ok: true,
-      payload: { status: 'READY', engineVersion: CORE_ENGINE_VERSION, pid: process.pid },
-    });
+    const healthDelayMs = Number(process.env.DEVATLAS_CORE_ENGINE_HEALTH_DELAY_MS ?? 0);
+    setTimeout(
+      () => {
+        if (cancelledRequests.delete(message.requestId)) {
+          respond(message.requestId, {
+            ok: false,
+            error: { code: 'REQUEST_CANCELLED', message: 'The core-engine request was cancelled.' },
+          });
+          return;
+        }
+        respond(message.requestId, {
+          ok: true,
+          payload: { status: 'READY', engineVersion: CORE_ENGINE_VERSION, pid: process.pid },
+        });
+      },
+      Number.isFinite(healthDelayMs) && healthDelayMs > 0 ? healthDelayMs : 0,
+    );
   }
 });
 

@@ -55,12 +55,14 @@ function createWindow(): void {
     window.webContents.once('did-finish-load', () => {
       void window.webContents
         .executeJavaScript(
-          `(() => {
+          `(async () => {
             const bridge = window.devatlas;
+            const metadata = await bridge?.getMetadata?.();
             return {
               available: Boolean(bridge),
         methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject']
                 .filter((method) => typeof bridge?.[method] === 'function'),
+              coreState: metadata?.coreEngine?.state,
             };
           })()`,
           true,

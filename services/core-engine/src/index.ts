@@ -5,6 +5,8 @@ export type { CoreEngineLifecycle, CoreEngineStatus } from './managed-client.js'
 export {
   CORE_ENGINE_PROTOCOL_VERSION,
   CORE_ENGINE_VERSION,
+  MAX_CORE_ENGINE_IN_FLIGHT_REQUESTS,
+  MAX_CORE_ENGINE_MESSAGE_BYTES,
   parseCoreEngineMessage,
   serializeCoreEngineMessage,
 } from './managed-protocol.js';

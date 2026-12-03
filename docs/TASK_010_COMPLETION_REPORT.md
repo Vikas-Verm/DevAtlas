@@ -123,3 +123,27 @@ The clean check reproduced 26 Python tests and 51 TypeScript tests (77 total, 0 
 ## Handoff
 
 Final commit SHA, remote branch SHA, clean-checkout results and observed CI status are recorded after commit and push verification below.
+
+## Final process lifecycle verification
+
+The focused regression suite was expanded from 19 to 25 core-engine tests. The health-only scope is unchanged.
+
+| Verification | Evidence | Result |
+|---|---|---|
+| Startup/readiness timeout | Child handshake delayed with `DEVATLAS_CORE_ENGINE_READY_DELAY_MS=100`; `start(10)` rejected with `CORE_ENGINE_START_TIMEOUT`, delayed child was terminated and failure state preserved | PASS |
+| Unexpected child termination | Delayed health request followed by SIGTERM; pending request rejected and client entered `FAILED` | PASS |
+| Pending cleanup | Abort during delayed request; pending map returned to zero and cancellation was sent | PASS |
+| Malformed/unsolicited/unsupported responses | Invalid message fails closed; unsolicited IDs are ignored; unsupported protocol responses do not resolve requests | PASS |
+| Request timeout/cancellation | Existing timeout/cancel paths plus deterministic delayed-health cancellation coverage | PASS |
+| Message and concurrency bounds | 64 KiB message limit and 32 in-flight request limit enforced and tested | PASS |
+| Repeated start/stop | Repeated start reuses one ready child; stop then start creates a fresh child; no duplicate child was observed | PASS |
+| Renderer degraded mode | Normal Electron smoke reported `coreState:"READY"`; delayed-handshake smoke reported `available:true` and `coreState:"FAILED"` | PASS |
+
+Updated validation results:
+
+- `pnpm --filter @devatlas/core-engine build && pnpm --filter @devatlas/core-engine test`: exit `0`; 25 tests passed.
+- `pnpm check`: exit `0`; 26 Python tests and 57 TypeScript tests passed (83 total, 0 failed). The previous 77 standard tests remain passing; six focused lifecycle tests were added.
+- `DEVATLAS_USER_DATA_DIR=/tmp/devatlas-task010-lifecycle-ready DEVATLAS_ELECTRON_SMOKE=1 pnpm dev:desktop`: exit `0`; bridge available, core state `READY`.
+- `DEVATLAS_CORE_ENGINE_READY_DELAY_MS=3000 DEVATLAS_USER_DATA_DIR=/tmp/devatlas-task010-lifecycle-degraded DEVATLAS_ELECTRON_SMOKE=1 pnpm dev:desktop`: exit `0`; bridge available, core state `FAILED`, renderer remained available.
+
+The only implementation correction in this increment is lifecycle hardening: timed-out startup now terminates the child, failed states are not overwritten by the resulting exit event, and protocol input/output and request concurrency are bounded. No filesystem, observation, AI, Jira or dashboard functionality was expanded.
