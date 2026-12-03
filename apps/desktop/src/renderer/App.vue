@@ -57,9 +57,23 @@ const showAddProject = ref(false);
 const selectedProject = ref<ProjectSession | null>(null);
 const selectedObservation = ref<ProjectObservation | null>(null);
 const isObserving = ref(false);
-const addProjectButton = ref<HTMLButtonElement | null>(null);
 let lastFocusedElement: HTMLElement | null = null;
 const activeProjectCount = computed(() => workspaceState.value.activeProjectCount);
+const pageSize = 5;
+const currentPage = ref(1);
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
+);
+const visibleProjects = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return workspaceState.value.projects.slice(start, start + pageSize);
+});
+const showingStart = computed(() =>
+  workspaceState.value.projects.length ? (currentPage.value - 1) * pageSize + 1 : 0,
+);
+const showingEnd = computed(() =>
+  Math.min(currentPage.value * pageSize, workspaceState.value.projects.length),
+);
 const requiredBridgeMethods = [
   'getMetadata',
   'selectFolder',
@@ -101,10 +115,20 @@ async function refreshWorkspace(): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge) return;
   try {
-    workspaceState.value = (await bridge.listWorkspace()) as WorkspaceState;
+    applyWorkspaceState((await bridge.listWorkspace()) as WorkspaceState);
   } catch {
     operationError.value = 'The workspace session could not be read.';
   }
+}
+
+function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false): void {
+  workspaceState.value = state;
+  if (navigateToLastPage) currentPage.value = totalPages.value;
+  else currentPage.value = Math.min(currentPage.value, totalPages.value);
+}
+
+function changePage(page: number): void {
+  currentPage.value = Math.max(1, Math.min(page, totalPages.value));
 }
 
 async function connectProject(): Promise<void> {
@@ -138,7 +162,7 @@ async function connectProject(): Promise<void> {
     else if (result.status === 'ERROR')
       operationError.value = `Folder selection failed: ${result.code ?? 'unknown error'}.`;
     else if ((result.status === 'REGISTERED' || result.status === 'RECONNECTED') && result.state) {
-      workspaceState.value = result.state;
+      applyWorkspaceState(result.state, result.status === 'REGISTERED');
       projectName.value = '';
       closeAddProject();
       operationMessage.value =
@@ -161,9 +185,7 @@ function beginAddProject(): void {
   projectName.value = '';
   projectRole.value = 'OTHER';
   showAddProject.value = true;
-  void nextTick(() =>
-    document.querySelector<HTMLElement>('[data-add-project-dialog] input')?.focus(),
-  );
+  void nextTick(() => document.querySelector<HTMLElement>('.amber-dialog input')?.focus());
 }
 
 function closeAddProject(): void {
@@ -175,9 +197,9 @@ function trapDialogFocus(event: KeyboardEvent): void {
   if (event.key !== 'Tab' || !showAddProject.value) return;
   const dialog = document.querySelector<HTMLElement>('[data-add-project-dialog]');
   if (!dialog) return;
-  const focusable = [...dialog.querySelectorAll<HTMLElement>('button, input, select')].filter(
-    (element) => !element.hasAttribute('disabled'),
-  );
+  const focusable = [
+    ...dialog.querySelectorAll<HTMLElement>('button, input, [role="listbox"]'),
+  ].filter((element) => !element.hasAttribute('disabled'));
   if (!focusable.length) return;
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
@@ -231,7 +253,7 @@ async function reconnectProject(project: ProjectSession): Promise<void> {
       projectId: project.projectId,
     })) as { status?: string; code?: string; state?: WorkspaceState };
     if (result.status === 'RECONNECTED' && result.state) {
-      workspaceState.value = result.state;
+      applyWorkspaceState(result.state);
       operationMessage.value = `${project.name} reconnected with a new read-only grant.`;
     } else if (
       result.status === 'ERROR' &&
@@ -267,7 +289,7 @@ async function reconnectProjectWithPicker(project: ProjectSession): Promise<void
     if (result.status === 'CANCELLED')
       operationMessage.value = 'Reconnection cancelled; project state unchanged.';
     else if (result.status === 'RECONNECTED' && result.state) {
-      workspaceState.value = result.state;
+      applyWorkspaceState(result.state);
       operationMessage.value = `${project.name} reconnected with a new read-only grant.`;
     } else if (result.status === 'ERROR')
       operationError.value = `Reconnection failed: ${result.code ?? 'unknown error'}.`;
@@ -284,10 +306,12 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
   operationMessage.value = '';
   operationError.value = '';
   try {
-    workspaceState.value = (await bridge.disconnectProject({
-      workspaceId: project.workspaceId,
-      projectId: project.projectId,
-    })) as WorkspaceState;
+    applyWorkspaceState(
+      (await bridge.disconnectProject({
+        workspaceId: project.workspaceId,
+        projectId: project.projectId,
+      })) as WorkspaceState,
+    );
     operationMessage.value = `${project.name} disconnected; its read-only grant was revoked.`;
   } catch {
     operationError.value = 'The project could not be disconnected.';
@@ -406,7 +430,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               </div>
               <div class="project-list" aria-label="Registered projects">
                 <article
-                  v-for="project in workspaceState.projects"
+                  v-for="project in visibleProjects"
                   :key="project.projectId"
                   class="project-card"
                 >
@@ -445,6 +469,42 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </button>
                   </div>
                 </article>
+              </div>
+              <div
+                v-if="workspaceState.projects.length > pageSize"
+                class="pagination"
+                aria-label="Project pagination"
+              >
+                <span
+                  >Showing {{ showingStart }}–{{ showingEnd }} of
+                  {{ workspaceState.projects.length }}</span
+                >
+                <div class="pagination-controls">
+                  <button
+                    type="button"
+                    :disabled="currentPage === 1"
+                    @click="changePage(currentPage - 1)"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    v-for="page in totalPages"
+                    :key="page"
+                    type="button"
+                    :class="{ selected: currentPage === page }"
+                    :aria-current="currentPage === page ? 'page' : undefined"
+                    @click="changePage(page)"
+                  >
+                    {{ page }}
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="currentPage === totalPages"
+                    @click="changePage(currentPage + 1)"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
               <p v-if="operationMessage" class="operation-message" role="status">
                 {{ operationMessage }}
@@ -523,35 +583,70 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
       @keydown.esc="closeAddProject"
       @keydown="trapDialogFocus"
     >
-      <form class="add-project-dialog" @submit.prevent="connectProject">
-        <h2 id="add-project-title">Add project</h2>
-        <p class="dialog-workspace">
-          Workspace: <strong>{{ workspaceState.workspace?.name }}</strong>
-        </p>
-        <label
-          >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
-        /></label>
-        <label
-          >Project role<select v-model="projectRole">
-            <option value="OTHER">Other</option>
-            <option value="FRONTEND">Frontend</option>
-            <option value="BACKEND">Backend</option>
-            <option value="FULL_STACK">Full-stack</option>
-          </select></label
-        >
-        <p class="dialog-note">Read-only access. The native folder picker is required.</p>
-        <div class="dialog-actions">
-          <button type="button" @click="closeAddProject">Cancel</button>
-          <button
-            ref="addProjectButton"
-            class="primary-action"
-            type="submit"
-            :disabled="isConnecting || !desktopAvailable"
-          >
-            {{ isConnecting ? 'Waiting for folder…' : 'Choose folder' }}
-          </button>
-        </div>
-      </form>
+      <q-card class="amber-dialog">
+        <q-card-section class="dialog-header">
+          <div>
+            <div class="eyebrow">WORKSPACE</div>
+            <h2>Add project</h2>
+          </div>
+          <q-btn
+            flat
+            round
+            dense
+            label="Close"
+            aria-label="Close add project dialog"
+            @click="closeAddProject"
+          />
+        </q-card-section>
+        <q-card-section class="dialog-body">
+          <div class="dialog-workspace">
+            Saved workspace: <strong>{{ workspaceState.workspace?.name }}</strong>
+          </div>
+          <label class="quasar-field-label">
+            Project name <span>(optional)</span>
+            <q-input
+              v-model="projectName"
+              class="amber-field"
+              outlined
+              dense
+              hide-bottom-space
+              hide-dropdown-icon
+              maxlength="120"
+            />
+          </label>
+          <label class="quasar-field-label">
+            Project role
+            <q-select
+              v-model="projectRole"
+              class="amber-field"
+              outlined
+              dense
+              hide-bottom-space
+              :options="[
+                { label: 'Other', value: 'OTHER' },
+                { label: 'Frontend', value: 'FRONTEND' },
+                { label: 'Backend', value: 'BACKEND' },
+                { label: 'Full-stack', value: 'FULL_STACK' },
+              ]"
+              emit-value
+              map-options
+            />
+          </label>
+          <div class="dialog-note">Read-only access. The native folder picker is required.</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="amber-4" @click="closeAddProject" />
+          <q-btn
+            unelevated
+            label="Choose folder"
+            color="amber-7"
+            text-color="dark"
+            :loading="isConnecting"
+            :disable="!desktopAvailable"
+            @click="connectProject"
+          />
+        </q-card-actions>
+      </q-card>
     </div>
   </div>
 </template>
@@ -747,27 +842,39 @@ button {
   gap: 14px;
   padding: 20px 40px 12px;
 }
+.workspace:not(.registered) {
+  gap: 8px;
+  padding: 12px 32px 8px;
+}
 .workspace.registered {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 .workspace-header,
 .project-content {
   min-width: 0;
-  width: min(100%, 620px);
+  width: 100%;
+  max-width: 960px;
 }
 .workspace-header {
   flex: 0 0 auto;
 }
 .empty-header {
   text-align: center;
-  padding-top: 4px;
+  padding-top: 0;
+}
+.empty-header .welcome-logo {
+  width: 48px;
+  height: 48px;
+}
+.empty-header .eyebrow {
+  margin: 6px 0 0;
 }
 .registered-header {
   display: flex;
   align-items: end;
   justify-content: space-between;
   gap: 20px;
-  width: min(100%, 760px);
+  width: 100%;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--da-color-border);
 }
@@ -822,6 +929,10 @@ button {
   font-size: 30px;
   margin: 5px 0 8px;
 }
+.empty-header h1 {
+  font-size: 28px;
+  margin: 3px 0 5px;
+}
 .welcome h2 {
   margin: 0;
   font-size: 18px;
@@ -855,10 +966,14 @@ button {
   font-weight: 700;
 }
 .workspace-header .tagline {
-  margin: -8px 0 0;
+  margin: 0;
   color: var(--da-color-primary) !important;
   font-family: var(--da-font-code);
   font-size: 13px;
+}
+.empty-header + .project-content .welcome > p {
+  margin: 6px 0;
+  line-height: 1.35;
 }
 .welcome p:not(.eyebrow) {
   color: var(--da-color-text-secondary);
@@ -915,8 +1030,8 @@ button {
 .connect-form {
   display: grid;
   gap: 10px;
-  margin: 12px 0;
-  padding: 12px;
+  margin: 8px 0;
+  padding: 10px;
   border: 1px solid var(--da-color-border);
   background: var(--da-color-surface);
   border-radius: var(--da-radius-md);
@@ -933,7 +1048,7 @@ button {
 }
 .connect-form input,
 .connect-form select {
-  min-height: 34px;
+  min-height: 30px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-background);
@@ -948,7 +1063,39 @@ button {
   color: #101010;
   cursor: pointer;
   font-weight: 700;
-  padding: 8px 12px;
+  padding: 7px 12px;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.pagination-controls {
+  display: flex;
+  gap: 4px;
+}
+.pagination-controls button {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+}
+.pagination-controls button.selected {
+  border-color: var(--da-color-primary);
+  background: var(--da-color-primary);
+  color: #101010;
+}
+.pagination-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 .primary-action:disabled {
   cursor: not-allowed;
@@ -1034,6 +1181,57 @@ button {
   place-items: center;
   padding: 20px;
   background: rgb(0 0 0 / 60%);
+}
+.amber-dialog {
+  width: min(92vw, 440px);
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-md);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+}
+.dialog-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.dialog-header h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.dialog-body {
+  display: grid;
+  gap: 14px;
+}
+.quasar-field-label {
+  display: grid;
+  gap: 6px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.quasar-field-label span {
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.amber-field :deep(.q-field__control),
+.amber-field .q-field__control {
+  min-height: 42px;
+  background: var(--da-color-background);
+}
+.amber-field :deep(.q-field__label),
+.amber-field .q-field__label {
+  color: var(--da-color-text-secondary);
+}
+.amber-field :deep(.q-field__native),
+.amber-field :deep(.q-field__input),
+.amber-field .q-field__native,
+.amber-field .q-field__input {
+  color: var(--da-color-text-primary);
+}
+.amber-dialog .q-btn:focus-visible,
+.amber-field :deep(.q-field--focused .q-field__control) {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 2px;
 }
 .add-project-dialog {
   width: min(100%, 420px);

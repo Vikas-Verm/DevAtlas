@@ -103,4 +103,55 @@ describe('bounded project observations', () => {
     expect(result.status).toBe('FAILED');
     expect(reads).toBe(0);
   });
+
+  it('fails closed when the trusted root identity changes before traversal', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-replaced-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const filesystem = {
+        realpath: async () => join(root, 'replacement'),
+        lstat: async () => ({ isDirectory: () => true, isSymbolicLink: () => false }),
+        openDirectory: async () => [],
+        readFile: async () => '',
+      };
+      const result = await new ProjectObservationService(manager, filesystem).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result).toMatchObject({ status: 'FAILED', errors: ['ROOT_IDENTITY_CHANGED'] });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports a partial observation when the entry budget is reached', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-budget-'));
+    try {
+      await writeFile(join(root, 'one.ts'), 'export const one = true;');
+      await writeFile(join(root, 'two.ts'), 'export const two = true;');
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const result = await new ProjectObservationService(manager, undefined, {
+        maxDepth: 4,
+        maxEntries: 1,
+        maxManifestBytes: 64 * 1024,
+        maxTotalManifestBytes: 512 * 1024,
+        deadlineMs: 5000,
+      }).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('PARTIAL');
+      expect(result.limitReached).toBe('MAX_ENTRIES');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
