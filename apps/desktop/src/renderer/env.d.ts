@@ -7,6 +7,20 @@ declare global {
         version: string;
         aiEnabled: boolean;
         jiraConnected: boolean;
+        coreEngine: {
+          state: 'STARTING' | 'READY' | 'FAILED' | 'STOPPED';
+          protocolVersion: string;
+          engineVersion?: string;
+          pid?: number;
+          lastError?: string;
+        };
+      }>;
+      getCoreStatus: () => Promise<{
+        state: 'STARTING' | 'READY' | 'FAILED' | 'STOPPED';
+        protocolVersion: string;
+        engineVersion?: string;
+        pid?: number;
+        lastError?: string;
       }>;
       selectFolder: (input?: {
         workspaceName?: string;

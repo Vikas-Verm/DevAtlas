@@ -39,6 +39,13 @@ const metadata = ref<{
   version: string;
   aiEnabled: boolean;
   jiraConnected: boolean;
+  coreEngine: {
+    state: 'STARTING' | 'READY' | 'FAILED' | 'STOPPED';
+    protocolVersion: string;
+    engineVersion?: string;
+    pid?: number;
+    lastError?: string;
+  };
 } | null>(null);
 const workspaceState = ref<WorkspaceState>({
   projects: [],
@@ -81,6 +88,7 @@ const requiredBridgeMethods = [
   'disconnectProject',
   'reconnectProject',
   'observeProject',
+  'getCoreStatus',
 ] as const;
 const groups = [
   { label: 'Workspace', icon: '⌂' },
@@ -327,7 +335,9 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         <span>Dev<span>Atlas</span> <small>AI</small></span>
       </div>
       <div class="toolbar-title">Engineering intelligence workspace</div>
-      <div class="toolbar-state">Local-first · Read-only</div>
+      <div class="toolbar-state">
+        Local-first · Read-only · Core engine {{ metadata?.coreEngine.state ?? 'STARTING' }}
+      </div>
     </header>
     <div class="body" :class="{ 'sidebar-collapsed': collapsed }">
       <aside class="sidebar" :class="{ collapsed }">
@@ -1255,7 +1265,8 @@ button {
 .amber-field :deep(.q-field__input),
 .amber-field .q-field__native,
 .amber-field .q-field__input {
-  color: var(--da-color-text-primary) !important;
+  color: #ededed !important;
+  -webkit-text-fill-color: #ededed !important;
   caret-color: var(--da-color-primary);
 }
 .amber-field .q-select__dropdown-icon,

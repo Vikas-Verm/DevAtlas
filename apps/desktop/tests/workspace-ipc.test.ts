@@ -99,4 +99,17 @@ describe('workspace IPC boundary', () => {
       }),
     ).resolves.toMatchObject({ projects: [{ sessionState: 'REVOKED' }] });
   });
+
+  it('exposes core status only through the trusted renderer boundary', () => {
+    const handlers = createWorkspaceIpcHandlers(
+      manager(),
+      { showOpenDialog: vi.fn() },
+      { fromWebContents: () => ({}) },
+      (url) => isTrustedRendererOrigin(url, undefined, 'file:///apps/desktop/index.html'),
+      undefined,
+      { getStatus: () => ({ state: 'READY', protocolVersion: '1.0' }) },
+    );
+    expect(handlers.coreStatus(event())).toEqual({ state: 'READY', protocolVersion: '1.0' });
+    expect(() => handlers.coreStatus(event('https://example.com'))).toThrow('PERMISSION_DENIED');
+  });
 });

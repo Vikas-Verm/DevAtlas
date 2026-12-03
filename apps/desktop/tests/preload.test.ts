@@ -7,6 +7,8 @@ describe('Electron preload bridge artifact', () => {
     const main = readFileSync(new URL('../src/main/main.ts', import.meta.url), 'utf8');
     expect(source).toContain('contextBridge.exposeInMainWorld');
     expect(source).toContain("'workspace.selectFolder'");
+    expect(source).toContain("'core.status'");
+    expect(source).toContain('getCoreStatus');
     expect(main).toContain("'../preload/preload.cjs'");
     const compiled = new URL('../dist/preload/preload.cjs', import.meta.url);
     if (existsSync(compiled)) {

@@ -1,5 +1,14 @@
 import { resolve } from 'node:path';
 
+export { ManagedCoreEngineClient } from './managed-client.js';
+export type { CoreEngineLifecycle, CoreEngineStatus } from './managed-client.js';
+export {
+  CORE_ENGINE_PROTOCOL_VERSION,
+  CORE_ENGINE_VERSION,
+  parseCoreEngineMessage,
+  serializeCoreEngineMessage,
+} from './managed-protocol.js';
+
 export type Capability =
   'READ_SOURCE' | 'READ_GIT' | 'RUN_TEST' | 'READ_JIRA' | 'WRITE_JIRA' | 'AI_CONTEXT';
 export type PermissionDecision = 'ALLOW' | 'DENY' | 'REQUIRES_APPROVAL';
