@@ -105,12 +105,13 @@ The clean check reproduced 26 Python tests and 51 TypeScript tests (77 total, 0 
 ## Final verification
 
 - Implementation commit: `b3a4d7816b6bf97560bd3ed65cc04a3dd3007666`.
-- Final documentation commit: recorded after this report update.
+- Evidence documentation commit: `985dd50ace108cbcc2c60e18fc37d57924bf2c8d`.
 - Isolated validation: `/tmp/devatlas-task010-clean` detached clone.
 - Clean install exit code: `0`.
 - Clean `pnpm check` exit code: `0`.
 - Final Electron smoke: exit `0`; `DEVATLAS_ELECTRON_SMOKE` reported `getMetadata`, `getCoreStatus`, `selectFolder`, `listWorkspace`, `disconnectProject`, `reconnectProject`, `observeProject`.
-- Remote branch SHA and CI status: recorded after push verification.
+- Remote branch SHA verified after push: `985dd50ace108cbcc2c60e18fc37d57924bf2c8d`.
+- Remote GitHub Actions status: not observed; `gh run list` requires authentication in this environment.
 
 ## Remaining limitations
 
