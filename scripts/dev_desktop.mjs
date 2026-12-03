@@ -2,9 +2,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { findAvailableLoopbackPort } from './dev_desktop_port.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const rendererUrl = 'http://127.0.0.1:5173';
 const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const electron = resolve(root, 'apps/desktop/node_modules/.bin/electron');
 const mainBuild = spawnSync(
@@ -13,6 +13,8 @@ const mainBuild = spawnSync(
   { cwd: root, stdio: 'inherit' },
 );
 if (mainBuild.status !== 0) process.exit(mainBuild.status ?? 1);
+const rendererPort = await findAvailableLoopbackPort();
+const rendererUrl = `http://127.0.0.1:${rendererPort}`;
 const vite = spawn(
   pnpm,
   [
@@ -24,6 +26,9 @@ const vite = spawn(
     'vite.config.ts',
     '--host',
     '127.0.0.1',
+    '--port',
+    String(rendererPort),
+    '--strictPort',
   ],
   { cwd: root, stdio: 'inherit' },
 );

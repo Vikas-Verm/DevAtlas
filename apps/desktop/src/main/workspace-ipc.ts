@@ -2,6 +2,7 @@ import {
   validateWorkspaceSelectionRequest,
   type WorkspaceSelectionRequest,
   type WorkspaceSessionManager,
+  type ProjectObservationService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -25,6 +26,7 @@ export interface WorkspaceIpcHandlers {
   list(event: WorkspaceIpcEvent): unknown;
   disconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   reconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  observe(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
 }
 
 function validFrame(event: WorkspaceIpcEvent, trustedOrigin: (url: string) => boolean): boolean {
@@ -49,11 +51,28 @@ function validProjectInput(input: unknown): input is { workspaceId: string; proj
   return validDisconnectInput(input);
 }
 
+function validObservationInput(
+  input: unknown,
+): input is { workspaceId: string; projectId: string; grantId: string } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const value = input as Record<string, unknown>;
+  return (
+    Object.keys(value).length === 3 &&
+    typeof value.workspaceId === 'string' &&
+    typeof value.projectId === 'string' &&
+    typeof value.grantId === 'string' &&
+    value.workspaceId.length > 0 &&
+    value.projectId.length > 0 &&
+    value.grantId.length > 0
+  );
+}
+
 export function createWorkspaceIpcHandlers(
   manager: WorkspaceSessionManager,
   dialog: WorkspaceDialog,
   windows: WorkspaceWindowResolver,
   trustedOrigin: (url: string) => boolean,
+  observations?: ProjectObservationService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -93,6 +112,18 @@ export function createWorkspaceIpcHandlers(
       assertTrusted(event);
       if (!validProjectInput(input)) throw new Error('VALIDATION_ERROR: invalid reconnect request');
       return manager.reconnectProject(input.workspaceId, input.projectId);
+    },
+    async observe(event, input) {
+      assertTrusted(event);
+      if (!observations) throw new Error('NOT_CONFIGURED: observation service unavailable');
+      if (!validObservationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid observation request');
+      return observations.observe(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
     },
   };
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 
 type ProjectRole = 'FRONTEND' | 'BACKEND' | 'FULL_STACK' | 'OTHER';
 interface ProjectSession {
@@ -19,6 +19,18 @@ interface WorkspaceState {
   registeredProjectCount: number;
   readOnly: true;
   storageStatus?: string;
+}
+interface ProjectObservation {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
+  fileCount: number;
+  directoryCount: number;
+  languageHints: string[];
+  declaredFrameworks: string[];
+  manifests: Array<{ path: string; kind: string }>;
+  gitMarkerPresent: boolean;
+  completedAt: string;
+  limitReached?: string;
+  errors: string[];
 }
 
 const collapsed = ref(false);
@@ -42,6 +54,11 @@ const operationError = ref('');
 const isConnecting = ref(false);
 const desktopAvailable = ref(false);
 const showAddProject = ref(false);
+const selectedProject = ref<ProjectSession | null>(null);
+const selectedObservation = ref<ProjectObservation | null>(null);
+const isObserving = ref(false);
+const addProjectButton = ref<HTMLButtonElement | null>(null);
+let lastFocusedElement: HTMLElement | null = null;
 const activeProjectCount = computed(() => workspaceState.value.activeProjectCount);
 const requiredBridgeMethods = [
   'getMetadata',
@@ -49,6 +66,7 @@ const requiredBridgeMethods = [
   'listWorkspace',
   'disconnectProject',
   'reconnectProject',
+  'observeProject',
 ] as const;
 const groups = [
   { label: 'Workspace', icon: '⌂' },
@@ -122,7 +140,7 @@ async function connectProject(): Promise<void> {
     else if ((result.status === 'REGISTERED' || result.status === 'RECONNECTED') && result.state) {
       workspaceState.value = result.state;
       projectName.value = '';
-      showAddProject.value = false;
+      closeAddProject();
       operationMessage.value =
         result.status === 'RECONNECTED'
           ? 'Project reconnected with a new read-only grant for this desktop session.'
@@ -136,11 +154,69 @@ async function connectProject(): Promise<void> {
 }
 
 function beginAddProject(): void {
+  lastFocusedElement =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
   operationMessage.value = '';
   operationError.value = '';
   projectName.value = '';
   projectRole.value = 'OTHER';
   showAddProject.value = true;
+  void nextTick(() =>
+    document.querySelector<HTMLElement>('[data-add-project-dialog] input')?.focus(),
+  );
+}
+
+function closeAddProject(): void {
+  showAddProject.value = false;
+  void nextTick(() => lastFocusedElement?.focus());
+}
+
+function trapDialogFocus(event: KeyboardEvent): void {
+  if (event.key !== 'Tab' || !showAddProject.value) return;
+  const dialog = document.querySelector<HTMLElement>('[data-add-project-dialog]');
+  if (!dialog) return;
+  const focusable = [...dialog.querySelectorAll<HTMLElement>('button, input, select')].filter(
+    (element) => !element.hasAttribute('disabled'),
+  );
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+async function observeProject(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
+  selectedProject.value = project;
+  selectedObservation.value = null;
+  isObserving.value = true;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    const result = (await bridge.observeProject({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as ProjectObservation;
+    selectedObservation.value = result;
+    if (result.status === 'FAILED')
+      operationError.value = `Observation failed: ${result.errors[0] ?? 'unknown error'}.`;
+    else if (result.status === 'PARTIAL')
+      operationMessage.value =
+        'Observation reached a configured resource limit; results are partial.';
+    else if (result.status === 'COMPLETED')
+      operationMessage.value = `${project.name} observed using read-only bounded access.`;
+  } catch {
+    operationError.value = 'The project observation could not be completed.';
+  } finally {
+    isObserving.value = false;
+  }
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -237,15 +313,15 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <strong>DevAtlas AI</strong>
             <span>See it execute.</span>
           </div>
+          <button
+            class="collapse"
+            type="button"
+            :aria-label="collapsed ? 'Expand navigation' : 'Collapse navigation'"
+            @click="collapsed = !collapsed"
+          >
+            {{ collapsed ? '›' : '‹' }}
+          </button>
         </div>
-        <button
-          class="collapse"
-          type="button"
-          :aria-label="collapsed ? 'Expand navigation' : 'Collapse navigation'"
-          @click="collapsed = !collapsed"
-        >
-          {{ collapsed ? '›' : '‹' }}
-        </button>
         <div class="sidebar-navigation">
           <nav aria-label="Primary navigation">
             <section v-for="group in groups" :key="group.label" class="nav-group">
@@ -260,7 +336,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </nav>
         </div>
       </aside>
-      <main class="workspace">
+      <main
+        class="workspace"
+        :class="{ registered: Boolean(workspaceState.registeredProjectCount) }"
+      >
         <template v-if="!workspaceState.registeredProjectCount">
           <header class="workspace-header empty-header">
             <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
@@ -300,21 +379,21 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </div>
         </template>
         <template v-else>
-          <header class="workspace-header registered-header">
-            <div>
-              <p class="eyebrow">WORKSPACE</p>
-              <h1>{{ workspaceState.workspace?.name ?? 'Local workspace' }}</h1>
-              <p class="session-note">Session-only · Read-only access</p>
-            </div>
-            <div class="project-counts" aria-label="Project counts">
-              <strong
-                >{{ workspaceState.registeredProjectCount }} registered ·
-                {{ activeProjectCount }} active</strong
-              >
-              <span>Canonical folders authorized in this session</span>
-            </div>
-          </header>
           <div class="project-content">
+            <header class="workspace-header registered-header">
+              <div>
+                <p class="eyebrow">WORKSPACE</p>
+                <h1>{{ workspaceState.workspace?.name ?? 'Local workspace' }}</h1>
+                <p class="session-note">Saved workspace · Session-based read-only access</p>
+              </div>
+              <div class="project-counts" aria-label="Project counts">
+                <strong
+                  >{{ workspaceState.registeredProjectCount }} registered ·
+                  {{ activeProjectCount }} active</strong
+                >
+                <span>Trusted project metadata</span>
+              </div>
+            </header>
             <div class="welcome">
               <div class="section-heading">
                 <div>
@@ -349,13 +428,16 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       }}</span
                     >
                   </div>
-                  <button
-                    v-if="project.sessionState === 'ACTIVE'"
-                    type="button"
-                    @click="disconnectProject(project)"
-                  >
-                    Disconnect
-                  </button>
+                  <div v-if="project.sessionState === 'ACTIVE'" class="project-actions">
+                    <button type="button" @click="observeProject(project)">
+                      {{
+                        isObserving && selectedProject?.projectId === project.projectId
+                          ? 'Observing…'
+                          : 'Observe'
+                      }}
+                    </button>
+                    <button type="button" @click="disconnectProject(project)">Disconnect</button>
+                  </div>
                   <div v-else class="project-actions">
                     <button type="button" @click="reconnectProject(project)">Reconnect</button>
                     <button type="button" @click="reconnectProjectWithPicker(project)">
@@ -364,36 +446,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   </div>
                 </article>
               </div>
-              <form v-if="showAddProject" class="connect-form" @submit.prevent="connectProject">
-                <p class="form-heading">Add a project to {{ workspaceState.workspace?.name }}</p>
-                <label
-                  >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
-                /></label>
-                <label
-                  >Project role<select v-model="projectRole">
-                    <option value="OTHER">Other</option>
-                    <option value="FRONTEND">Frontend</option>
-                    <option value="BACKEND">Backend</option>
-                    <option value="FULL_STACK">Full-stack</option>
-                  </select></label
-                >
-                <button
-                  class="primary-action"
-                  type="submit"
-                  :disabled="isConnecting || !desktopAvailable"
-                >
-                  {{ isConnecting ? 'Waiting for folder…' : 'Choose folder and connect' }}
-                </button>
-              </form>
               <p v-if="operationMessage" class="operation-message" role="status">
                 {{ operationMessage }}
               </p>
               <p v-if="operationError" class="operation-error" role="alert">{{ operationError }}</p>
-              <div class="status-grid">
-                <div><strong>AI</strong><span>Disabled</span></div>
-                <div><strong>Jira</strong><span>Not connected</span></div>
-                <div><strong>Source</strong><span>Read-only</span></div>
-              </div>
               <small v-if="metadata"
                 >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
               >
@@ -407,9 +463,46 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
       </main>
       <aside class="inspector" aria-label="Inspector">
         <h2>Inspector</h2>
-        <p>Nothing selected.</p>
+        <template v-if="selectedProject && selectedObservation">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">
+            {{ selectedObservation.status }} · {{ selectedObservation.completedAt }}
+          </p>
+          <dl class="observation-details">
+            <dt>Files</dt>
+            <dd>{{ selectedObservation.fileCount }}</dd>
+            <dt>Directories</dt>
+            <dd>{{ selectedObservation.directoryCount }}</dd>
+            <dt>Languages</dt>
+            <dd>{{ selectedObservation.languageHints.join(', ') || 'Unknown' }}</dd>
+            <dt>Declared frameworks</dt>
+            <dd>{{ selectedObservation.declaredFrameworks.join(', ') || 'None detected' }}</dd>
+            <dt>Manifests</dt>
+            <dd>
+              {{
+                selectedObservation.manifests.map((manifest) => manifest.path).join(', ') ||
+                'None detected'
+              }}
+            </dd>
+            <dt>Git marker</dt>
+            <dd>{{ selectedObservation.gitMarkerPresent ? 'Observed' : 'Not observed' }}</dd>
+          </dl>
+          <p v-if="selectedObservation.limitReached" class="inspector-note">
+            Limit: {{ selectedObservation.limitReached }}. Results are partial.
+          </p>
+        </template>
+        <p v-else>
+          Nothing selected. Choose Observe on an active project to inspect bounded evidence.
+        </p>
       </aside>
     </div>
+    <section class="integration-status" aria-label="Integration status">
+      <div><strong>AI</strong><span>Disabled</span></div>
+      <div><strong>Jira</strong><span>Disconnected</span></div>
+      <div><strong>Source</strong><span>Read-only</span></div>
+    </section>
     <section class="bottom-panel" aria-label="Bottom panel">
       <span>Activity panel · Planned</span>
     </section>
@@ -420,6 +513,46 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         {{ activeProjectCount }} active</span
       >
     </footer>
+    <div
+      v-if="showAddProject"
+      class="dialog-backdrop"
+      data-add-project-dialog
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-project-title"
+      @keydown.esc="closeAddProject"
+      @keydown="trapDialogFocus"
+    >
+      <form class="add-project-dialog" @submit.prevent="connectProject">
+        <h2 id="add-project-title">Add project</h2>
+        <p class="dialog-workspace">
+          Workspace: <strong>{{ workspaceState.workspace?.name }}</strong>
+        </p>
+        <label
+          >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
+        /></label>
+        <label
+          >Project role<select v-model="projectRole">
+            <option value="OTHER">Other</option>
+            <option value="FRONTEND">Frontend</option>
+            <option value="BACKEND">Backend</option>
+            <option value="FULL_STACK">Full-stack</option>
+          </select></label
+        >
+        <p class="dialog-note">Read-only access. The native folder picker is required.</p>
+        <div class="dialog-actions">
+          <button type="button" @click="closeAddProject">Cancel</button>
+          <button
+            ref="addProjectButton"
+            class="primary-action"
+            type="submit"
+            :disabled="isConnecting || !desktopAvailable"
+          >
+            {{ isConnecting ? 'Waiting for folder…' : 'Choose folder' }}
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 </template>
 
@@ -449,7 +582,7 @@ button {
 }
 .shell {
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr) minmax(42px, auto) 28px;
+  grid-template-rows: 56px minmax(0, 1fr) auto minmax(42px, auto) 28px;
   overflow: hidden;
   background: var(--da-color-background);
 }
@@ -516,7 +649,7 @@ button {
 }
 .sidebar {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   overflow-x: hidden;
 }
@@ -524,8 +657,8 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 58px;
-  padding: 12px;
+  min-height: 52px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--da-color-border);
 }
 .brand-header img {
@@ -553,8 +686,7 @@ button {
   padding-inline: 8px;
 }
 .collapse {
-  justify-self: end;
-  margin: 8px 12px;
+  margin-left: auto;
   border: 1px solid var(--da-color-border);
   background: transparent;
   color: var(--da-color-text-primary);
@@ -565,12 +697,11 @@ button {
   overflow: auto;
 }
 .sidebar nav {
-  padding: 10px 12px 16px;
-  clear: both;
+  padding: 6px 10px 10px;
 }
 .nav-group h2,
 .inspector h2 {
-  margin: 12px 8px;
+  margin: 8px 6px 4px;
   color: var(--da-color-text-secondary);
   font-size: 11px;
   text-transform: uppercase;
@@ -578,7 +709,8 @@ button {
 }
 .nav-item {
   width: 100%;
-  padding: 10px 8px;
+  min-height: 34px;
+  padding: 6px 8px;
   border: 0;
   background: transparent;
   color: var(--da-color-text-secondary);
@@ -615,6 +747,9 @@ button {
   gap: 14px;
   padding: 20px 40px 12px;
 }
+.workspace.registered {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
 .workspace-header,
 .project-content {
   min-width: 0;
@@ -625,6 +760,7 @@ button {
 }
 .empty-header {
   text-align: center;
+  padding-top: 4px;
 }
 .registered-header {
   display: flex;
@@ -669,8 +805,8 @@ button {
   width: 100%;
 }
 .welcome-logo {
-  width: 88px;
-  height: 88px;
+  width: 58px;
+  height: 58px;
   object-fit: cover;
   border-radius: 18px;
   box-shadow:
@@ -683,8 +819,8 @@ button {
   letter-spacing: 0.12em;
 }
 .workspace-header h1 {
-  font-size: 40px;
-  margin: 8px 0 16px;
+  font-size: 30px;
+  margin: 5px 0 8px;
 }
 .welcome h2 {
   margin: 0;
@@ -758,11 +894,29 @@ button {
 .status-grid span {
   display: block;
 }
+.integration-status {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 20px;
+  border-top: 1px solid var(--da-color-border);
+  background: var(--da-color-sidebar);
+}
+.integration-status div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.integration-status strong {
+  color: var(--da-color-text-primary);
+}
 .connect-form {
   display: grid;
   gap: 10px;
-  margin: 20px 0;
-  padding: 16px;
+  margin: 12px 0;
+  padding: 12px;
   border: 1px solid var(--da-color-border);
   background: var(--da-color-surface);
   border-radius: var(--da-radius-md);
@@ -871,6 +1025,70 @@ button {
 }
 .operation-error {
   color: var(--da-color-error);
+}
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 60%);
+}
+.add-project-dialog {
+  width: min(100%, 420px);
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-md);
+  background: var(--da-color-surface);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+}
+.add-project-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.dialog-workspace,
+.dialog-note {
+  margin: 0;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dialog-actions button {
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: transparent;
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+}
+.dialog-actions .primary-action {
+  border-color: var(--da-color-primary);
+}
+.observation-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 7px 10px;
+  font-size: 12px;
+}
+.observation-details dt {
+  color: var(--da-color-text-secondary);
+}
+.observation-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.inspector-status,
+.inspector-note {
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
 }
 .status-grid span {
   margin-top: 6px;
