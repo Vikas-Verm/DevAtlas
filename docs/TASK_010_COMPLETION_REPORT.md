@@ -146,4 +146,4 @@ Updated validation results:
 - `DEVATLAS_USER_DATA_DIR=/tmp/devatlas-task010-lifecycle-ready DEVATLAS_ELECTRON_SMOKE=1 pnpm dev:desktop`: exit `0`; bridge available, core state `READY`.
 - `DEVATLAS_CORE_ENGINE_READY_DELAY_MS=3000 DEVATLAS_USER_DATA_DIR=/tmp/devatlas-task010-lifecycle-degraded DEVATLAS_ELECTRON_SMOKE=1 pnpm dev:desktop`: exit `0`; bridge available, core state `FAILED`, renderer remained available.
 
-The only implementation correction in this increment is lifecycle hardening: timed-out startup now terminates the child, failed states are not overwritten by the resulting exit event, and protocol input/output and request concurrency are bounded. No filesystem, observation, AI, Jira or dashboard functionality was expanded.
+The implementation correction in this increment is lifecycle hardening: timed-out startup and all fail-closed protocol errors now terminate the child, failed states are not overwritten by the resulting exit event, and protocol input/output and request concurrency are bounded. No filesystem, observation, AI, Jira or dashboard functionality was expanded.

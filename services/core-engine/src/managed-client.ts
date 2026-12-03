@@ -275,5 +275,6 @@ export class ManagedCoreEngineClient {
       lastError: error,
     };
     this.rejectPending(new Error(error));
+    if (this.child && !this.child.killed) this.child.kill('SIGTERM');
   }
 }
