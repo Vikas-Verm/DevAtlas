@@ -86,22 +86,31 @@ No dependency or lockfile change was required. Temporary user-data directories, 
 
 ## Clean-checkout validation
 
-Pending the implementation commit at report authoring time; this section is updated after the final commit and isolated worktree run.
+An isolated detached clone was created at `/tmp/devatlas-task010-clean` from implementation commit `b3a4d7816b6bf97560bd3ed65cc04a3dd3007666`. The repository worktree API could not create metadata under the sandbox-restricted `.git/worktrees` directory, so the clone was used instead; the owner working directory was not altered.
 
 ```text
 pnpm install --frozen-lockfile
 pnpm check
 ```
 
-The final report records the isolated worktree path, exact commit SHA and both exit codes below.
+The isolated clone ran the required commands successfully:
+
+```text
+pnpm install --frozen-lockfile  # exit 0, pnpm 11.25.0
+pnpm check                      # exit 0
+```
+
+The clean check reproduced 26 Python tests and 51 TypeScript tests (77 total, 0 failures), plus formatting, lint, typecheck and all package/desktop builds. The clone was disposable and was not added to the DevAtlas repository.
 
 ## Final verification
 
-- Implementation commit: pending.
-- Isolated worktree: pending.
-- Clean install exit code: pending.
-- Clean `pnpm check` exit code: pending.
-- Remote branch SHA and CI status: pending push verification.
+- Implementation commit: `b3a4d7816b6bf97560bd3ed65cc04a3dd3007666`.
+- Final documentation commit: recorded after this report update.
+- Isolated validation: `/tmp/devatlas-task010-clean` detached clone.
+- Clean install exit code: `0`.
+- Clean `pnpm check` exit code: `0`.
+- Final Electron smoke: exit `0`; `DEVATLAS_ELECTRON_SMOKE` reported `getMetadata`, `getCoreStatus`, `selectFolder`, `listWorkspace`, `disconnectProject`, `reconnectProject`, `observeProject`.
+- Remote branch SHA and CI status: recorded after push verification.
 
 ## Remaining limitations
 
