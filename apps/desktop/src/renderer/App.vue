@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 
 type ProjectRole = 'FRONTEND' | 'BACKEND' | 'FULL_STACK' | 'OTHER';
 interface ProjectSession {
@@ -19,6 +19,18 @@ interface WorkspaceState {
   registeredProjectCount: number;
   readOnly: true;
   storageStatus?: string;
+}
+interface ProjectObservation {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
+  fileCount: number;
+  directoryCount: number;
+  languageHints: string[];
+  declaredFrameworks: string[];
+  manifests: Array<{ path: string; kind: string }>;
+  gitMarkerPresent: boolean;
+  completedAt: string;
+  limitReached?: string;
+  errors: string[];
 }
 
 const collapsed = ref(false);
@@ -42,13 +54,33 @@ const operationError = ref('');
 const isConnecting = ref(false);
 const desktopAvailable = ref(false);
 const showAddProject = ref(false);
+const selectedProject = ref<ProjectSession | null>(null);
+const selectedObservation = ref<ProjectObservation | null>(null);
+const isObserving = ref(false);
+let lastFocusedElement: HTMLElement | null = null;
 const activeProjectCount = computed(() => workspaceState.value.activeProjectCount);
+const pageSize = 5;
+const currentPage = ref(1);
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
+);
+const visibleProjects = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return workspaceState.value.projects.slice(start, start + pageSize);
+});
+const showingStart = computed(() =>
+  workspaceState.value.projects.length ? (currentPage.value - 1) * pageSize + 1 : 0,
+);
+const showingEnd = computed(() =>
+  Math.min(currentPage.value * pageSize, workspaceState.value.projects.length),
+);
 const requiredBridgeMethods = [
   'getMetadata',
   'selectFolder',
   'listWorkspace',
   'disconnectProject',
   'reconnectProject',
+  'observeProject',
 ] as const;
 const groups = [
   { label: 'Workspace', icon: '⌂' },
@@ -83,10 +115,20 @@ async function refreshWorkspace(): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge) return;
   try {
-    workspaceState.value = (await bridge.listWorkspace()) as WorkspaceState;
+    applyWorkspaceState((await bridge.listWorkspace()) as WorkspaceState);
   } catch {
     operationError.value = 'The workspace session could not be read.';
   }
+}
+
+function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false): void {
+  workspaceState.value = state;
+  if (navigateToLastPage) currentPage.value = totalPages.value;
+  else currentPage.value = Math.min(currentPage.value, totalPages.value);
+}
+
+function changePage(page: number): void {
+  currentPage.value = Math.max(1, Math.min(page, totalPages.value));
 }
 
 async function connectProject(): Promise<void> {
@@ -120,9 +162,9 @@ async function connectProject(): Promise<void> {
     else if (result.status === 'ERROR')
       operationError.value = `Folder selection failed: ${result.code ?? 'unknown error'}.`;
     else if ((result.status === 'REGISTERED' || result.status === 'RECONNECTED') && result.state) {
-      workspaceState.value = result.state;
+      applyWorkspaceState(result.state, result.status === 'REGISTERED');
       projectName.value = '';
-      showAddProject.value = false;
+      closeAddProject();
       operationMessage.value =
         result.status === 'RECONNECTED'
           ? 'Project reconnected with a new read-only grant for this desktop session.'
@@ -136,11 +178,67 @@ async function connectProject(): Promise<void> {
 }
 
 function beginAddProject(): void {
+  lastFocusedElement =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
   operationMessage.value = '';
   operationError.value = '';
   projectName.value = '';
   projectRole.value = 'OTHER';
   showAddProject.value = true;
+  void nextTick(() => document.querySelector<HTMLElement>('.amber-dialog input')?.focus());
+}
+
+function closeAddProject(): void {
+  showAddProject.value = false;
+  void nextTick(() => lastFocusedElement?.focus());
+}
+
+function trapDialogFocus(event: KeyboardEvent): void {
+  if (event.key !== 'Tab' || !showAddProject.value) return;
+  const dialog = document.querySelector<HTMLElement>('[data-add-project-dialog]');
+  if (!dialog) return;
+  const focusable = [
+    ...dialog.querySelectorAll<HTMLElement>('button, input, [role="listbox"]'),
+  ].filter((element) => !element.hasAttribute('disabled'));
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+async function observeProject(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
+  selectedProject.value = project;
+  selectedObservation.value = null;
+  isObserving.value = true;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    const result = (await bridge.observeProject({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as ProjectObservation;
+    selectedObservation.value = result;
+    if (result.status === 'FAILED')
+      operationError.value = `Observation failed: ${result.errors[0] ?? 'unknown error'}.`;
+    else if (result.status === 'PARTIAL')
+      operationMessage.value =
+        'Observation reached a configured resource limit; results are partial.';
+    else if (result.status === 'COMPLETED')
+      operationMessage.value = `${project.name} observed using read-only bounded access.`;
+  } catch {
+    operationError.value = 'The project observation could not be completed.';
+  } finally {
+    isObserving.value = false;
+  }
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -155,7 +253,7 @@ async function reconnectProject(project: ProjectSession): Promise<void> {
       projectId: project.projectId,
     })) as { status?: string; code?: string; state?: WorkspaceState };
     if (result.status === 'RECONNECTED' && result.state) {
-      workspaceState.value = result.state;
+      applyWorkspaceState(result.state);
       operationMessage.value = `${project.name} reconnected with a new read-only grant.`;
     } else if (
       result.status === 'ERROR' &&
@@ -191,7 +289,7 @@ async function reconnectProjectWithPicker(project: ProjectSession): Promise<void
     if (result.status === 'CANCELLED')
       operationMessage.value = 'Reconnection cancelled; project state unchanged.';
     else if (result.status === 'RECONNECTED' && result.state) {
-      workspaceState.value = result.state;
+      applyWorkspaceState(result.state);
       operationMessage.value = `${project.name} reconnected with a new read-only grant.`;
     } else if (result.status === 'ERROR')
       operationError.value = `Reconnection failed: ${result.code ?? 'unknown error'}.`;
@@ -208,10 +306,12 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
   operationMessage.value = '';
   operationError.value = '';
   try {
-    workspaceState.value = (await bridge.disconnectProject({
-      workspaceId: project.workspaceId,
-      projectId: project.projectId,
-    })) as WorkspaceState;
+    applyWorkspaceState(
+      (await bridge.disconnectProject({
+        workspaceId: project.workspaceId,
+        projectId: project.projectId,
+      })) as WorkspaceState,
+    );
     operationMessage.value = `${project.name} disconnected; its read-only grant was revoked.`;
   } catch {
     operationError.value = 'The project could not be disconnected.';
@@ -237,15 +337,15 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <strong>DevAtlas AI</strong>
             <span>See it execute.</span>
           </div>
+          <button
+            class="collapse"
+            type="button"
+            :aria-label="collapsed ? 'Expand navigation' : 'Collapse navigation'"
+            @click="collapsed = !collapsed"
+          >
+            {{ collapsed ? '›' : '‹' }}
+          </button>
         </div>
-        <button
-          class="collapse"
-          type="button"
-          :aria-label="collapsed ? 'Expand navigation' : 'Collapse navigation'"
-          @click="collapsed = !collapsed"
-        >
-          {{ collapsed ? '›' : '‹' }}
-        </button>
         <div class="sidebar-navigation">
           <nav aria-label="Primary navigation">
             <section v-for="group in groups" :key="group.label" class="nav-group">
@@ -260,7 +360,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </nav>
         </div>
       </aside>
-      <main class="workspace">
+      <main
+        class="workspace"
+        :class="{ registered: Boolean(workspaceState.registeredProjectCount) }"
+      >
         <template v-if="!workspaceState.registeredProjectCount">
           <header class="workspace-header empty-header">
             <img class="welcome-logo" src="/branding/devatlas-logo.png" alt="DevAtlas AI logo" />
@@ -300,116 +403,168 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </div>
         </template>
         <template v-else>
-          <header class="workspace-header registered-header">
-            <div>
-              <p class="eyebrow">WORKSPACE</p>
-              <h1>{{ workspaceState.workspace?.name ?? 'Local workspace' }}</h1>
-              <p class="session-note">Session-only · Read-only access</p>
-            </div>
-            <div class="project-counts" aria-label="Project counts">
-              <strong
-                >{{ workspaceState.registeredProjectCount }} registered ·
-                {{ activeProjectCount }} active</strong
-              >
-              <span>Canonical folders authorized in this session</span>
-            </div>
-          </header>
-          <div class="project-content">
-            <div class="welcome">
-              <div class="section-heading">
-                <div>
-                  <p class="eyebrow">PROJECTS</p>
-                  <h2>Registered projects</h2>
-                </div>
-                <button class="secondary-action" type="button" @click="beginAddProject">
-                  Add project
-                </button>
+          <div class="registered-workspace">
+            <header class="workspace-header registered-header">
+              <div class="registered-header-copy">
+                <p class="eyebrow">WORKSPACE</p>
+                <h1>{{ workspaceState.workspace?.name ?? 'Local workspace' }}</h1>
+                <p class="session-note">Saved workspace · Session-based read-only access</p>
               </div>
-              <div class="project-list" aria-label="Registered projects">
-                <article
-                  v-for="project in workspaceState.projects"
-                  :key="project.projectId"
-                  class="project-card"
-                >
-                  <div class="project-card-details">
-                    <strong>{{ project.name }}</strong>
+              <div class="registered-header-controls">
+                <div class="project-counts" aria-label="Project counts">
+                  <strong
+                    >{{ workspaceState.registeredProjectCount }} registered ·
+                    {{ activeProjectCount }} active</strong
+                  >
+                  <span>Trusted project metadata</span>
+                </div>
+                <div class="workspace-actions">
+                  <div
+                    v-if="workspaceState.projects.length > pageSize"
+                    class="pagination"
+                    aria-label="Project pagination"
+                  >
                     <span
-                      class="project-status"
-                      :class="project.sessionState === 'ACTIVE' ? 'connected' : 'disconnected'"
+                      >Showing {{ showingStart }}–{{ showingEnd }} of
+                      {{ workspaceState.projects.length }}</span
                     >
-                      <i aria-hidden="true"></i>
-                      {{ project.sessionState === 'ACTIVE' ? 'Connected' : 'Disconnected' }}
-                    </span>
-                    <span
-                      >{{ project.role.replace('_', ' ') }} ·
-                      {{
-                        project.sessionState === 'ACTIVE'
-                          ? 'Read-only grant active'
-                          : 'Grant revoked'
-                      }}</span
-                    >
+                    <div class="pagination-controls">
+                      <button
+                        type="button"
+                        :disabled="currentPage === 1"
+                        @click="changePage(currentPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        v-for="page in totalPages"
+                        :key="page"
+                        type="button"
+                        :class="{ selected: currentPage === page }"
+                        :aria-current="currentPage === page ? 'page' : undefined"
+                        @click="changePage(page)"
+                      >
+                        {{ page }}
+                      </button>
+                      <button
+                        type="button"
+                        :disabled="currentPage === totalPages"
+                        @click="changePage(currentPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
                   <button
-                    v-if="project.sessionState === 'ACTIVE'"
+                    class="primary-action add-project-action"
                     type="button"
-                    @click="disconnectProject(project)"
+                    @click="beginAddProject"
                   >
-                    Disconnect
+                    Add project
                   </button>
-                  <div v-else class="project-actions">
-                    <button type="button" @click="reconnectProject(project)">Reconnect</button>
-                    <button type="button" @click="reconnectProjectWithPicker(project)">
-                      Choose folder
-                    </button>
-                  </div>
-                </article>
+                </div>
               </div>
-              <form v-if="showAddProject" class="connect-form" @submit.prevent="connectProject">
-                <p class="form-heading">Add a project to {{ workspaceState.workspace?.name }}</p>
-                <label
-                  >Project name <span>(optional)</span><input v-model="projectName" maxlength="120"
-                /></label>
-                <label
-                  >Project role<select v-model="projectRole">
-                    <option value="OTHER">Other</option>
-                    <option value="FRONTEND">Frontend</option>
-                    <option value="BACKEND">Backend</option>
-                    <option value="FULL_STACK">Full-stack</option>
-                  </select></label
-                >
-                <button
-                  class="primary-action"
-                  type="submit"
-                  :disabled="isConnecting || !desktopAvailable"
-                >
-                  {{ isConnecting ? 'Waiting for folder…' : 'Choose folder and connect' }}
-                </button>
-              </form>
+            </header>
+            <section class="project-list-section" aria-labelledby="registered-projects-title">
+              <div class="section-heading">
+                <div>
+                  <h2 id="registered-projects-title">Registered projects</h2>
+                </div>
+              </div>
+              <div class="project-list-scroll">
+                <div class="project-list" aria-label="Registered projects">
+                  <article
+                    v-for="project in visibleProjects"
+                    :key="project.projectId"
+                    class="project-card"
+                  >
+                    <div class="project-card-details">
+                      <strong>{{ project.name }}</strong>
+                      <span
+                        class="project-status"
+                        :class="project.sessionState === 'ACTIVE' ? 'connected' : 'disconnected'"
+                      >
+                        <i aria-hidden="true"></i>
+                        {{ project.sessionState === 'ACTIVE' ? 'Connected' : 'Disconnected' }}
+                      </span>
+                      <span
+                        >{{ project.role.replace('_', ' ') }} ·
+                        {{
+                          project.sessionState === 'ACTIVE'
+                            ? 'Read-only grant active'
+                            : 'Grant revoked'
+                        }}</span
+                      >
+                    </div>
+                    <div v-if="project.sessionState === 'ACTIVE'" class="project-actions">
+                      <button type="button" @click="observeProject(project)">
+                        {{
+                          isObserving && selectedProject?.projectId === project.projectId
+                            ? 'Observing…'
+                            : 'Observe'
+                        }}
+                      </button>
+                      <button type="button" @click="disconnectProject(project)">Disconnect</button>
+                    </div>
+                    <div v-else class="project-actions">
+                      <button type="button" @click="reconnectProject(project)">Reconnect</button>
+                      <button type="button" @click="reconnectProjectWithPicker(project)">
+                        Choose folder
+                      </button>
+                    </div>
+                  </article>
+                </div>
+              </div>
               <p v-if="operationMessage" class="operation-message" role="status">
                 {{ operationMessage }}
               </p>
               <p v-if="operationError" class="operation-error" role="alert">{{ operationError }}</p>
-              <div class="status-grid">
-                <div><strong>AI</strong><span>Disabled</span></div>
-                <div><strong>Jira</strong><span>Not connected</span></div>
-                <div><strong>Source</strong><span>Read-only</span></div>
-              </div>
-              <small v-if="metadata"
-                >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
-              >
-            </div>
-          </div>
-          <div class="workspace-brand-mark" aria-label="DevAtlas AI">
-            <img src="/branding/devatlas-logo.png" alt="" />
-            <span>DevAtlas AI</span>
+            </section>
           </div>
         </template>
       </main>
       <aside class="inspector" aria-label="Inspector">
         <h2>Inspector</h2>
-        <p>Nothing selected.</p>
+        <template v-if="selectedProject && selectedObservation">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">
+            {{ selectedObservation.status }} · {{ selectedObservation.completedAt }}
+          </p>
+          <dl class="observation-details">
+            <dt>Files</dt>
+            <dd>{{ selectedObservation.fileCount }}</dd>
+            <dt>Directories</dt>
+            <dd>{{ selectedObservation.directoryCount }}</dd>
+            <dt>Languages</dt>
+            <dd>{{ selectedObservation.languageHints.join(', ') || 'Unknown' }}</dd>
+            <dt>Declared frameworks</dt>
+            <dd>{{ selectedObservation.declaredFrameworks.join(', ') || 'None detected' }}</dd>
+            <dt>Manifests</dt>
+            <dd>
+              {{
+                selectedObservation.manifests.map((manifest) => manifest.path).join(', ') ||
+                'None detected'
+              }}
+            </dd>
+            <dt>Git marker</dt>
+            <dd>{{ selectedObservation.gitMarkerPresent ? 'Observed' : 'Not observed' }}</dd>
+          </dl>
+          <p v-if="selectedObservation.limitReached" class="inspector-note">
+            Limit: {{ selectedObservation.limitReached }}. Results are partial.
+          </p>
+        </template>
+        <p v-else>
+          Nothing selected. Choose Observe on an active project to inspect bounded evidence.
+        </p>
       </aside>
     </div>
+    <section class="integration-status" aria-label="Integration status">
+      <div><strong>AI</strong><span>Disabled</span></div>
+      <div><strong>Jira</strong><span>Disconnected</span></div>
+      <div><strong>Source</strong><span>Read-only</span></div>
+    </section>
     <section class="bottom-panel" aria-label="Bottom panel">
       <span>Activity panel · Planned</span>
     </section>
@@ -420,6 +575,81 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         {{ activeProjectCount }} active</span
       >
     </footer>
+    <div
+      v-if="showAddProject"
+      class="dialog-backdrop"
+      data-add-project-dialog
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-project-title"
+      @keydown.esc="closeAddProject"
+      @keydown="trapDialogFocus"
+    >
+      <q-card class="amber-dialog">
+        <q-card-section class="dialog-header">
+          <div>
+            <div class="eyebrow">WORKSPACE</div>
+            <h2>Add project</h2>
+          </div>
+          <q-btn
+            flat
+            round
+            dense
+            label="Close"
+            aria-label="Close add project dialog"
+            @click="closeAddProject"
+          />
+        </q-card-section>
+        <q-card-section class="dialog-body">
+          <div class="dialog-workspace">
+            Saved workspace: <strong>{{ workspaceState.workspace?.name }}</strong>
+          </div>
+          <label class="quasar-field-label">
+            Project name <span>(optional)</span>
+            <q-input
+              v-model="projectName"
+              class="amber-field"
+              outlined
+              dense
+              hide-bottom-space
+              maxlength="120"
+            />
+          </label>
+          <label class="quasar-field-label">
+            Project role
+            <q-select
+              v-model="projectRole"
+              class="amber-field"
+              outlined
+              dense
+              hide-bottom-space
+              dropdown-icon="none"
+              :options="[
+                { label: 'Other', value: 'OTHER' },
+                { label: 'Frontend', value: 'FRONTEND' },
+                { label: 'Backend', value: 'BACKEND' },
+                { label: 'Full-stack', value: 'FULL_STACK' },
+              ]"
+              emit-value
+              map-options
+            />
+          </label>
+          <div class="dialog-note">Read-only access. The native folder picker is required.</div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" color="amber-4" @click="closeAddProject" />
+          <q-btn
+            unelevated
+            label="Choose folder"
+            color="amber-7"
+            text-color="dark"
+            :loading="isConnecting"
+            :disable="!desktopAvailable"
+            @click="connectProject"
+          />
+        </q-card-actions>
+      </q-card>
+    </div>
   </div>
 </template>
 
@@ -449,7 +679,7 @@ button {
 }
 .shell {
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr) minmax(42px, auto) 28px;
+  grid-template-rows: 56px minmax(0, 1fr) auto minmax(42px, auto) 28px;
   overflow: hidden;
   background: var(--da-color-background);
 }
@@ -516,7 +746,7 @@ button {
 }
 .sidebar {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   overflow-x: hidden;
 }
@@ -524,8 +754,8 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 58px;
-  padding: 12px;
+  min-height: 52px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--da-color-border);
 }
 .brand-header img {
@@ -553,8 +783,7 @@ button {
   padding-inline: 8px;
 }
 .collapse {
-  justify-self: end;
-  margin: 8px 12px;
+  margin-left: auto;
   border: 1px solid var(--da-color-border);
   background: transparent;
   color: var(--da-color-text-primary);
@@ -565,12 +794,11 @@ button {
   overflow: auto;
 }
 .sidebar nav {
-  padding: 10px 12px 16px;
-  clear: both;
+  padding: 6px 10px 10px;
 }
 .nav-group h2,
 .inspector h2 {
-  margin: 12px 8px;
+  margin: 6px 6px 2px;
   color: var(--da-color-text-secondary);
   font-size: 11px;
   text-transform: uppercase;
@@ -578,7 +806,8 @@ button {
 }
 .nav-item {
   width: 100%;
-  padding: 10px 8px;
+  min-height: 32px;
+  padding: 4px 8px;
   border: 0;
   background: transparent;
   color: var(--da-color-text-secondary);
@@ -615,29 +844,69 @@ button {
   gap: 14px;
   padding: 20px 40px 12px;
 }
+.workspace:not(.registered) {
+  gap: 8px;
+  padding: 12px 32px 8px;
+}
+.workspace.registered {
+  display: block;
+  padding: 8px 16px 6px;
+}
 .workspace-header,
 .project-content {
   min-width: 0;
-  width: min(100%, 620px);
+  width: 100%;
+  max-width: 960px;
 }
 .workspace-header {
   flex: 0 0 auto;
 }
 .empty-header {
   text-align: center;
+  padding-top: 0;
+}
+.empty-header .welcome-logo {
+  width: 48px;
+  height: 48px;
+}
+.empty-header .eyebrow {
+  margin: 6px 0 0;
 }
 .registered-header {
   display: flex;
-  align-items: end;
+  align-items: start;
   justify-content: space-between;
-  gap: 20px;
-  width: min(100%, 760px);
-  padding-bottom: 8px;
+  gap: 16px;
+  width: 100%;
+  max-width: none;
+  height: 92px;
+  min-height: 92px;
+  padding: 0 0 8px;
   border-bottom: 1px solid var(--da-color-border);
+  overflow: hidden;
 }
-.registered-header h1 {
-  margin: 2px 0 0;
-  font-size: 26px;
+.registered-workspace {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 92px minmax(0, 1fr);
+  gap: 8px;
+}
+.registered-header-copy {
+  min-width: 0;
+}
+.registered-header-controls {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  min-width: 0;
+}
+.workspace-header.registered-header h1 {
+  margin: 4px 0 4px;
+  font-size: 24px;
+  line-height: 1.1;
 }
 .session-note,
 .project-counts span {
@@ -645,7 +914,7 @@ button {
   font-size: 12px;
 }
 .session-note {
-  margin: 5px 0 0;
+  margin: 0;
 }
 .project-counts {
   display: grid;
@@ -661,6 +930,20 @@ button {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.project-list-section {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.project-list-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
 .workspace-header .welcome-logo {
   display: block;
   margin: 0 auto;
@@ -669,8 +952,8 @@ button {
   width: 100%;
 }
 .welcome-logo {
-  width: 88px;
-  height: 88px;
+  width: 58px;
+  height: 58px;
   object-fit: cover;
   border-radius: 18px;
   box-shadow:
@@ -683,8 +966,12 @@ button {
   letter-spacing: 0.12em;
 }
 .workspace-header h1 {
-  font-size: 40px;
-  margin: 8px 0 16px;
+  font-size: 30px;
+  margin: 5px 0 8px;
+}
+.empty-header h1 {
+  font-size: 28px;
+  margin: 3px 0 5px;
 }
 .welcome h2 {
   margin: 0;
@@ -695,23 +982,15 @@ button {
   align-items: end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
+  margin: 0;
 }
 .section-heading .eyebrow {
   margin: 0 0 4px;
 }
-.secondary-action {
-  border: 1px solid var(--da-color-border);
-  border-radius: var(--da-radius-sm);
-  background: var(--da-color-surface);
-  color: var(--da-color-primary);
-  cursor: pointer;
-  font-weight: 700;
-  padding: 8px 12px;
-}
-.secondary-action:hover,
-.secondary-action:focus-visible {
-  background: var(--da-color-hover);
+.project-list-section h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.2;
 }
 .form-heading {
   margin: 0 0 2px;
@@ -719,10 +998,14 @@ button {
   font-weight: 700;
 }
 .workspace-header .tagline {
-  margin: -8px 0 0;
+  margin: 0;
   color: var(--da-color-primary) !important;
   font-family: var(--da-font-code);
   font-size: 13px;
+}
+.empty-header + .project-content .welcome > p {
+  margin: 6px 0;
+  line-height: 1.35;
 }
 .welcome p:not(.eyebrow) {
   color: var(--da-color-text-secondary);
@@ -734,20 +1017,6 @@ button {
   gap: 12px;
   margin: 28px 0;
 }
-.workspace-brand-mark {
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  gap: 6px;
-  color: var(--da-color-text-secondary);
-  font-size: 11px;
-}
-.workspace-brand-mark img {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  object-fit: cover;
-}
 .status-grid div {
   border: 1px solid var(--da-color-border);
   background: var(--da-color-surface);
@@ -758,11 +1027,29 @@ button {
 .status-grid span {
   display: block;
 }
+.integration-status {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 20px;
+  border-top: 1px solid var(--da-color-border);
+  background: var(--da-color-sidebar);
+}
+.integration-status div {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.integration-status strong {
+  color: var(--da-color-text-primary);
+}
 .connect-form {
   display: grid;
   gap: 10px;
-  margin: 20px 0;
-  padding: 16px;
+  margin: 8px 0;
+  padding: 10px;
   border: 1px solid var(--da-color-border);
   background: var(--da-color-surface);
   border-radius: var(--da-radius-md);
@@ -779,7 +1066,7 @@ button {
 }
 .connect-form input,
 .connect-form select {
-  min-height: 34px;
+  min-height: 30px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-background);
@@ -794,7 +1081,46 @@ button {
   color: #101010;
   cursor: pointer;
   font-weight: 700;
-  padding: 8px 12px;
+  padding: 7px 12px;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 0;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pagination-controls {
+  display: flex;
+  gap: 4px;
+}
+.pagination-controls button {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+}
+.pagination-controls button.selected {
+  border-color: var(--da-color-primary);
+  background: var(--da-color-primary);
+  color: #101010;
+}
+.pagination-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 .primary-action:disabled {
   cursor: not-allowed;
@@ -802,14 +1128,15 @@ button {
 }
 .project-list {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 .project-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px;
+  min-height: 68px;
+  padding: 8px 10px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-surface);
@@ -823,7 +1150,10 @@ button {
 .project-card div {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: 2px;
+}
+.project-card-details strong {
+  line-height: 1.15;
 }
 .project-card-details {
   flex: 1 1 auto;
@@ -872,6 +1202,159 @@ button {
 .operation-error {
   color: var(--da-color-error);
 }
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 60%);
+}
+.amber-dialog {
+  width: min(92vw, 440px);
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-md);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+}
+.dialog-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.dialog-header h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.dialog-body {
+  display: grid;
+  gap: 14px;
+}
+.quasar-field-label {
+  display: grid;
+  gap: 6px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.quasar-field-label span {
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.amber-field :deep(.q-field__control),
+.amber-field .q-field__control {
+  min-height: 42px;
+  background: var(--da-color-background);
+}
+.amber-field :deep(.q-field__label),
+.amber-field .q-field__label {
+  color: var(--da-color-text-secondary);
+}
+.amber-field :deep(.q-field__native),
+.amber-field :deep(.q-field__input),
+.amber-field .q-field__native,
+.amber-field .q-field__input {
+  color: var(--da-color-text-primary) !important;
+  caret-color: var(--da-color-primary);
+}
+.amber-field .q-select__dropdown-icon,
+.amber-field :deep(.q-select__dropdown-icon) {
+  display: none;
+}
+.amber-field.q-select :deep(.q-field__append)::after {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  background: url('/branding/chevron-down.svg') center / 16px 16px no-repeat;
+}
+.amber-dialog .q-btn:focus-visible,
+.amber-field :deep(.q-field--focused .q-field__control) {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 2px;
+}
+.amber-field .q-field__control:before,
+.amber-field .q-field__control:after {
+  border-color: var(--da-color-border);
+}
+.amber-field.q-field--focused .q-field__control:after,
+.amber-field .q-field--focused .q-field__control:after {
+  border-color: var(--da-color-primary);
+}
+.q-menu {
+  border: 1px solid var(--da-color-border) !important;
+  border-radius: var(--da-radius-sm) !important;
+  background: var(--da-color-surface) !important;
+  color: var(--da-color-text-primary) !important;
+  box-shadow: 0 16px 34px rgb(0 0 0 / 45%) !important;
+}
+.q-menu .q-item {
+  min-height: 36px;
+  color: var(--da-color-text-primary) !important;
+}
+.q-menu .q-item:hover,
+.q-menu .q-item--active,
+.q-menu .q-item--focused {
+  background: var(--da-color-hover) !important;
+  color: var(--da-color-primary) !important;
+}
+.add-project-dialog {
+  width: min(100%, 420px);
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-md);
+  background: var(--da-color-surface);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+}
+.add-project-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.dialog-workspace,
+.dialog-note {
+  margin: 0;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dialog-actions button {
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: transparent;
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+}
+.dialog-actions .primary-action {
+  border-color: var(--da-color-primary);
+}
+.observation-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 7px 10px;
+  font-size: 12px;
+}
+.observation-details dt {
+  color: var(--da-color-text-secondary);
+}
+.observation-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.inspector-status,
+.inspector-note {
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
 .status-grid span {
   margin-top: 6px;
   color: var(--da-color-text-secondary);
@@ -918,6 +1401,9 @@ button {
   .registered-header {
     width: 100%;
   }
+  .registered-header-controls {
+    gap: 6px;
+  }
 }
 @media (max-width: 760px) {
   .registered-header {
@@ -925,12 +1411,18 @@ button {
     flex-direction: column;
     gap: 8px;
   }
+  .registered-header-controls {
+    width: 100%;
+    justify-items: start;
+  }
   .project-counts {
     text-align: left;
   }
-  .section-heading {
-    align-items: start;
-    flex-direction: column;
+  .workspace-actions {
+    justify-content: flex-start;
+  }
+  .registered-header {
+    padding-bottom: 8px;
   }
 }
 </style>

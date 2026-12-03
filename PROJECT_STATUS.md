@@ -3,7 +3,7 @@
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
 Current phase: 1 — desktop workspace and project connectivity foundation.
-Current increment: 1.02 — Task #008 workspace metadata persistence and safe reconnection.
+Current increment: 1.03 — Task #009 bounded project observations and workspace UX.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
@@ -20,10 +20,23 @@ Task #007-R3 corrected the first-session workspace identity flow: only the first
 
 In 1.02: verified Task #007 merged into `origin/dev` at `d14fe71e`; created `feature/DEVATLAS-008-workspace-persistence`; added a versioned application-owned JSON persistence adapter behind the approved storage boundary, stable metadata restoration with no restored capabilities, direct trusted-root reconnection with explicit picker fallback, green connected/disconnected project styling and fixed compact sidebar branding. SQLite remains the approved long-term canonical-storage direction under ADR-0009/0021; this increment records the transitional adapter and migration boundary in ADR-0044. Evidence is in `docs/TASK_008_COMPLETION_REPORT.md`.
 
+In 1.03: verified Task #008 merged into `origin/dev` at `f6aa09e`; fast-forwarded `feature/DEVATLAS-009-project-observations`; added bounded authorized observations, manifest/framework declaration evidence, resource limits, Inspector presentation, persistent integration indicators, compact sidebar/welcome/modal/workspace UX and verified loopback launcher port selection. Product features remain limited to this evidence-backed slice; AST indexing, runtime tracing and module registry remain PLANNED. Evidence is in `docs/TASK_009_COMPLETION_REPORT.md`.
+
+Task #009-R1 focused the remaining workspace UX and observation verification: explicit Quasar component registration fixed the live Add Project dialog, empty-state spacing was reduced, five-project pagination was added, and root-replacement/entry-budget observation tests were added. Live Electron evidence covers the empty state, one registered project, native folder selection and the styled dialog. Exact 1280×800/1024×700 viewports and six-/twelve-project pagination states remain NOT VERIFIED. Evidence is in `docs/TASK_009_R1_REMEDIATION_REPORT.md`.
+
+Task #009-R2 corrected the registered workspace composition: compact upper-right counts, Add project and pagination controls, project-list-only scrolling, removal of duplicate footer branding, global teleported Quasar popup styling, contrast/focus colors and broken dropdown icon output. Live Electron evidence verified six-project pagination on pages 1 and 2, independent scrolling and the expanded role menu. Twelve-project and exact viewport-size acceptance remain NOT VERIFIED. Evidence is in `docs/TASK_009_R2_REMEDIATION_REPORT.md`.
+
 Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing, the full 26-test unittest suite, 19 standard TypeScript tests, the optional 9-test Allure run and the full `pnpm check`; exact results are recorded in `docs/TASK_005_COMPLETION_REPORT.md`. The lightweight validator reports unsupported/non-enforced JSON Schema keywords explicitly.
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved review step: owner/architect/manual desktop review of Task #008 on `feature/DEVATLAS-008-workspace-persistence`; do not merge to `dev` until approved. Task #009 bounded project observations are not started.
+Next approved review step: owner/architect/manual desktop review of Task #009 on `feature/DEVATLAS-009-project-observations`; do not merge to `dev` until approved. Task #010 is not started.
 
 Update format per slice: date; phase; feature IDs; changes; tests/commands/results; skipped checks; ADRs; limitations; learning exercise; next action.
+### DEVATLAS-009-R3 — workspace density correction (2026-12-03)
+
+- Status: focused implementation complete; clean committed worktree validation passed; owner review remains.
+- Changes: compact registered header, five-card density, removed central metadata footer, compact sidebar/integration strip, and tracked local dropdown chevron.
+- Evidence: `docs/TASK_009_R3_REMEDIATION_REPORT.md`; `pnpm check` passed with 26 Python and 46 TypeScript tests.
+- Limitations: exact viewport matrix, empty/five-project sessions and twelve-project pagination remain not verified in the current desktop-control run.
+- Next: review Task #009-R3 evidence and await merge approval; do not start Task #010.

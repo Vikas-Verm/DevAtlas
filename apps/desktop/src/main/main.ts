@@ -6,7 +6,11 @@ import {
   getApprovedDevelopmentRendererUrl,
   isAllowedDevelopmentNavigation,
 } from './renderer-url.js';
-import { JsonWorkspacePersistence, WorkspaceSessionManager } from '@devatlas/core-engine';
+import {
+  JsonWorkspacePersistence,
+  ProjectObservationService,
+  WorkspaceSessionManager,
+} from '@devatlas/core-engine';
 import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -52,7 +56,7 @@ function createWindow(): void {
             const bridge = window.devatlas;
             return {
               available: Boolean(bridge),
-        methods: ['getMetadata', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject']
+        methods: ['getMetadata', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject']
                 .filter((method) => typeof bridge?.[method] === 'function'),
             };
           })()`,
@@ -92,13 +96,18 @@ app.whenReady().then(() => {
       callback(false),
     );
     if (!workspaceIpcRegistered) {
-      const handlers = createWorkspaceIpcHandlers(workspaceManager, dialog, BrowserWindow, (url) =>
-        isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
+      const handlers = createWorkspaceIpcHandlers(
+        workspaceManager,
+        dialog,
+        BrowserWindow,
+        (url) => isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
+        new ProjectObservationService(workspaceManager),
       );
       ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
       ipcMain.handle('workspace.list', handlers.list);
       ipcMain.handle('workspace.disconnect', handlers.disconnect);
       ipcMain.handle('workspace.reconnect', handlers.reconnect);
+      ipcMain.handle('workspace.observe', handlers.observe);
       workspaceIpcRegistered = true;
     }
     ipcMain.handle('app.getMetadata', () => ({
