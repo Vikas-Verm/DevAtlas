@@ -11,3 +11,5 @@ Task #007 intentionally does not implement persistence, source traversal, module
 Task #009 implements the bounded 1.11/1.17 observation slice and workspace UX corrections. It reads only through an active scoped grant, reports bounded evidence and declared manifest dependencies, and does not implement AST indexing or runtime health claims. Task #010 secure managed integration and Task #011 module registry remain future work.
 
 Task #009-R1 adds the compact empty/registered layouts, explicit Quasar dialog components, five-item pagination and focused observation security regressions. Live acceptance is evidenced for the empty state, native folder picker, one-project state and dialog; exact responsive viewport and large pagination states remain NOT VERIFIED.
+
+Task #009-R2 adds the final registered-workspace layout, project-list-only scrolling, five-item page controls, removal of duplicate branding, and global teleported Quasar popup theming. Live acceptance verifies six-project pages 1/2, expanded role options and independent list scrolling; twelve-project and exact viewport-size checks remain NOT VERIFIED.

@@ -403,107 +403,113 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </div>
         </template>
         <template v-else>
-          <div class="project-content">
+          <div class="registered-workspace">
             <header class="workspace-header registered-header">
-              <div>
+              <div class="registered-header-copy">
                 <p class="eyebrow">WORKSPACE</p>
                 <h1>{{ workspaceState.workspace?.name ?? 'Local workspace' }}</h1>
                 <p class="session-note">Saved workspace · Session-based read-only access</p>
               </div>
-              <div class="project-counts" aria-label="Project counts">
-                <strong
-                  >{{ workspaceState.registeredProjectCount }} registered ·
-                  {{ activeProjectCount }} active</strong
-                >
-                <span>Trusted project metadata</span>
+              <div class="registered-header-controls">
+                <div class="project-counts" aria-label="Project counts">
+                  <strong
+                    >{{ workspaceState.registeredProjectCount }} registered ·
+                    {{ activeProjectCount }} active</strong
+                  >
+                  <span>Trusted project metadata</span>
+                </div>
+                <div class="workspace-actions">
+                  <button class="secondary-action" type="button" @click="beginAddProject">
+                    Add project
+                  </button>
+                  <div
+                    v-if="workspaceState.projects.length > pageSize"
+                    class="pagination"
+                    aria-label="Project pagination"
+                  >
+                    <span
+                      >Showing {{ showingStart }}–{{ showingEnd }} of
+                      {{ workspaceState.projects.length }}</span
+                    >
+                    <div class="pagination-controls">
+                      <button
+                        type="button"
+                        :disabled="currentPage === 1"
+                        @click="changePage(currentPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        v-for="page in totalPages"
+                        :key="page"
+                        type="button"
+                        :class="{ selected: currentPage === page }"
+                        :aria-current="currentPage === page ? 'page' : undefined"
+                        @click="changePage(page)"
+                      >
+                        {{ page }}
+                      </button>
+                      <button
+                        type="button"
+                        :disabled="currentPage === totalPages"
+                        @click="changePage(currentPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </header>
-            <div class="welcome">
+            <section class="project-list-section" aria-labelledby="registered-projects-title">
               <div class="section-heading">
                 <div>
                   <p class="eyebrow">PROJECTS</p>
-                  <h2>Registered projects</h2>
+                  <h2 id="registered-projects-title">Registered projects</h2>
                 </div>
-                <button class="secondary-action" type="button" @click="beginAddProject">
-                  Add project
-                </button>
               </div>
-              <div class="project-list" aria-label="Registered projects">
-                <article
-                  v-for="project in visibleProjects"
-                  :key="project.projectId"
-                  class="project-card"
-                >
-                  <div class="project-card-details">
-                    <strong>{{ project.name }}</strong>
-                    <span
-                      class="project-status"
-                      :class="project.sessionState === 'ACTIVE' ? 'connected' : 'disconnected'"
-                    >
-                      <i aria-hidden="true"></i>
-                      {{ project.sessionState === 'ACTIVE' ? 'Connected' : 'Disconnected' }}
-                    </span>
-                    <span
-                      >{{ project.role.replace('_', ' ') }} ·
-                      {{
-                        project.sessionState === 'ACTIVE'
-                          ? 'Read-only grant active'
-                          : 'Grant revoked'
-                      }}</span
-                    >
-                  </div>
-                  <div v-if="project.sessionState === 'ACTIVE'" class="project-actions">
-                    <button type="button" @click="observeProject(project)">
-                      {{
-                        isObserving && selectedProject?.projectId === project.projectId
-                          ? 'Observing…'
-                          : 'Observe'
-                      }}
-                    </button>
-                    <button type="button" @click="disconnectProject(project)">Disconnect</button>
-                  </div>
-                  <div v-else class="project-actions">
-                    <button type="button" @click="reconnectProject(project)">Reconnect</button>
-                    <button type="button" @click="reconnectProjectWithPicker(project)">
-                      Choose folder
-                    </button>
-                  </div>
-                </article>
-              </div>
-              <div
-                v-if="workspaceState.projects.length > pageSize"
-                class="pagination"
-                aria-label="Project pagination"
-              >
-                <span
-                  >Showing {{ showingStart }}–{{ showingEnd }} of
-                  {{ workspaceState.projects.length }}</span
-                >
-                <div class="pagination-controls">
-                  <button
-                    type="button"
-                    :disabled="currentPage === 1"
-                    @click="changePage(currentPage - 1)"
+              <div class="project-list-scroll">
+                <div class="project-list" aria-label="Registered projects">
+                  <article
+                    v-for="project in visibleProjects"
+                    :key="project.projectId"
+                    class="project-card"
                   >
-                    Previous
-                  </button>
-                  <button
-                    v-for="page in totalPages"
-                    :key="page"
-                    type="button"
-                    :class="{ selected: currentPage === page }"
-                    :aria-current="currentPage === page ? 'page' : undefined"
-                    @click="changePage(page)"
-                  >
-                    {{ page }}
-                  </button>
-                  <button
-                    type="button"
-                    :disabled="currentPage === totalPages"
-                    @click="changePage(currentPage + 1)"
-                  >
-                    Next
-                  </button>
+                    <div class="project-card-details">
+                      <strong>{{ project.name }}</strong>
+                      <span
+                        class="project-status"
+                        :class="project.sessionState === 'ACTIVE' ? 'connected' : 'disconnected'"
+                      >
+                        <i aria-hidden="true"></i>
+                        {{ project.sessionState === 'ACTIVE' ? 'Connected' : 'Disconnected' }}
+                      </span>
+                      <span
+                        >{{ project.role.replace('_', ' ') }} ·
+                        {{
+                          project.sessionState === 'ACTIVE'
+                            ? 'Read-only grant active'
+                            : 'Grant revoked'
+                        }}</span
+                      >
+                    </div>
+                    <div v-if="project.sessionState === 'ACTIVE'" class="project-actions">
+                      <button type="button" @click="observeProject(project)">
+                        {{
+                          isObserving && selectedProject?.projectId === project.projectId
+                            ? 'Observing…'
+                            : 'Observe'
+                        }}
+                      </button>
+                      <button type="button" @click="disconnectProject(project)">Disconnect</button>
+                    </div>
+                    <div v-else class="project-actions">
+                      <button type="button" @click="reconnectProject(project)">Reconnect</button>
+                      <button type="button" @click="reconnectProjectWithPicker(project)">
+                        Choose folder
+                      </button>
+                    </div>
+                  </article>
                 </div>
               </div>
               <p v-if="operationMessage" class="operation-message" role="status">
@@ -513,11 +519,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               <small v-if="metadata"
                 >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
               >
-            </div>
-          </div>
-          <div class="workspace-brand-mark" aria-label="DevAtlas AI">
-            <img src="/branding/devatlas-logo.png" alt="" />
-            <span>DevAtlas AI</span>
+            </section>
           </div>
         </template>
       </main>
@@ -610,7 +612,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               outlined
               dense
               hide-bottom-space
-              hide-dropdown-icon
               maxlength="120"
             />
           </label>
@@ -622,6 +623,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               outlined
               dense
               hide-bottom-space
+              hide-dropdown-icon
               :options="[
                 { label: 'Other', value: 'OTHER' },
                 { label: 'Frontend', value: 'FRONTEND' },
@@ -847,7 +849,8 @@ button {
   padding: 12px 32px 8px;
 }
 .workspace.registered {
-  grid-template-rows: minmax(0, 1fr) auto;
+  display: block;
+  padding-block: 16px 10px;
 }
 .workspace-header,
 .project-content {
@@ -875,12 +878,31 @@ button {
   justify-content: space-between;
   gap: 20px;
   width: 100%;
-  padding-bottom: 8px;
+  max-width: none;
+  padding: 0 0 10px;
   border-bottom: 1px solid var(--da-color-border);
 }
+.registered-workspace {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.registered-header-copy {
+  min-width: 0;
+}
+.registered-header-controls {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  min-width: 0;
+}
 .registered-header h1 {
-  margin: 2px 0 0;
-  font-size: 26px;
+  margin: 1px 0 0;
+  font-size: 24px;
 }
 .session-note,
 .project-counts span {
@@ -903,6 +925,20 @@ button {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.project-list-section {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.project-list-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
 }
 .workspace-header .welcome-logo {
   display: block;
@@ -942,10 +978,14 @@ button {
   align-items: end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
+  margin: 0;
 }
 .section-heading .eyebrow {
   margin: 0 0 4px;
+}
+.project-list-section h2 {
+  margin: 0;
+  font-size: 18px;
 }
 .secondary-action {
   border: 1px solid var(--da-color-border);
@@ -1068,11 +1108,18 @@ button {
 .pagination {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 0;
   color: var(--da-color-text-secondary);
   font-size: 12px;
+}
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .pagination-controls {
   display: flex;
@@ -1226,12 +1273,46 @@ button {
 .amber-field :deep(.q-field__input),
 .amber-field .q-field__native,
 .amber-field .q-field__input {
-  color: var(--da-color-text-primary);
+  color: var(--da-color-text-primary) !important;
+  caret-color: var(--da-color-primary);
+}
+.amber-field .q-icon,
+.amber-field :deep(.q-icon) {
+  display: none;
+}
+.amber-field .q-select__dropdown-icon,
+.amber-field :deep(.q-select__dropdown-icon) {
+  display: none !important;
 }
 .amber-dialog .q-btn:focus-visible,
 .amber-field :deep(.q-field--focused .q-field__control) {
   outline: 2px solid var(--da-color-primary);
   outline-offset: 2px;
+}
+.amber-field .q-field__control:before,
+.amber-field .q-field__control:after {
+  border-color: var(--da-color-border);
+}
+.amber-field.q-field--focused .q-field__control:after,
+.amber-field .q-field--focused .q-field__control:after {
+  border-color: var(--da-color-primary);
+}
+.q-menu {
+  border: 1px solid var(--da-color-border) !important;
+  border-radius: var(--da-radius-sm) !important;
+  background: var(--da-color-surface) !important;
+  color: var(--da-color-text-primary) !important;
+  box-shadow: 0 16px 34px rgb(0 0 0 / 45%) !important;
+}
+.q-menu .q-item {
+  min-height: 36px;
+  color: var(--da-color-text-primary) !important;
+}
+.q-menu .q-item:hover,
+.q-menu .q-item--active,
+.q-menu .q-item--focused {
+  background: var(--da-color-hover) !important;
+  color: var(--da-color-primary) !important;
 }
 .add-project-dialog {
   width: min(100%, 420px);
@@ -1334,6 +1415,9 @@ button {
   .registered-header {
     width: 100%;
   }
+  .registered-header-controls {
+    gap: 6px;
+  }
 }
 @media (max-width: 760px) {
   .registered-header {
@@ -1341,12 +1425,18 @@ button {
     flex-direction: column;
     gap: 8px;
   }
+  .registered-header-controls {
+    width: 100%;
+    justify-items: start;
+  }
   .project-counts {
     text-align: left;
   }
-  .section-heading {
-    align-items: start;
-    flex-direction: column;
+  .workspace-actions {
+    justify-content: flex-start;
+  }
+  .registered-header {
+    padding-bottom: 8px;
   }
 }
 </style>
