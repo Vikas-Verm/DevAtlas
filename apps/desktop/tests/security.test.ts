@@ -28,6 +28,13 @@ describe('desktop boundary policy', () => {
     expect(source).toContain("action: 'deny'");
   });
 
+  it('uses an explicit light text color for the Add project native input', () => {
+    const source = readFileSync(new URL('../src/renderer/App.vue', import.meta.url), 'utf8');
+    expect(source).toContain('color: #ededed !important');
+    expect(source).toContain('-webkit-text-fill-color: #ededed !important');
+    expect(source).toContain("background: url('/branding/chevron-down.svg')");
+  });
+
   it('accepts only loopback HTTP renderer URLs and same-origin navigation', () => {
     expect(getApprovedDevelopmentRendererUrl('http://127.0.0.1:5173')?.origin).toBe(
       'http://127.0.0.1:5173',

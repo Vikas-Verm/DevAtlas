@@ -27,6 +27,11 @@ export interface WorkspaceIpcHandlers {
   disconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   reconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   observe(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  coreStatus(event: WorkspaceIpcEvent): unknown;
+}
+
+export interface CoreEngineStatusProvider {
+  getStatus(): unknown;
 }
 
 function validFrame(event: WorkspaceIpcEvent, trustedOrigin: (url: string) => boolean): boolean {
@@ -73,6 +78,7 @@ export function createWorkspaceIpcHandlers(
   windows: WorkspaceWindowResolver,
   trustedOrigin: (url: string) => boolean,
   observations?: ProjectObservationService,
+  coreEngine?: CoreEngineStatusProvider,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -124,6 +130,11 @@ export function createWorkspaceIpcHandlers(
         input.workspaceId,
         input.projectId,
       );
+    },
+    coreStatus(event) {
+      assertTrusted(event);
+      if (!coreEngine) throw new Error('NOT_CONFIGURED: core-engine unavailable');
+      return coreEngine.getStatus();
     },
   };
 }

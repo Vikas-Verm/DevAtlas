@@ -40,3 +40,12 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Evidence: `docs/TASK_009_R3_REMEDIATION_REPORT.md`; `pnpm check` passed with 26 Python and 46 TypeScript tests.
 - Limitations: exact viewport matrix, empty/five-project sessions and twelve-project pagination remain not verified in the current desktop-control run.
 - Next: review Task #009-R3 evidence and await merge approval; do not start Task #010.
+
+### DEVATLAS-010 — managed core engine and secure desktop integration (2026-12-03)
+
+- Status: implementation complete on `feature/DEVATLAS-010-managed-core-engine`; owner/architect review and merge remain pending.
+- Changes: added the versioned managed core-engine protocol, trusted child runtime, correlated health client, readiness/failure/timeout/cancellation handling, graceful shutdown and best-effort parent-PID orphan protection; added allowlisted `core.status` IPC and fixed Add Project typed text contrast to `#EDEDED`.
+- Evidence: `docs/TASK_010_COMPLETION_REPORT.md`; targeted managed-client, preload, security and IPC tests pass; full `pnpm check` passed with 26 Python and 51 TypeScript tests (77 total, 0 failures); standalone Electron smoke and UI verification observed `Core engine READY`, editable light Add Project text, the role dropdown and native picker cancellation.
+- Scope: no source scanning, project writes, AI/Jira calls, production filesystem access, Task #011 work or merge into `dev`.
+- Limitations: the requested downloaded Task #010 prompt file was not present; exact computed-style DevTools output and full viewport matrix were not captured; OS-level child process-group isolation remains future work.
+- Next: complete isolated clean-worktree validation, push the feature branch, and await independent review before merging to `dev`.

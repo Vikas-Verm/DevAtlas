@@ -8,6 +8,7 @@ import {
 } from './renderer-url.js';
 import {
   JsonWorkspacePersistence,
+  ManagedCoreEngineClient,
   ProjectObservationService,
   WorkspaceSessionManager,
 } from '@devatlas/core-engine';
@@ -21,6 +22,8 @@ const rendererUrl = app.isPackaged
   : getApprovedDevelopmentRendererUrl(process.env.DEVATLAS_RENDERER_URL);
 let workspaceManager: WorkspaceSessionManager;
 let workspaceIpcRegistered = false;
+const coreEngine = new ManagedCoreEngineClient();
+let shuttingDown = false;
 
 function createWindow(): void {
   const brandingAsset = rendererUrl
@@ -52,12 +55,14 @@ function createWindow(): void {
     window.webContents.once('did-finish-load', () => {
       void window.webContents
         .executeJavaScript(
-          `(() => {
+          `(async () => {
             const bridge = window.devatlas;
+            const metadata = await bridge?.getMetadata?.();
             return {
               available: Boolean(bridge),
-        methods: ['getMetadata', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject']
+        methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject']
                 .filter((method) => typeof bridge?.[method] === 'function'),
+              coreState: metadata?.coreEngine?.state,
             };
           })()`,
           true,
@@ -74,7 +79,7 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   app.setName('DevAtlas AI');
   if (!app.isPackaged && process.env.DEVATLAS_USER_DATA_DIR) {
     app.setPath('userData', resolve(process.env.DEVATLAS_USER_DATA_DIR));
@@ -84,6 +89,11 @@ app.whenReady().then(() => {
     'Local workspace',
     new JsonWorkspacePersistence(join(app.getPath('userData'), 'workspace-state.json')),
   );
+  try {
+    await coreEngine.start();
+  } catch {
+    // The desktop remains available for honest degraded-state rendering.
+  }
   return workspaceManager.initialize().then(() => {
     const developmentBrandingAsset = resolve(
       currentDirectory,
@@ -102,12 +112,14 @@ app.whenReady().then(() => {
         BrowserWindow,
         (url) => isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
         new ProjectObservationService(workspaceManager),
+        coreEngine,
       );
       ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
       ipcMain.handle('workspace.list', handlers.list);
       ipcMain.handle('workspace.disconnect', handlers.disconnect);
       ipcMain.handle('workspace.reconnect', handlers.reconnect);
       ipcMain.handle('workspace.observe', handlers.observe);
+      ipcMain.handle('core.status', handlers.coreStatus);
       workspaceIpcRegistered = true;
     }
     ipcMain.handle('app.getMetadata', () => ({
@@ -115,12 +127,19 @@ app.whenReady().then(() => {
       version: app.getVersion(),
       aiEnabled: false,
       jiraConnected: false,
+      coreEngine: coreEngine.getStatus(),
     }));
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
   });
+});
+app.on('before-quit', (event) => {
+  if (shuttingDown) return;
+  event.preventDefault();
+  shuttingDown = true;
+  void coreEngine.stop().finally(() => app.quit());
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
