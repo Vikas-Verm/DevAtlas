@@ -194,3 +194,4 @@ export function revisionConsistent(revisionIds: readonly string[]): boolean {
 }
 
 export * from './workspace.js';
+export * from './workspace-persistence.js';

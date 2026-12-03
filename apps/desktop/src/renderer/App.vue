@@ -10,6 +10,7 @@ interface ProjectSession {
   state: 'ACTIVE' | 'STALE' | 'ARCHIVED';
   sessionState: 'ACTIVE' | 'REVOKED';
   grantId: string;
+  folderState?: 'AVAILABLE' | 'MISSING' | 'INACCESSIBLE' | 'UNKNOWN';
 }
 interface WorkspaceState {
   workspace?: { workspaceId: string; name: string; state: string };
@@ -17,6 +18,7 @@ interface WorkspaceState {
   activeProjectCount: number;
   registeredProjectCount: number;
   readOnly: true;
+  storageStatus?: string;
 }
 
 const collapsed = ref(false);
@@ -46,6 +48,7 @@ const requiredBridgeMethods = [
   'selectFolder',
   'listWorkspace',
   'disconnectProject',
+  'reconnectProject',
 ] as const;
 const groups = [
   { label: 'Workspace', icon: '⌂' },
@@ -147,8 +150,40 @@ async function reconnectProject(project: ProjectSession): Promise<void> {
   operationMessage.value = '';
   operationError.value = '';
   try {
+    const result = (await bridge.reconnectProject({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+    })) as { status?: string; code?: string; state?: WorkspaceState };
+    if (result.status === 'RECONNECTED' && result.state) {
+      workspaceState.value = result.state;
+      operationMessage.value = `${project.name} reconnected with a new read-only grant.`;
+    } else if (
+      result.status === 'ERROR' &&
+      ['NOT_FOUND', 'ACCESS_DENIED', 'NOT_DIRECTORY', 'RECONNECT_ROOT_MISMATCH'].includes(
+        result.code ?? '',
+      )
+    ) {
+      operationError.value = `${project.name} could not be verified at its saved folder. Choose the folder again to reconnect it.`;
+    } else if (result.status === 'DUPLICATE') {
+      operationError.value = `${project.name} is already connected to this workspace.`;
+    } else {
+      operationError.value = `Reconnection failed: ${result.code ?? 'unknown error'}.`;
+    }
+  } catch {
+    operationError.value = 'The project could not be reconnected.';
+  } finally {
+    isConnecting.value = false;
+  }
+}
+
+async function reconnectProjectWithPicker(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge || isConnecting.value) return;
+  isConnecting.value = true;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
     const result = (await bridge.selectFolder({
-      workspaceName: workspaceState.value.workspace?.name ?? workspaceName.value,
       projectName: project.name,
       role: project.role,
       reconnectProjectId: project.projectId,
@@ -158,13 +193,8 @@ async function reconnectProject(project: ProjectSession): Promise<void> {
     else if (result.status === 'RECONNECTED' && result.state) {
       workspaceState.value = result.state;
       operationMessage.value = `${project.name} reconnected with a new read-only grant.`;
-    } else if (result.status === 'ERROR' && result.code === 'RECONNECT_ROOT_MISMATCH') {
-      operationError.value = 'Select the original project folder to reconnect this project.';
-    } else if (result.status === 'DUPLICATE') {
-      operationError.value = `${project.name} is already connected to this workspace.`;
-    } else {
+    } else if (result.status === 'ERROR')
       operationError.value = `Reconnection failed: ${result.code ?? 'unknown error'}.`;
-    }
   } catch {
     operationError.value = 'The project could not be reconnected.';
   } finally {
@@ -216,17 +246,19 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         >
           {{ collapsed ? '›' : '‹' }}
         </button>
-        <nav aria-label="Primary navigation">
-          <section v-for="group in groups" :key="group.label" class="nav-group">
-            <h2 v-if="!collapsed">{{ group.label }}</h2>
-            <button class="nav-item" type="button" disabled :title="`${group.label} planned`">
-              <span class="nav-icon" aria-hidden="true">{{ group.icon }}</span><span
-                v-if="!collapsed"
-                >{{ group.label }}</span
-              >
-            </button>
-          </section>
-        </nav>
+        <div class="sidebar-navigation">
+          <nav aria-label="Primary navigation">
+            <section v-for="group in groups" :key="group.label" class="nav-group">
+              <h2 v-if="!collapsed">{{ group.label }}</h2>
+              <button class="nav-item" type="button" disabled :title="`${group.label} planned`">
+                <span class="nav-icon" aria-hidden="true">{{ group.icon }}</span><span
+                  v-if="!collapsed"
+                  >{{ group.label }}</span
+                >
+              </button>
+            </section>
+          </nav>
+        </div>
       </aside>
       <main class="workspace">
         <template v-if="!workspaceState.registeredProjectCount">
@@ -299,8 +331,15 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   :key="project.projectId"
                   class="project-card"
                 >
-                  <div>
+                  <div class="project-card-details">
                     <strong>{{ project.name }}</strong>
+                    <span
+                      class="project-status"
+                      :class="project.sessionState === 'ACTIVE' ? 'connected' : 'disconnected'"
+                    >
+                      <i aria-hidden="true"></i>
+                      {{ project.sessionState === 'ACTIVE' ? 'Connected' : 'Disconnected' }}
+                    </span>
                     <span
                       >{{ project.role.replace('_', ' ') }} ·
                       {{
@@ -317,7 +356,12 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   >
                     Disconnect
                   </button>
-                  <button v-else type="button" @click="reconnectProject(project)">Reconnect</button>
+                  <div v-else class="project-actions">
+                    <button type="button" @click="reconnectProject(project)">Reconnect</button>
+                    <button type="button" @click="reconnectProjectWithPicker(project)">
+                      Choose folder
+                    </button>
+                  </div>
                 </article>
               </div>
               <form v-if="showAddProject" class="connect-form" @submit.prevent="connectProject">
@@ -471,7 +515,9 @@ button {
   width: 64px;
 }
 .sidebar {
-  overflow-y: auto;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
   overflow-x: hidden;
 }
 .brand-header {
@@ -507,12 +553,16 @@ button {
   padding-inline: 8px;
 }
 .collapse {
-  float: right;
-  margin: 12px;
+  justify-self: end;
+  margin: 8px 12px;
   border: 1px solid var(--da-color-border);
   background: transparent;
   color: var(--da-color-text-primary);
   cursor: pointer;
+}
+.sidebar-navigation {
+  min-height: 0;
+  overflow: auto;
 }
 .sidebar nav {
   padding: 10px 12px 16px;
@@ -764,10 +814,43 @@ button {
   border-radius: var(--da-radius-sm);
   background: var(--da-color-surface);
 }
+.project-card:has(.project-status.connected) {
+  border-left: 4px solid var(--da-color-success);
+}
+.project-card:has(.project-status.disconnected) {
+  border-left: 4px solid var(--da-color-border);
+}
 .project-card div {
   min-width: 0;
   display: grid;
   gap: 4px;
+}
+.project-card-details {
+  flex: 1 1 auto;
+}
+.project-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.project-status.connected {
+  color: var(--da-color-success);
+}
+.project-status.disconnected {
+  color: var(--da-color-text-secondary);
+}
+.project-status i {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  border-radius: 50%;
+  background: currentColor;
+}
+.project-actions {
+  display: flex !important;
+  gap: 6px !important;
+  align-items: center;
 }
 .project-card span {
   color: var(--da-color-text-secondary);

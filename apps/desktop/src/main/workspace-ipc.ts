@@ -23,7 +23,8 @@ export interface WorkspaceWindowResolver {
 export interface WorkspaceIpcHandlers {
   selectFolder(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   list(event: WorkspaceIpcEvent): unknown;
-  disconnect(event: WorkspaceIpcEvent, input: unknown): unknown;
+  disconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  reconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
 }
 
 function validFrame(event: WorkspaceIpcEvent, trustedOrigin: (url: string) => boolean): boolean {
@@ -42,6 +43,10 @@ function validDisconnectInput(input: unknown): input is { workspaceId: string; p
     value.workspaceId.length > 0 &&
     value.projectId.length > 0
   );
+}
+
+function validProjectInput(input: unknown): input is { workspaceId: string; projectId: string } {
+  return validDisconnectInput(input);
 }
 
 export function createWorkspaceIpcHandlers(
@@ -74,15 +79,20 @@ export function createWorkspaceIpcHandlers(
       assertTrusted(event);
       return manager.getState();
     },
-    disconnect(event, input) {
+    async disconnect(event, input) {
       assertTrusted(event);
       if (!validDisconnectInput(input))
         throw new Error('VALIDATION_ERROR: invalid disconnect request');
       const { workspaceId, projectId } = input;
-      if (!manager.revokeProject(workspaceId, projectId)) {
+      if (!(await manager.revokeProject(workspaceId, projectId))) {
         throw new Error('NOT_FOUND: project is not registered in this workspace');
       }
       return manager.getState();
+    },
+    async reconnect(event, input) {
+      assertTrusted(event);
+      if (!validProjectInput(input)) throw new Error('VALIDATION_ERROR: invalid reconnect request');
+      return manager.reconnectProject(input.workspaceId, input.projectId);
     },
   };
 }

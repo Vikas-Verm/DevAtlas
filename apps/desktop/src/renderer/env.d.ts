@@ -15,6 +15,7 @@ declare global {
       }) => Promise<unknown>;
       listWorkspace: () => Promise<unknown>;
       disconnectProject: (input: { workspaceId: string; projectId: string }) => Promise<unknown>;
+      reconnectProject: (input: { workspaceId: string; projectId: string }) => Promise<unknown>;
     };
   }
 }

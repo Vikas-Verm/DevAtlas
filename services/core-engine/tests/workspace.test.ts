@@ -7,6 +7,11 @@ import {
   validateWorkspaceSelectionRequest,
   type DirectoryAdapter,
 } from '../src/workspace.js';
+import {
+  type PersistedWorkspaceDocument,
+  type WorkspacePersistence,
+  validatePersistedWorkspace,
+} from '../src/workspace-persistence.js';
 
 function adapter(paths: Record<string, 'directory' | 'file'>): DirectoryAdapter {
   return {
@@ -104,14 +109,14 @@ describe('workspace selection and capability grants', () => {
       allowed: false,
       code: 'WRONG_SCOPE',
     });
-    expect(manager.revokeProject(workspaceId, projectId)).toBe(true);
+    expect(await manager.revokeProject(workspaceId, projectId)).toBe(true);
     expect(
       manager.authorize(grantId, manager.getSessionId(), workspaceId, projectId, 'READ_SOURCE'),
     ).toEqual({
       allowed: false,
       code: 'REVOKED_GRANT',
     });
-    manager.cleanup();
+    await manager.cleanup();
     expect(manager.getState().projects[0]?.sessionState).toBe('REVOKED');
   });
 
@@ -133,7 +138,9 @@ describe('workspace selection and capability grants', () => {
     });
     if (first.status !== 'REGISTERED' || second.status !== 'REGISTERED')
       throw new Error('expected registrations');
-    expect(manager.revokeProject(second.project.workspaceId, second.project.projectId)).toBe(true);
+    expect(await manager.revokeProject(second.project.workspaceId, second.project.projectId)).toBe(
+      true,
+    );
     const third = await manager.registerSelectedFolder('/tmp/third', {
       workspaceName: 'Workspace',
       projectName: 'Third',
@@ -172,7 +179,7 @@ describe('workspace selection and capability grants', () => {
       workspaceName: 'Workspace',
     });
     if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-    manager.revokeProject(registered.project.workspaceId, registered.project.projectId);
+    await manager.revokeProject(registered.project.workspaceId, registered.project.projectId);
     expect(
       await manager.registerSelectedFolder('/tmp/project', { workspaceName: 'Workspace' }),
     ).toMatchObject({
@@ -190,6 +197,77 @@ describe('workspace selection and capability grants', () => {
         reconnectProjectId: registered.project.projectId,
       }),
     ).toEqual({ status: 'ERROR', code: 'RECONNECT_ROOT_MISMATCH' });
+  });
+
+  it('persists metadata while keeping grants session-only and restores stable identities', async () => {
+    let stored: PersistedWorkspaceDocument | undefined;
+    const persistence: WorkspacePersistence = {
+      async load() {
+        return stored ? { status: 'LOADED', document: stored } : { status: 'EMPTY' };
+      },
+      async save(document) {
+        stored = structuredClone(document);
+      },
+    };
+    const firstManager = new WorkspaceSessionManager(
+      adapter({ '/tmp/persistent-a': 'directory', '/tmp/persistent-b': 'directory' }),
+      'Persistent workspace',
+      persistence,
+    );
+    const first = await firstManager.registerSelectedFolder('/tmp/persistent-a', {
+      projectName: 'A',
+    });
+    if (first.status !== 'REGISTERED') throw new Error('expected registration');
+    const workspaceId = first.project.workspaceId;
+    const projectId = first.project.projectId;
+    const grantId = first.project.grantId;
+    expect(stored?.projects[0]).not.toHaveProperty('grantId');
+
+    const restored = new WorkspaceSessionManager(
+      adapter({ '/tmp/persistent-a': 'directory', '/tmp/persistent-b': 'directory' }),
+      'unused',
+      persistence,
+    );
+    await restored.initialize();
+    expect(restored.getState()).toMatchObject({
+      workspace: { workspaceId, name: 'Persistent workspace' },
+      registeredProjectCount: 1,
+      activeProjectCount: 0,
+    });
+    const restoredProject = restored.getState().projects[0];
+    expect(restoredProject?.projectId).toBe(projectId);
+    expect(restoredProject?.sessionState).toBe('REVOKED');
+    expect(restoredProject?.grantId).not.toBe(grantId);
+    expect(
+      restored.authorize(grantId, restored.getSessionId(), workspaceId, projectId, 'READ_SOURCE'),
+    ).toEqual({
+      allowed: false,
+      code: 'UNKNOWN_GRANT',
+    });
+    expect(validatePersistedWorkspace(stored)).toMatchObject({ ok: true });
+  });
+
+  it('handles corrupt and unsupported storage without creating authorization', async () => {
+    const persistence: WorkspacePersistence = {
+      async load() {
+        return { status: 'CORRUPT' };
+      },
+      async save() {
+        throw new Error('disk full');
+      },
+    };
+    const manager = new WorkspaceSessionManager(
+      adapter({ '/tmp/storage-failure': 'directory' }),
+      'Safe workspace',
+      persistence,
+    );
+    await manager.initialize();
+    expect(manager.getState().storageStatus).toBe('CORRUPT');
+    expect(await manager.registerSelectedFolder('/tmp/storage-failure')).toEqual({
+      status: 'ERROR',
+      code: 'STORAGE_WRITE_FAILED',
+    });
+    expect(manager.getState().registeredProjectCount).toBe(0);
   });
 
   it('accepts canonical folders inside the repository, HOME and /tmp in one workspace', async () => {

@@ -92,11 +92,11 @@ describe('workspace IPC boundary', () => {
     const registered = await handlers.selectFolder(event(), { role: 'FULL_STACK' });
     expect(registered).toMatchObject({ status: 'REGISTERED' });
     if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-    expect(
+    await expect(
       handlers.disconnect(event(), {
         workspaceId: registered.project.workspaceId,
         projectId: registered.project.projectId,
       }),
-    ).toMatchObject({ projects: [{ sessionState: 'REVOKED' }] });
+    ).resolves.toMatchObject({ projects: [{ sessionState: 'REVOKED' }] });
   });
 });
