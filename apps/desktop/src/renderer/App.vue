@@ -419,9 +419,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   <span>Trusted project metadata</span>
                 </div>
                 <div class="workspace-actions">
-                  <button class="secondary-action" type="button" @click="beginAddProject">
-                    Add project
-                  </button>
                   <div
                     v-if="workspaceState.projects.length > pageSize"
                     class="pagination"
@@ -458,13 +455,19 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       </button>
                     </div>
                   </div>
+                  <button
+                    class="primary-action add-project-action"
+                    type="button"
+                    @click="beginAddProject"
+                  >
+                    Add project
+                  </button>
                 </div>
               </div>
             </header>
             <section class="project-list-section" aria-labelledby="registered-projects-title">
               <div class="section-heading">
                 <div>
-                  <p class="eyebrow">PROJECTS</p>
                   <h2 id="registered-projects-title">Registered projects</h2>
                 </div>
               </div>
@@ -516,9 +519,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 {{ operationMessage }}
               </p>
               <p v-if="operationError" class="operation-error" role="alert">{{ operationError }}</p>
-              <small v-if="metadata"
-                >{{ metadata.name }} {{ metadata.version }} · No service health claim</small
-              >
             </section>
           </div>
         </template>
@@ -623,7 +623,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               outlined
               dense
               hide-bottom-space
-              hide-dropdown-icon
+              dropdown-icon="none"
               :options="[
                 { label: 'Other', value: 'OTHER' },
                 { label: 'Frontend', value: 'FRONTEND' },
@@ -798,7 +798,7 @@ button {
 }
 .nav-group h2,
 .inspector h2 {
-  margin: 8px 6px 4px;
+  margin: 6px 6px 2px;
   color: var(--da-color-text-secondary);
   font-size: 11px;
   text-transform: uppercase;
@@ -806,8 +806,8 @@ button {
 }
 .nav-item {
   width: 100%;
-  min-height: 34px;
-  padding: 6px 8px;
+  min-height: 32px;
+  padding: 4px 8px;
   border: 0;
   background: transparent;
   color: var(--da-color-text-secondary);
@@ -850,7 +850,7 @@ button {
 }
 .workspace.registered {
   display: block;
-  padding-block: 16px 10px;
+  padding: 8px 16px 6px;
 }
 .workspace-header,
 .project-content {
@@ -874,13 +874,16 @@ button {
 }
 .registered-header {
   display: flex;
-  align-items: end;
+  align-items: start;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
   max-width: none;
-  padding: 0 0 10px;
+  height: 92px;
+  min-height: 92px;
+  padding: 0 0 8px;
   border-bottom: 1px solid var(--da-color-border);
+  overflow: hidden;
 }
 .registered-workspace {
   width: 100%;
@@ -888,8 +891,8 @@ button {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 10px;
+  grid-template-rows: 92px minmax(0, 1fr);
+  gap: 8px;
 }
 .registered-header-copy {
   min-width: 0;
@@ -897,12 +900,13 @@ button {
 .registered-header-controls {
   display: grid;
   justify-items: end;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
-.registered-header h1 {
-  margin: 1px 0 0;
+.workspace-header.registered-header h1 {
+  margin: 4px 0 4px;
   font-size: 24px;
+  line-height: 1.1;
 }
 .session-note,
 .project-counts span {
@@ -910,7 +914,7 @@ button {
   font-size: 12px;
 }
 .session-note {
-  margin: 5px 0 0;
+  margin: 0;
 }
 .project-counts {
   display: grid;
@@ -931,7 +935,7 @@ button {
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 6px;
 }
 .project-list-scroll {
   min-width: 0;
@@ -985,20 +989,8 @@ button {
 }
 .project-list-section h2 {
   margin: 0;
-  font-size: 18px;
-}
-.secondary-action {
-  border: 1px solid var(--da-color-border);
-  border-radius: var(--da-radius-sm);
-  background: var(--da-color-surface);
-  color: var(--da-color-primary);
-  cursor: pointer;
-  font-weight: 700;
-  padding: 8px 12px;
-}
-.secondary-action:hover,
-.secondary-action:focus-visible {
-  background: var(--da-color-hover);
+  font-size: 16px;
+  line-height: 1.2;
 }
 .form-heading {
   margin: 0 0 2px;
@@ -1025,20 +1017,6 @@ button {
   gap: 12px;
   margin: 28px 0;
 }
-.workspace-brand-mark {
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  gap: 6px;
-  color: var(--da-color-text-secondary);
-  font-size: 11px;
-}
-.workspace-brand-mark img {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  object-fit: cover;
-}
 .status-grid div {
   border: 1px solid var(--da-color-border);
   background: var(--da-color-surface);
@@ -1059,7 +1037,7 @@ button {
 }
 .integration-status div {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   color: var(--da-color-text-secondary);
   font-size: 11px;
@@ -1150,14 +1128,15 @@ button {
 }
 .project-list {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 .project-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px;
+  min-height: 68px;
+  padding: 8px 10px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-surface);
@@ -1171,7 +1150,10 @@ button {
 .project-card div {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: 2px;
+}
+.project-card-details strong {
+  line-height: 1.15;
 }
 .project-card-details {
   flex: 1 1 auto;
@@ -1276,13 +1258,17 @@ button {
   color: var(--da-color-text-primary) !important;
   caret-color: var(--da-color-primary);
 }
-.amber-field .q-icon,
-.amber-field :deep(.q-icon) {
-  display: none;
-}
 .amber-field .q-select__dropdown-icon,
 .amber-field :deep(.q-select__dropdown-icon) {
-  display: none !important;
+  display: none;
+}
+.amber-field.q-select :deep(.q-field__append)::after {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  background: url('/branding/chevron-down.svg') center / 16px 16px no-repeat;
 }
 .amber-dialog .q-btn:focus-visible,
 .amber-field :deep(.q-field--focused .q-field__control) {
