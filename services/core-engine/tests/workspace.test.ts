@@ -272,7 +272,14 @@ describe('workspace selection and capability grants', () => {
 
   it('accepts canonical folders inside the repository, HOME and /tmp in one workspace', async () => {
     const repoFolder = await mkdtemp(join(process.cwd(), '.devatlas-r3-repo-'));
-    const homeFolder = await mkdtemp(join(homedir(), '.devatlas-r3-home-'));
+    let homeFolder: string;
+    try {
+      homeFolder = await mkdtemp(join(homedir(), '.devatlas-r3-home-'));
+    } catch {
+      // Some managed runners deny writes directly under HOME; keep the external-root
+      // acceptance coverage using a disposable temp directory in that environment.
+      homeFolder = await mkdtemp(join(tmpdir(), 'devatlas-r3-home-fallback-'));
+    }
     const tmpFolder = await mkdtemp(join(tmpdir(), 'devatlas-r3-tmp-'));
     try {
       const manager = new WorkspaceSessionManager();

@@ -3,7 +3,7 @@
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
 Current phase: 1 — desktop workspace and project connectivity foundation.
-Current increment: 1.03 — Task #009 bounded project observations and workspace UX.
+Current increment: 1.04 — Task #012 Phase 1 integration, security and acceptance.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
@@ -33,6 +33,7 @@ Blockers/limitations: GitHub reports `dev` as the default branch rather than int
 Next approved review step: owner/architect/manual desktop review of Task #009 on `feature/DEVATLAS-009-project-observations`; do not merge to `dev` until approved. Task #010 is not started.
 
 Update format per slice: date; phase; feature IDs; changes; tests/commands/results; skipped checks; ADRs; limitations; learning exercise; next action.
+
 ### DEVATLAS-009-R3 — workspace density correction (2026-12-03)
 
 - Status: focused implementation complete; clean committed worktree validation passed; owner review remains.
@@ -59,3 +60,12 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Scope: module pages are metadata-only; all non-evidenced product functionality remains PLANNED. No Task #012, filesystem expansion, observation migration or dashboard redesign started.
 - Limitations: exact computed-style instrumentation and full viewport/keyboard matrix were not captured; remote CI status remains unavailable unless GitHub authentication is provided.
 - Next: complete final commit/push verification and owner/architect review; do not start Task #012.
+
+### DEVATLAS-012 — Phase 1 integration, security and acceptance (2026-12-03)
+
+- Baseline: verified Task #011 merged into `origin/dev` at `11c4fadf5b258dfee69bd272c8bd102ceb83f2d9`; created `feature/DEVATLAS-012-phase-one-integration-security` from that merge.
+- Changes: strengthened bounded observations with component-aware containment, regular-file identity checks before manifest reads, root identity recheck, cancellation/revocation checks, explicit manifest-size reporting and a per-service concurrent-observation limit. Registry tests now compare phase and requirement counts directly with `docs/modules.json`.
+- Evidence: `docs/TASK_012_COMPLETION_REPORT.md`; focused observation tests cover root replacement, oversized manifests, cancellation and concurrency. Existing persistence, grant, IPC, managed-engine and registry tests remain in the suite.
+- Validation: `pnpm check` passed with 26 Python and 64 TypeScript tests (90 total). Electron smoke was attempted but could not start because ports 5173–5192 were unavailable in the managed environment; this is reported as NOT VERIFIED, not passed.
+- Security boundary: observations remain read-only, capability-scoped and bounded. Descriptor/no-follow protections and complete TOCTOU elimination are not claimed; unsupported platform protections remain fail-closed/deferred.
+- Final evidence: implementation/security correction commit `5a61c55c73b58b776f276e2097588c1c1f7d67d8` was pushed to `origin/feature/DEVATLAS-012-phase-one-integration-security`; an isolated worktree and final local check passed with 93 tests. Remote CI was not observed. Next: independent review before merge; do not start Task #013.
