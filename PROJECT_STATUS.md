@@ -49,3 +49,13 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Scope: no source scanning, project writes, AI/Jira calls, production filesystem access, Task #011 work or merge into `dev`.
 - Limitations: the requested downloaded Task #010 prompt file was not present; exact computed-style DevTools output and full viewport matrix were not captured; OS-level child process-group isolation remains future work.
 - Next: complete isolated clean-worktree validation, push the feature branch, and await independent review before merging to `dev`.
+
+### DEVATLAS-011 — centralized module registry and navigation (2026-12-03)
+
+- Status: implementation complete on `feature/DEVATLAS-011-module-registry`; review and merge remain pending.
+- Baseline: Task #010 verified merged into `origin/dev` at `55324e6`, including lifecycle hardening and its 83-test baseline.
+- Changes: generated a typed registry from authoritative `docs/modules.json`, validated all 45 modules and seven presentation groups, added registry-driven expandable navigation/search/module metadata views, and corrected registered Add Project dialog text contrast with global Quasar selectors.
+- Evidence: `docs/TASK_011_COMPLETION_REPORT.md`, `docs/MODULE_NAVIGATION_MAPPING.md`, `packages/module-registry/tests/registry.test.ts`; final `pnpm check` passed with 26 Python and 60 TypeScript tests (86 total, 0 failures). Actual Electron verification observed all 45 navigation entries, search, planned state, workspace return, populated modal text and readable role menu.
+- Scope: module pages are metadata-only; all non-evidenced product functionality remains PLANNED. No Task #012, filesystem expansion, observation migration or dashboard redesign started.
+- Limitations: exact computed-style instrumentation and full viewport/keyboard matrix were not captured; remote CI status remains unavailable unless GitHub authentication is provided.
+- Next: complete final commit/push verification and owner/architect review; do not start Task #012.
