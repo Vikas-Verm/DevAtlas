@@ -17,6 +17,15 @@ describe('authoritative module registry', () => {
       catalogue.map(({ id, title }) => ({ id, title })),
     );
     expect(
+      MODULE_REGISTRY.map(({ id, phase, requirementCount }) => ({ id, phase, requirementCount })),
+    ).toEqual(
+      catalogue.map(({ id, phase, features }) => ({
+        id,
+        phase,
+        requirementCount: features.length,
+      })),
+    );
+    expect(
       MODULE_REGISTRY.every((module) => module.requirementCount === module.features.length),
     ).toBe(true);
   });

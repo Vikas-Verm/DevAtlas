@@ -1,0 +1,97 @@
+# DEVATLAS-012 Completion Report
+
+## Status
+
+Implementation is complete on `feature/DEVATLAS-012-phase-one-integration-security`, pending owner/architect review and merge. No Task #013 work was started.
+
+## Baseline and scope
+
+- `origin/dev` was fetched and verified at `11c4fadf5b258dfee69bd272c8bd102ceb83f2d9`, the Task #011 merge commit.
+- The baseline contains the generated 45-module registry, seven navigation groups and the prior 86-test standard baseline.
+- The branch was created from that merge with a clean tree.
+- Phase 1 scope was reconciled to the plan’s resource-aware discovery increment: feature IDs 1.14, 1.15, 2.01, 2.02 and 2.03. No AST indexing, source writes, SQLite migration, AI/Jira integration or child-process filesystem access was added.
+
+## Implementation evidence
+
+`services/core-engine/src/observations.ts` now:
+
+- requires active scoped `READ_SOURCE` authorization before access, during traversal and before completion;
+- rejects paths outside the registered root using path components, not string prefixes;
+- skips symlinks, excluded/generated/sensitive files and non-regular files;
+- validates the supported manifest’s identity immediately before reading it;
+- rechecks the registered root identity after traversal;
+- reports `MANIFEST_SIZE`, `DEADLINE` and `CONCURRENCY` limits distinctly;
+- handles cancellation and revocation as `CANCELLED`, preventing a stale completed result.
+
+`services/core-engine/tests/observations.test.ts` adds deterministic coverage for root replacement, oversized manifests, pre-read cancellation and concurrent-observation limits. `packages/module-registry/tests/registry.test.ts` now compares generated phase and requirement counts directly with `docs/modules.json`.
+
+Persistence, grant revocation/reconnection, trusted IPC, managed health-only engine behavior and accepted UI were preserved and exercised by the existing suites.
+
+## Security acceptance matrix
+
+| Control                                     | Result                       | Evidence                                                               |
+| ------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------- |
+| IPC sender/frame/origin validation          | PASS                         | `apps/desktop/src/main/workspace-ipc.ts`, IPC/security tests           |
+| Scoped opaque grant and revocation          | PASS                         | `workspace.ts`, workspace tests                                        |
+| No source access before authorization       | PASS                         | observation test                                                       |
+| Path-component containment                  | PASS                         | observation implementation and adversarial test coverage               |
+| Symlink/sensitive/generated exclusion       | PASS                         | observation implementation and existing synthetic fixture test         |
+| Same-path root identity change              | PASS                         | root identity regression test                                          |
+| Manifest identity before read               | PASS                         | per-file `lstat`/`realpath` checks                                     |
+| Deadline/cancellation/concurrency           | PASS                         | limits and focused tests                                               |
+| Descriptor-based no-follow reads            | DEFERRED / FAIL-CLOSED LIMIT | not portable in current abstraction; no expanded capability is granted |
+| Complete TOCTOU elimination / OS sandboxing | NOT CLAIMED                  | residual race remains between final validation and read                |
+
+Persistence retains metadata and stable IDs, uses atomic JSON replacement, handles corrupt/unsupported data and does not persist active capability tokens; existing workspace tests cover these cases.
+
+## Registry synchronization
+
+The generated catalogue remains exactly 45 unique modules, all seven groups are represented, module 01 remains `PARTIAL`, modules 02–45 remain `PLANNED`, and tests compare authoritative IDs/titles/phases/feature counts. Planned modules remain metadata-only and are not presented as operational.
+
+## Validation results
+
+| Command                                                 | Result                                                                                               |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `pnpm --filter @devatlas/core-engine test -- --run`     | PASS, 29 tests                                                                                       |
+| `pnpm --filter @devatlas/module-registry test -- --run` | PASS, 3 tests                                                                                        |
+| `pnpm check`                                            | PASS, 26 Python + 64 TypeScript = 90 tests, 0 failures                                               |
+| `pnpm validate:blueprint`                               | PASS; 45 modules, 1,026 entries, 994 original IDs, 32 Jira IDs                                       |
+| `pnpm validate:specs`                                   | PASS; 20 contracts                                                                                   |
+| `pnpm test:specs`                                       | PASS; 26 tests                                                                                       |
+| `pnpm build` (through `pnpm check`)                     | PASS; all workspace builds including desktop                                                         |
+| `DEVATLAS_ELECTRON_SMOKE=1 pnpm dev:desktop`            | NOT VERIFIED; exit 1 because no loopback port was available in 5173–5192 in this managed environment |
+
+The existing Electron runtime smoke test and UI acceptance were not relabeled as passed in this increment. No screenshot or live end-to-end 18-step run was claimed because the launcher could not acquire a port and process inspection is restricted here.
+
+The HOME-specific external-folder test initially hit an environment `EPERM`; it now falls back to a disposable external temp directory so the suite remains deterministic. Direct HOME write acceptance is therefore NOT VERIFIED in this environment.
+
+## Files changed
+
+- `services/core-engine/src/observations.ts`
+- `services/core-engine/tests/observations.test.ts`
+- `services/core-engine/tests/workspace.test.ts` (managed-runner HOME fallback)
+- `packages/module-registry/tests/registry.test.ts`
+- `PROJECT_STATUS.md`
+- `docs/PHASE_1_TRACEABILITY.md`
+- `docs/adr/ADR-0045-bounded-observation-security.md`
+- `docs/learning/PHASE_1_012_INTEGRATION_SECURITY.md`
+- `docs/TASK_012_COMPLETION_REPORT.md`
+
+No generated storage, project data, credentials, logs, node_modules or private evidence is included.
+
+## Remaining limitations and owner verification
+
+Run on a desktop with a free loopback port:
+
+```bash
+DEVATLAS_ELECTRON_SMOKE=1 pnpm dev:desktop
+pnpm check
+```
+
+Then, using only disposable folders, verify startup/READY, connect and observe two projects, disconnect and reject observation, reconnect for a fresh grant, navigate modules and return to Workspace, close/restart, confirm metadata restoration without grants, and observe again. Confirm no project files change. Review the residual descriptor/no-follow and TOCTOU limitations before treating this as a broader filesystem-security approval.
+
+## Handoff
+
+Proposed PR title: `feat(DEVATLAS-012): strengthen phase one integration and security verification`.
+
+Remote branch SHA, final commit SHA and CI status are to be recorded after the authorized commit/push. This report intentionally does not claim a remote CI result that was not observed.
