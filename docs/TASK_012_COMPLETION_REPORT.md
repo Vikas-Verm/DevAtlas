@@ -22,6 +22,8 @@ Implementation is complete on `feature/DEVATLAS-012-phase-one-integration-securi
 - rechecks the registered root identity after traversal;
 - reports `MANIFEST_SIZE`, `DEADLINE` and `CONCURRENCY` limits distinctly;
 - handles cancellation and revocation as `CANCELLED`, preventing a stale completed result.
+- reads supported manifest contents only through an `O_NOFOLLOW`-backed descriptor; adapters without `readFileNoFollow` are denied before content access;
+- rechecks authorization after the descriptor read and before parsing or publishing manifest evidence.
 
 `services/core-engine/tests/observations.test.ts` adds deterministic coverage for root replacement, oversized manifests, pre-read cancellation and concurrent-observation limits. `packages/module-registry/tests/registry.test.ts` now compares generated phase and requirement counts directly with `docs/modules.json`.
 
@@ -38,9 +40,11 @@ Persistence, grant revocation/reconnection, trusted IPC, managed health-only eng
 | Symlink/sensitive/generated exclusion       | PASS                         | observation implementation and existing synthetic fixture test         |
 | Same-path root identity change              | PASS                         | root identity regression test                                          |
 | Manifest identity before read               | PASS                         | per-file `lstat`/`realpath` checks                                     |
+| Descriptor-backed manifest read             | PASS                         | `open(O_RDONLY | O_NOFOLLOW)` plus `FileHandle.readFile`                |
+| Unsupported safe-open adapter               | PASS / DENY                  | no content read; `UNSUPPORTED_SAFE_OPEN`                               |
 | Deadline/cancellation/concurrency           | PASS                         | limits and focused tests                                               |
-| Descriptor-based no-follow reads            | DEFERRED / FAIL-CLOSED LIMIT | not portable in current abstraction; no expanded capability is granted |
-| Complete TOCTOU elimination / OS sandboxing | NOT CLAIMED                  | residual race remains between final validation and read                |
+| Descriptor-relative directory traversal    | DEFERRED / FAIL-CLOSED LIMIT | current Node abstraction enumerates directories by path; no broader read is granted |
+| Complete TOCTOU elimination / OS sandboxing | NOT CLAIMED                  | ancestor replacement can race path enumeration; checks reduce but do not eliminate risk |
 
 Persistence retains metadata and stable IDs, uses atomic JSON replacement, handles corrupt/unsupported data and does not persist active capability tokens; existing workspace tests cover these cases.
 
@@ -52,9 +56,9 @@ The generated catalogue remains exactly 45 unique modules, all seven groups are 
 
 | Command                                                 | Result                                                                                               |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm --filter @devatlas/core-engine test -- --run`     | PASS, 29 tests                                                                                       |
+| `pnpm --filter @devatlas/core-engine test -- --run`     | PASS, 32 tests                                                                                       |
 | `pnpm --filter @devatlas/module-registry test -- --run` | PASS, 3 tests                                                                                        |
-| `pnpm check`                                            | PASS, 26 Python + 64 TypeScript = 90 tests, 0 failures                                               |
+| `pnpm check`                                            | PASS, 26 Python + 67 TypeScript = 93 tests, 0 failures                                               |
 | `pnpm validate:blueprint`                               | PASS; 45 modules, 1,026 entries, 994 original IDs, 32 Jira IDs                                       |
 | `pnpm validate:specs`                                   | PASS; 20 contracts                                                                                   |
 | `pnpm test:specs`                                       | PASS; 26 tests                                                                                       |
@@ -94,8 +98,19 @@ Then, using only disposable folders, verify startup/READY, connect and observe t
 
 Proposed PR title: `feat(DEVATLAS-012): strengthen phase one integration and security verification`.
 
-Final commit SHA: `fc770ff7b6c28d1f662887271a27cac80c636ee2`.
+Final commit SHA before this verification: `fc770ff7b6c28d1f662887271a27cac80c636ee2`.
 
 Push verification: `git push -u origin feature/DEVATLAS-012-phase-one-integration-security` succeeded and established the upstream branch. Local tracking resolves both `HEAD` and `origin/feature/DEVATLAS-012-phase-one-integration-security` to the same SHA. A later `git ls-remote` confirmation was blocked by unavailable DNS for `github.com`; remote CI status was not observed.
 
-Clean-checkout verification: a detached worktree at `fc770ff` completed `pnpm install --frozen-lockfile` with pnpm 11.25.0 and a full `pnpm check` successfully (26 Python and 64 TypeScript tests, 0 failures). The temporary worktree was marked prunable by Git after validation; removal was restricted by the managed filesystem and did not modify the owner working tree.
+Clean-checkout verification: a detached worktree at `fc770ff` completed `pnpm install --frozen-lockfile` with pnpm 11.25.0 and a full `pnpm check` successfully (26 Python and 64 TypeScript tests, 0 failures). The temporary worktree was marked prunable by Git after validation; removal was restricted by the managed filesystem and did not modify the owner working tree. The post-correction check is required and recorded below.
+
+## Final filesystem-security verification
+
+- `observations.ts` still uses path-based `opendir`, `lstat` and `realpath` for directory enumeration and identity checks.
+- Manifest content no longer uses the legacy pathname `readFile`; the production adapter opens the final file with `O_RDONLY | O_NOFOLLOW` and reads through the resulting descriptor.
+- A custom adapter without `readFileNoFollow` is denied with `UNSUPPORTED_SAFE_OPEN` and its pathname `readFile` is not called.
+- A manifest whose canonical identity resolves outside the authorized root is rejected before any safe read.
+- Revocation during an outstanding descriptor read is rechecked before parse/publication and returns `CANCELLED` with no manifest evidence.
+- Ancestor-directory replacement between path validation and directory enumeration remains a residual TOCTOU limitation because portable descriptor-relative directory walking is not present in this abstraction. The affected operation is bounded observation only; no new arbitrary filesystem capability is exposed, and the limitation is not claimed as eliminated.
+
+Focused security tests: 32 core-engine tests passed, including safe-open denial, outside-root file replacement and revocation during read. Overall final validation is 26 Python plus 67 TypeScript tests (93 total), all passing.

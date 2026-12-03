@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { opendir, readFile, realpath, lstat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, opendir, readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { WorkspaceSessionManager } from './workspace.js';
 
@@ -57,7 +58,22 @@ export interface ObservationFilesystem {
     ino?: number;
   }>;
   openDirectory(path: string): Promise<AsyncIterable<ObservationDirectoryEntry>>;
-  readFile(path: string, options: { encoding: 'utf8' }): Promise<string>;
+  /** Legacy path read retained only for test adapters; observations never call it. */
+  readFile?: (path: string, options: { encoding: 'utf8' }) => Promise<string>;
+  /** Must open the final file with O_NOFOLLOW before reading its contents. */
+  readFileNoFollow?: (path: string) => Promise<string>;
+}
+
+async function readFileNoFollow(path: string): Promise<string> {
+  if (typeof constants.O_NOFOLLOW !== 'number' || constants.O_NOFOLLOW === 0) {
+    throw Object.assign(new Error('UNSUPPORTED_SAFE_OPEN'), { code: 'UNSUPPORTED_SAFE_OPEN' });
+  }
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return await handle.readFile({ encoding: 'utf8' });
+  } finally {
+    await handle.close();
+  }
 }
 
 const defaultFilesystem: ObservationFilesystem = {
@@ -65,6 +81,7 @@ const defaultFilesystem: ObservationFilesystem = {
   lstat,
   openDirectory: async (path) => opendir(path),
   readFile,
+  readFileNoFollow,
 };
 
 const DEFAULT_LIMITS: ObservationLimits = {
@@ -112,6 +129,7 @@ const frameworkDependencies: Record<string, string> = {
 function errorCode(error: unknown): string {
   if (error instanceof Error && 'code' in error) {
     const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'UNSUPPORTED_SAFE_OPEN') return 'UNSUPPORTED_SAFE_OPEN';
     if (code === 'EACCES' || code === 'EPERM') return 'ACCESS_DENIED';
     if (code === 'ENOENT' || code === 'ENOTDIR') return 'NOT_FOUND';
   }
@@ -345,19 +363,36 @@ export class ProjectObservationService {
               const manifestStat = await this.filesystem.lstat(fullPath);
               if (manifestStat.isSymbolicLink() || manifestStat.isFile?.() === false) {
                 result.errors.push('FILE_IDENTITY_CHANGED');
+                result.status = 'PARTIAL';
                 continue;
               }
               canonicalFile = await this.filesystem.realpath(fullPath);
             } catch {
               result.errors.push('FILE_IDENTITY_UNAVAILABLE');
+              result.status = 'PARTIAL';
               continue;
             }
             const accessOk = checkAccess();
             if (!withinRoot(canonicalFile) || !accessOk) {
-              if (accessOk && !result.limitReached) result.errors.push('FILE_IDENTITY_CHANGED');
+              if (accessOk && !result.limitReached) {
+                result.errors.push('FILE_IDENTITY_CHANGED');
+                result.status = 'PARTIAL';
+              }
               return;
             }
-            const content = await this.filesystem.readFile(fullPath, { encoding: 'utf8' });
+            if (!this.filesystem.readFileNoFollow) {
+              result.errors.push('UNSUPPORTED_SAFE_OPEN');
+              result.status = 'PARTIAL';
+              return;
+            }
+            let content: string;
+            try {
+              content = await this.filesystem.readFileNoFollow(fullPath);
+            } catch (error) {
+              result.errors.push(errorCode(error));
+              return;
+            }
+            if (!checkAccess()) return;
             const bytes = Buffer.byteLength(content);
             if (
               bytes > this.limits.maxManifestBytes ||

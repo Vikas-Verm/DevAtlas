@@ -241,6 +241,147 @@ describe('bounded project observations', () => {
     }
   });
 
+  it('denies manifest content reads when the filesystem adapter lacks safe-open support', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-safe-open-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      let pathReads = 0;
+      const filesystem = {
+        realpath: async (path: string) => path,
+        lstat: async (path: string) => ({
+          isDirectory: () => true,
+          isSymbolicLink: () => false,
+          isFile: () => path !== root,
+        }),
+        openDirectory: async () => [
+          {
+            name: 'package.json',
+            isDirectory: () => false,
+            isFile: () => true,
+            isSymbolicLink: () => false,
+          },
+        ],
+        readFile: async () => {
+          pathReads += 1;
+          return '{"dependencies":{"express":"5"}}';
+        },
+      };
+      const result = await new ProjectObservationService(manager, filesystem).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('PARTIAL');
+      expect(result.errors).toContain('UNSUPPORTED_SAFE_OPEN');
+      expect(pathReads).toBe(0);
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a manifest whose canonical identity moves outside the root before reading', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-file-replaced-'));
+    const outside = await mkdtemp(join(tmpdir(), 'devatlas-observation-file-outside-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      let safeReads = 0;
+      const filesystem = {
+        realpath: async (path: string) =>
+          path.endsWith('package.json') ? join(outside, 'package.json') : path,
+        lstat: async (path: string) => ({
+          isDirectory: () => true,
+          isSymbolicLink: () => false,
+          isFile: () => path !== root,
+        }),
+        openDirectory: async () => [
+          {
+            name: 'package.json',
+            isDirectory: () => false,
+            isFile: () => true,
+            isSymbolicLink: () => false,
+          },
+        ],
+        readFileNoFollow: async () => {
+          safeReads += 1;
+          return '{"dependencies":{"express":"5"}}';
+        },
+      };
+      const result = await new ProjectObservationService(manager, filesystem).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.errors).toContain('FILE_IDENTITY_CHANGED');
+      expect(safeReads).toBe(0);
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      await Promise.all([
+        rm(root, { recursive: true, force: true }),
+        rm(outside, { recursive: true, force: true }),
+      ]);
+    }
+  });
+
+  it('suppresses evidence when the grant is revoked during a safe file read', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-revoked-read-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      let release!: () => void;
+      const readStarted = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let started!: () => void;
+      const startedReading = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const filesystem = {
+        realpath: async (path: string) => path,
+        lstat: async (path: string) => ({
+          isDirectory: () => true,
+          isSymbolicLink: () => false,
+          isFile: () => path !== root,
+        }),
+        openDirectory: async () => [
+          {
+            name: 'package.json',
+            isDirectory: () => false,
+            isFile: () => true,
+            isSymbolicLink: () => false,
+          },
+        ],
+        readFileNoFollow: async () => {
+          started();
+          await readStarted;
+          return '{"dependencies":{"express":"5"}}';
+        },
+      };
+      const observation = new ProjectObservationService(manager, filesystem).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      await startedReading;
+      await manager.revokeProject(registered.project.workspaceId, registered.project.projectId);
+      release();
+      const result = await observation;
+      expect(result.status).toBe('CANCELLED');
+      expect(result.errors).toContain('ACCESS_REVOKED');
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('bounds concurrent observations per service instance', async () => {
     const roots = await Promise.all([
       mkdtemp(join(tmpdir(), 'devatlas-observation-concurrency-a-')),
