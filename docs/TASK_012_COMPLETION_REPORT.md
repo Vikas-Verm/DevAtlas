@@ -98,11 +98,11 @@ Then, using only disposable folders, verify startup/READY, connect and observe t
 
 Proposed PR title: `feat(DEVATLAS-012): strengthen phase one integration and security verification`.
 
-Final commit SHA before this verification: `fc770ff7b6c28d1f662887271a27cac80c636ee2`.
+Final implementation commit SHA: `924eee6b72e64671d012a19032d85749f47c9a93`.
 
-Push verification: `git push -u origin feature/DEVATLAS-012-phase-one-integration-security` succeeded and established the upstream branch. Local tracking resolves both `HEAD` and `origin/feature/DEVATLAS-012-phase-one-integration-security` to the same SHA. A later `git ls-remote` confirmation was blocked by unavailable DNS for `github.com`; remote CI status was not observed.
+Push verification: `git push origin feature/DEVATLAS-012-phase-one-integration-security` succeeded, advancing the branch from `af06106` to `924eee6`. The final docs-only evidence update is pending below. Local tracking resolves the final branch after push; remote CI status was not observed.
 
-Clean-checkout verification: a detached worktree at `fc770ff` completed `pnpm install --frozen-lockfile` with pnpm 11.25.0 and a full `pnpm check` successfully (26 Python and 64 TypeScript tests, 0 failures). The temporary worktree was marked prunable by Git after validation; removal was restricted by the managed filesystem and did not modify the owner working tree. The post-correction check is required and recorded below.
+Clean-checkout verification: the last isolated worktree at `af06106` completed `pnpm install --frozen-lockfile` with pnpm 11.25.0 and a full `pnpm check` successfully (26 Python and 64 TypeScript tests, 0 failures). The post-correction working-tree check at `924eee6` passed with 26 Python and 67 TypeScript tests, 0 failures. The temporary worktree was marked prunable by Git after validation; removal was restricted by the managed filesystem and did not modify the owner working tree.
 
 ## Final filesystem-security verification
 
@@ -114,3 +114,5 @@ Clean-checkout verification: a detached worktree at `fc770ff` completed `pnpm in
 - Ancestor-directory replacement between path validation and directory enumeration remains a residual TOCTOU limitation because portable descriptor-relative directory walking is not present in this abstraction. The affected operation is bounded observation only; no new arbitrary filesystem capability is exposed, and the limitation is not claimed as eliminated.
 
 Focused security tests: 32 core-engine tests passed, including safe-open denial, outside-root file replacement and revocation during read. Overall final validation is 26 Python plus 67 TypeScript tests (93 total), all passing.
+
+Final security-verification commit: `924eee6b72e64671d012a19032d85749f47c9a93`. The final report update itself is a documentation-only follow-up commit; no additional application behavior is introduced.
