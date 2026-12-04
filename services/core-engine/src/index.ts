@@ -2,6 +2,13 @@ import { resolve } from 'node:path';
 
 export { ManagedCoreEngineClient } from './managed-client.js';
 export type { CoreEngineLifecycle, CoreEngineStatus } from './managed-client.js';
+export { DISCOVERY_DEPTH_OPTIONS, isDiscoveryDepth } from './discovery-policy.js';
+export type { DiscoveryDepth } from './discovery-policy.js';
+export {
+  ADAPTER_EVIDENCE_SCHEMA_VERSION,
+  buildAdapterEvidence,
+} from './language-framework-adapters.js';
+export type { AdapterEvidence, AdapterEvidenceStatus } from './language-framework-adapters.js';
 export {
   PROJECT_STRUCTURE_DEPTH_OPTIONS,
   PROJECT_STRUCTURE_SCHEMA_VERSION,

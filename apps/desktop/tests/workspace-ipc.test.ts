@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
@@ -125,6 +125,8 @@ describe('workspace IPC boundary', () => {
     const root = await mkdtemp(join(tmpdir(), 'devatlas-ipc-runtime-'));
     try {
       await writeFile(join(root, 'package.json'), '{}');
+      await mkdir(join(root, 'src'), { recursive: true });
+      await writeFile(join(root, 'src', 'main.ts'), 'export const main = true;');
       const session = new WorkspaceSessionManager({ realpath, stat });
       const registered = await session.registerSelectedFolder(root, { projectName: 'IPC runtime' });
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
@@ -142,12 +144,29 @@ describe('workspace IPC boundary', () => {
         projectId: registered.project.projectId,
         grantId: registered.project.grantId,
       };
-      await expect(handlers.observe(event(), input)).resolves.toMatchObject({
-        status: 'COMPLETED',
-      });
-      await expect(
-        handlers.discoverStructure(event(), { ...input, maxDepth: 8 }),
-      ).resolves.toMatchObject({ status: 'COMPLETED' });
+      const observation = await handlers.observe(event(), input);
+      const structure = await handlers.discoverStructure(event(), { ...input, maxDepth: 8 });
+      expect(observation).toMatchObject({ status: 'COMPLETED' });
+      expect(structure).toMatchObject({ status: 'COMPLETED' });
+      if (
+        typeof observation !== 'object' ||
+        observation === null ||
+        typeof structure !== 'object' ||
+        structure === null
+      )
+        throw new Error('expected observation and structure results');
+      const observationResult = observation as { fileCount: number; directoryCount: number };
+      const structureResult = structure as {
+        entries: Array<{ kind: string; relativePath: string }>;
+      };
+      expect(observationResult.fileCount).toBe(
+        structureResult.entries.filter((entry) => entry.kind === 'FILE').length,
+      );
+      expect(observationResult.directoryCount).toBe(
+        structureResult.entries.filter(
+          (entry) => entry.kind === 'DIRECTORY' && entry.relativePath !== '',
+        ).length,
+      );
       await expect(handlers.discoverStructure(event(), input)).rejects.toThrow('VALIDATION_ERROR');
     } finally {
       await rm(root, { recursive: true, force: true });

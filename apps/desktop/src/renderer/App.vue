@@ -39,6 +39,13 @@ interface ProjectObservation {
   limitReached?: string;
   errors: string[];
   limits: { maxDepth: number; maxEntries: number };
+  adapterEvidence: Array<{
+    kind: 'LANGUAGE' | 'FRAMEWORK';
+    value: string;
+    status: 'SUPPORTED' | 'UNKNOWN' | 'UNSUPPORTED';
+    evidencePath: string;
+    reason: string;
+  }>;
 }
 interface ProjectStructureSnapshot {
   schemaVersion: string;
@@ -342,6 +349,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
       workspaceId: project.workspaceId,
       projectId: project.projectId,
       grantId: project.grantId,
+      maxDepth: structureDepthLimit.value,
     })) as ProjectObservation;
     selectedObservation.value = result;
     if (result.status === 'FAILED')
@@ -942,6 +950,17 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           <p v-if="selectedObservation.limitReached" class="inspector-note">
             Limit: {{ selectedObservation.limitReached }}. Results are partial.
           </p>
+          <section v-if="selectedObservation.adapterEvidence.length" class="adapter-evidence">
+            <h3>Adapter evidence</h3>
+            <ul>
+              <li
+                v-for="entry in selectedObservation.adapterEvidence"
+                :key="`${entry.kind}:${entry.value}:${entry.evidencePath}`"
+              >
+                <strong>{{ entry.value }}</strong> · {{ entry.status }} · {{ entry.evidencePath }}
+              </li>
+            </ul>
+          </section>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedStructureEntry">
           <p>
@@ -1596,6 +1615,24 @@ button {
 .structure-empty strong {
   color: var(--da-color-text-primary);
   font-size: 15px;
+}
+.adapter-evidence {
+  margin-top: 16px;
+  border-top: 1px solid var(--da-color-border);
+  padding-top: 12px;
+}
+.adapter-evidence h3 {
+  margin: 0 0 6px;
+  color: var(--da-color-text-primary);
+  font-size: 13px;
+}
+.adapter-evidence ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
 }
 .workspace-header,
 .project-content {

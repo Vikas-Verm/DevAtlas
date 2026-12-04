@@ -13,8 +13,12 @@ contextBridge.exposeInMainWorld('devatlas', {
     ipcRenderer.invoke('workspace.disconnect', input),
   reconnectProject: (input: { workspaceId: string; projectId: string }) =>
     ipcRenderer.invoke('workspace.reconnect', input),
-  observeProject: (input: { workspaceId: string; projectId: string; grantId: string }) =>
-    ipcRenderer.invoke('workspace.observe', input),
+  observeProject: (input: {
+    workspaceId: string;
+    projectId: string;
+    grantId: string;
+    maxDepth?: 4 | 8 | 12;
+  }) => ipcRenderer.invoke('workspace.observe', input),
   discoverStructure: (input: { workspaceId: string; projectId: string; grantId: string }) =>
     ipcRenderer.invoke('workspace.discoverStructure', input),
   getCoreStatus: () => ipcRenderer.invoke('core.status'),

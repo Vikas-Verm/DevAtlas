@@ -30,7 +30,14 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved implementation step: Task #015 project structure discovery on the native bounded observation boundary. Tasks #016–#023 remain planned and unauthorized.
+Next approved implementation step: Task #016 language and framework adapters on the native bounded observation boundary. Task #016 is authorized on this feature branch; Tasks #017–#023 remain planned and unauthorized.
+
+### DEVATLAS-016 — language and framework adapters (authorized)
+
+- Baseline: Task #015/R4 merged into `origin/dev` at `eb5dc7e2949da1efc8fedc905d527ef0bc8f3b99`; branch `feature/DEVATLAS-016-language-framework-adapters` created from that merge.
+- Scope: features 2.02 and 2.03 only. Observe and Structure now share bounded depths 4/8/12 with Standard 8 as the default; language and framework evidence is typed, deterministic and manifest/extension based.
+- Boundaries: no AST parsing, arbitrary source reads, execution, writes, network access, persistence migration, AI, Jira or Task #017 work.
+- Evidence: `services/core-engine/src/discovery-policy.ts`, `services/core-engine/src/language-framework-adapters.ts`, `docs/TASK_016_COMPLETION_REPORT.md` and `docs/learning/PHASE_2_016_LANGUAGE_FRAMEWORK_ADAPTERS.md`.
 
 ### DEVATLAS-014 — secure filesystem access gate (2026-12-04)
 

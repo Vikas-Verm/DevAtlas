@@ -2,7 +2,7 @@
 
 **Status: DRAFT — OWNER APPROVAL REQUIRED**
 
-This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Task #014 was authorized as the security gate and Task #015 is now explicitly authorized for feature 2.01 only; Tasks #016–#023 remain planned and unauthorized. The plan preserves local-first, read-only, bounded processing. Neo4j, Git intelligence, runtime tracing, AI and Jira remain in their authoritative later phases.
+This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Tasks #014 and #015 are complete slices, and Task #016 is owner-authorized for features 2.02 and 2.03 only; Tasks #017–#023 remain planned and unauthorized. The plan preserves local-first, read-only, bounded processing. Neo4j, Git intelligence, runtime tracing, AI and Jira remain in their authoritative later phases.
 
 ## Proposed sequence
 
@@ -10,7 +10,7 @@ This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Tas
 | -------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | #014 Secure source-read gate           | 2.01–2.03 prerequisite | **AUTHORIZED NOW.** Descriptor-relative bounded walk, identity checks, no-follow components, fail-closed adapters and adversarial tests. | Task #013 merged; this task only. Native helper is implemented on macOS/Linux; platform evidence remains required. |
 | #015 Project structure discovery       | 2.01                   | **AUTHORIZED NOW.** Read-only bounded tree facts, exclusions, metadata-only evidence and deterministic snapshots.                        | #014; synthetic fixtures only; depth, count, record-size and deadline budgets.                                     |
-| #016 Language and framework adapters   | 2.02, 2.03             | Supported-language hints, manifest adapters and explicit unknown/unsupported results.                                                    | #015; no code execution; size and parser budgets.                                                                  |
+| #016 Language and framework adapters   | 2.02, 2.03             | **AUTHORIZED NOW.** Shared bounded depth policy, supported-language hints, manifest adapters and explicit unknown/unsupported results. | #015; no code execution; size and parser budgets.                                                                  |
 | #017 Parser and symbol extraction      | 2.04–2.06              | Versioned parser adapters, AST facts, functions/classes and source locations.                                                            | #016; parser isolation, cancellation and evidence provenance.                                                      |
 | #018 Dependency relationships          | 2.07–2.10              | Imports/exports, call-graph inputs, internal/external dependency evidence.                                                               | #017; deterministic ordering and unresolved-edge labels.                                                           |
 | #019 Application discovery             | 2.11–2.14              | Express APIs/middleware/controllers/services and frontend components using the approved fixture.                                         | #018; static evidence only, dynamic patterns explicit.                                                             |
