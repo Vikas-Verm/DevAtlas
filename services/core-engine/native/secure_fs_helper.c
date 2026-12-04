@@ -48,6 +48,12 @@ static int is_manifest(const char *name) {
          strcmp(name, "requirements.txt") == 0;
 }
 
+static int is_source_file(const char *name) {
+  const char *extension = extension_for(name);
+  return strcmp(extension, ".js") == 0 || strcmp(extension, ".jsx") == 0 ||
+         strcmp(extension, ".ts") == 0 || strcmp(extension, ".tsx") == 0;
+}
+
 static void test_hook(const char *name) {
   const char *base = getenv("DEVATLAS_SECURE_FS_TEST_HOOK");
   if (!base) return;
@@ -150,6 +156,105 @@ static int read_manifest(
   return 0;
 }
 
+static int read_source(int rootfd, const char *relative, size_t max_bytes, dev_t root_dev) {
+  if (!relative || relative[0] == '/' || relative[0] == '\0' || strlen(relative) >= PATH_MAX ||
+      !is_source_file(relative)) {
+    emit_error("SOURCE_ENTRY_REJECTED");
+    return -1;
+  }
+  char copy[PATH_MAX];
+  snprintf(copy, sizeof(copy), "%s", relative);
+  char *save = NULL;
+  char *component = strtok_r(copy, "/", &save);
+  if (!component || unsafe_name(component)) {
+    emit_error("SOURCE_ENTRY_REJECTED");
+    return -1;
+  }
+  int currentfd = dup(rootfd);
+  if (currentfd < 0) {
+    emit_error("SOURCE_OPEN_FAILED");
+    return -1;
+  }
+  char *next = NULL;
+  while ((next = strtok_r(NULL, "/", &save)) != NULL) {
+    if (unsafe_name(next)) {
+      close(currentfd);
+      emit_error("SOURCE_ENTRY_REJECTED");
+      return -1;
+    }
+    int childfd = openat(currentfd, component, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (childfd < 0) {
+      close(currentfd);
+      emit_error(errno == ELOOP ? "SYMLINK_REJECTED" : "SOURCE_OPEN_FAILED");
+      return -1;
+    }
+    struct stat directory;
+    if (fstat(childfd, &directory) != 0 || !S_ISDIR(directory.st_mode) ||
+        directory.st_dev != root_dev) {
+      close(childfd);
+      close(currentfd);
+      emit_error("SOURCE_IDENTITY_CHANGED");
+      return -1;
+    }
+    close(currentfd);
+    currentfd = childfd;
+    component = next;
+  }
+  int fd = openat(currentfd, component, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0) {
+    close(currentfd);
+    emit_error(errno == ELOOP ? "SYMLINK_REJECTED" : "SOURCE_OPEN_FAILED");
+    return -1;
+  }
+  struct stat opened;
+  if (fstat(fd, &opened) != 0 || !S_ISREG(opened.st_mode) || opened.st_dev != root_dev) {
+    close(fd);
+    close(currentfd);
+    emit_error("SOURCE_FILE_REJECTED");
+    return -1;
+  }
+  if (opened.st_nlink > 1) {
+    close(fd);
+    close(currentfd);
+    emit_error("HARD_LINK_REJECTED");
+    return -1;
+  }
+  unsigned char *buffer = (unsigned char *)malloc(max_bytes + 1);
+  if (!buffer) {
+    close(fd);
+    close(currentfd);
+    emit_error("ALLOCATION_FAILED");
+    return -1;
+  }
+  size_t bytes = 0;
+  while (bytes <= max_bytes) {
+    ssize_t read_count = read(fd, buffer + bytes, max_bytes + 1 - bytes);
+    if (read_count < 0) {
+      free(buffer);
+      close(fd);
+      close(currentfd);
+      emit_error("SOURCE_READ_FAILED");
+      return -1;
+    }
+    if (read_count == 0) break;
+    bytes += (size_t)read_count;
+  }
+  close(fd);
+  close(currentfd);
+  if (bytes > max_bytes) {
+    free(buffer);
+    emit_error("SOURCE_SIZE");
+    return -1;
+  }
+  printf("S\t%s\t%ju\t%ju\t%zu\t", relative, (uintmax_t)opened.st_dev,
+         (uintmax_t)opened.st_ino, bytes);
+  emit_base64(buffer, bytes);
+  putchar('\n');
+  fflush(stdout);
+  free(buffer);
+  return 0;
+}
+
 static int walk_directory(int dirfd, const char *relative, int depth, limits_t *limits) {
   if (depth > limits->max_depth) {
     printf("L\tMAX_DEPTH\n");
@@ -236,7 +341,8 @@ static int walk_directory(int dirfd, const char *relative, int depth, limits_t *
         return -1;
       }
       limits->entries++;
-      printf("D\t%s\n", child_relative);
+      printf("D\t%s\t%ju\t%ju\n", child_relative, (uintmax_t)opened.st_dev,
+             (uintmax_t)opened.st_ino);
       fflush(stdout);
       int status = walk_directory(childfd, child_relative, depth + 1, limits);
       close(childfd);
@@ -252,7 +358,8 @@ static int walk_directory(int dirfd, const char *relative, int depth, limits_t *
       return -1;
     }
     limits->entries++;
-    printf("F\t%s\t%s\n", child_relative, extension_for(entry->d_name));
+    printf("F\t%s\t%s\t%ju\t%ju\n", child_relative, extension_for(entry->d_name),
+           (uintmax_t)observed.st_dev, (uintmax_t)observed.st_ino);
     fflush(stdout);
     if (is_manifest(entry->d_name) &&
         read_manifest(dirfd, entry->d_name, child_relative, &observed, limits) != 0) {
@@ -265,6 +372,27 @@ static int walk_directory(int dirfd, const char *relative, int depth, limits_t *
 }
 
 int main(int argc, char **argv) {
+  if (argc == 5 && strcmp(argv[1], "--source") == 0) {
+    size_t max_bytes = (size_t)strtoull(argv[4], NULL, 10);
+    if (max_bytes == 0 || max_bytes > 128 * 1024) {
+      emit_error("INVALID_SOURCE_LIMIT");
+      return 2;
+    }
+    int rootfd = open(argv[2], O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (rootfd < 0) {
+      emit_error(errno == ELOOP ? "SYMLINK_REJECTED" : "ROOT_OPEN_FAILED");
+      return 1;
+    }
+    struct stat root;
+    if (fstat(rootfd, &root) != 0 || !S_ISDIR(root.st_mode)) {
+      close(rootfd);
+      emit_error("ROOT_IDENTITY_CHANGED");
+      return 1;
+    }
+    int status = read_source(rootfd, argv[3], max_bytes, root.st_dev);
+    close(rootfd);
+    return status < 0 ? 1 : 0;
+  }
   if (argc != 6) {
     emit_error("INVALID_ARGUMENTS");
     return 2;

@@ -23,11 +23,20 @@ export type {
   ParserLimits,
   ParserResult,
   ParserStatus,
-  SourceAnalysisAuthorization,
   SourceSpan,
   SymbolEvidence,
   SymbolKind,
 } from './parser-adapters.js';
+export {
+  SOURCE_ANALYSIS_SCHEMA_VERSION,
+  SourceAnalysisService,
+  sourceBytesSha256,
+} from './source-analysis.js';
+export type {
+  SourceAnalysisAuthorization,
+  SourceAnalysisLimits,
+  SourceSymbolAnalysis,
+} from './source-analysis.js';
 export {
   PROJECT_STRUCTURE_DEPTH_OPTIONS,
   PROJECT_STRUCTURE_SCHEMA_VERSION,

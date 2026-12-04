@@ -42,6 +42,12 @@ declare global {
         grantId: string;
         maxDepth: 4 | 8 | 12;
       }) => Promise<unknown>;
+      authorizeSourceAnalysis: (input: {
+        workspaceId: string;
+        projectId: string;
+        grantId: string;
+      }) => Promise<unknown>;
+      analyzeSymbols: (input: { authorizationId: string; entryIds: string[] }) => Promise<unknown>;
     };
   }
 }

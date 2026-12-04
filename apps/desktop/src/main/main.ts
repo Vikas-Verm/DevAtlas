@@ -11,6 +11,7 @@ import {
   ManagedCoreEngineClient,
   ProjectObservationService,
   ProjectStructureService,
+  SourceAnalysisService,
   WorkspaceSessionManager,
 } from '@devatlas/core-engine';
 import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
@@ -24,6 +25,8 @@ const rendererUrl = app.isPackaged
 let workspaceManager: WorkspaceSessionManager;
 let workspaceIpcRegistered = false;
 const coreEngine = new ManagedCoreEngineClient();
+let structureService: ProjectStructureService;
+let sourceAnalysisService: SourceAnalysisService;
 let shuttingDown = false;
 
 function createWindow(): void {
@@ -61,7 +64,7 @@ function createWindow(): void {
             const metadata = await bridge?.getMetadata?.();
             return {
               available: Boolean(bridge),
-        methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject', 'discoverStructure']
+        methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject', 'discoverStructure', 'authorizeSourceAnalysis', 'analyzeSymbols']
                 .filter((method) => typeof bridge?.[method] === 'function'),
               coreState: metadata?.coreEngine?.state,
             };
@@ -107,6 +110,8 @@ app.whenReady().then(async () => {
       callback(false),
     );
     if (!workspaceIpcRegistered) {
+      structureService = new ProjectStructureService(workspaceManager);
+      sourceAnalysisService = new SourceAnalysisService(workspaceManager, structureService);
       const handlers = createWorkspaceIpcHandlers(
         workspaceManager,
         dialog,
@@ -114,7 +119,8 @@ app.whenReady().then(async () => {
         (url) => isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
         new ProjectObservationService(workspaceManager),
         coreEngine,
-        new ProjectStructureService(workspaceManager),
+        structureService,
+        sourceAnalysisService,
       );
       ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
       ipcMain.handle('workspace.list', handlers.list);
@@ -122,6 +128,8 @@ app.whenReady().then(async () => {
       ipcMain.handle('workspace.reconnect', handlers.reconnect);
       ipcMain.handle('workspace.observe', handlers.observe);
       ipcMain.handle('workspace.discoverStructure', handlers.discoverStructure);
+      ipcMain.handle('workspace.authorizeSourceAnalysis', handlers.authorizeSourceAnalysis);
+      ipcMain.handle('workspace.analyzeSymbols', handlers.analyzeSymbols);
       ipcMain.handle('core.status', handlers.coreStatus);
       workspaceIpcRegistered = true;
     }

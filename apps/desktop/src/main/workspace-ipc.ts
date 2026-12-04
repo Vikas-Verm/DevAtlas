@@ -6,6 +6,7 @@ import {
   type WorkspaceSessionManager,
   type ProjectObservationService,
   type ProjectStructureService,
+  type SourceAnalysisService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -31,6 +32,8 @@ export interface WorkspaceIpcHandlers {
   reconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   observe(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   discoverStructure(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  authorizeSourceAnalysis(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  analyzeSymbols(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
 
@@ -96,6 +99,38 @@ function validStructureInput(
   );
 }
 
+function validSourceAuthorizationInput(
+  input: unknown,
+): input is { workspaceId: string; projectId: string; grantId: string } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const value = input as Record<string, unknown>;
+  return (
+    Object.keys(value).length === 3 &&
+    typeof value.workspaceId === 'string' &&
+    typeof value.projectId === 'string' &&
+    typeof value.grantId === 'string' &&
+    value.workspaceId.length > 0 &&
+    value.projectId.length > 0 &&
+    value.grantId.length > 0
+  );
+}
+
+function validSourceAnalysisInput(
+  input: unknown,
+): input is { authorizationId: string; entryIds: string[] } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const value = input as Record<string, unknown>;
+  return (
+    Object.keys(value).length === 2 &&
+    typeof value.authorizationId === 'string' &&
+    value.authorizationId.length > 0 &&
+    Array.isArray(value.entryIds) &&
+    value.entryIds.length > 0 &&
+    value.entryIds.length <= 32 &&
+    value.entryIds.every((entryId) => typeof entryId === 'string' && entryId.length > 0)
+  );
+}
+
 export function createWorkspaceIpcHandlers(
   manager: WorkspaceSessionManager,
   dialog: WorkspaceDialog,
@@ -104,6 +139,7 @@ export function createWorkspaceIpcHandlers(
   observations?: ProjectObservationService,
   coreEngine?: CoreEngineStatusProvider,
   structures?: ProjectStructureService,
+  sourceAnalysis?: SourceAnalysisService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -171,6 +207,25 @@ export function createWorkspaceIpcHandlers(
         undefined,
         input.maxDepth,
       );
+    },
+    async authorizeSourceAnalysis(event, input) {
+      assertTrusted(event);
+      if (!sourceAnalysis) throw new Error('NOT_CONFIGURED: source analysis unavailable');
+      if (!validSourceAuthorizationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid source analysis authorization request');
+      return sourceAnalysis.authorize(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
+    },
+    async analyzeSymbols(event, input) {
+      assertTrusted(event);
+      if (!sourceAnalysis) throw new Error('NOT_CONFIGURED: source analysis unavailable');
+      if (!validSourceAnalysisInput(input))
+        throw new Error('VALIDATION_ERROR: invalid symbol analysis request');
+      return sourceAnalysis.analyze(input.authorizationId, input.entryIds);
     },
     coreStatus(event) {
       assertTrusted(event);

@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/build_secure_fs_helper.mjs && tsc -p tsconfig.json",
+    "build": "node ../../scripts/build_secure_fs_helper.mjs && tsc -p tsconfig.json && cp src/parser-worker.js dist/parser-worker.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
