@@ -1,8 +1,34 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import {
+  lstat,
+  mkdtemp,
+  mkdir,
+  open,
+  opendir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { ProjectObservationService, WorkspaceSessionManager } from '../src/index.js';
+
+const testFilesystem = {
+  securityMode: 'test-only' as const,
+  realpath,
+  lstat,
+  openDirectory: async (path: string) => opendir(path),
+  readFileNoFollow: async (path: string) => {
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      return await handle.readFile({ encoding: 'utf8' });
+    } finally {
+      await handle.close();
+    }
+  },
+};
 
 describe('bounded project observations', () => {
   it('reports bounded evidence from a synthetic project and excludes sensitive/generated content', async () => {
@@ -27,7 +53,7 @@ describe('bounded project observations', () => {
       const manager = new WorkspaceSessionManager();
       const registered = await manager.registerSelectedFolder(root, { projectName: 'Synthetic' });
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-      const observation = await new ProjectObservationService(manager).observe(
+      const observation = await new ProjectObservationService(manager, testFilesystem).observe(
         registered.project.grantId,
         manager.getSessionId(),
         registered.project.workspaceId,
@@ -44,6 +70,26 @@ describe('bounded project observations', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
       await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed when the production adapter cannot provide descriptor-relative traversal', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-native-gate-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const result = await new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('FAILED');
+      expect(result.errors).toContain('UNSUPPORTED_SAFE_TRAVERSAL');
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 
@@ -80,6 +126,7 @@ describe('bounded project observations', () => {
     const root = '/tmp/should-not-be-read';
     let reads = 0;
     const filesystem = {
+      securityMode: 'test-only' as const,
       realpath: async () => {
         reads += 1;
         return root;
@@ -111,6 +158,7 @@ describe('bounded project observations', () => {
       const registered = await manager.registerSelectedFolder(root);
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async () => join(root, 'replacement'),
         lstat: async () => ({ isDirectory: () => true, isSymbolicLink: () => false }),
         openDirectory: async () => [],
@@ -136,7 +184,7 @@ describe('bounded project observations', () => {
       const manager = new WorkspaceSessionManager();
       const registered = await manager.registerSelectedFolder(root);
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-      const result = await new ProjectObservationService(manager, undefined, {
+      const result = await new ProjectObservationService(manager, testFilesystem, {
         maxDepth: 4,
         maxEntries: 1,
         maxManifestBytes: 64 * 1024,
@@ -163,6 +211,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       let rootChecks = 0;
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async (path: string) => {
           if (path === root) {
@@ -199,7 +248,7 @@ describe('bounded project observations', () => {
       const manager = new WorkspaceSessionManager();
       const registered = await manager.registerSelectedFolder(root);
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-      const result = await new ProjectObservationService(manager, undefined, {
+      const result = await new ProjectObservationService(manager, testFilesystem, {
         maxDepth: 4,
         maxEntries: 20,
         maxManifestBytes: 1,
@@ -227,7 +276,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       const controller = new AbortController();
       controller.abort();
-      const result = await new ProjectObservationService(manager).observe(
+      const result = await new ProjectObservationService(manager, testFilesystem).observe(
         registered.project.grantId,
         manager.getSessionId(),
         registered.project.workspaceId,
@@ -249,6 +298,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       let pathReads = 0;
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async (path: string) => ({
           isDirectory: () => true,
@@ -294,6 +344,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       let safeReads = 0;
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) =>
           path.endsWith('package.json') ? join(outside, 'package.json') : path,
         lstat: async (path: string) => ({
@@ -348,6 +399,7 @@ describe('bounded project observations', () => {
         started = resolve;
       });
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async (path: string) => ({
           isDirectory: () => true,
@@ -405,6 +457,7 @@ describe('bounded project observations', () => {
         release = resolve;
       });
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async () => ({
           isDirectory: () => true,

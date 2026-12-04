@@ -49,6 +49,12 @@ export interface ObservationDirectoryEntry {
 }
 
 export interface ObservationFilesystem {
+  /**
+   * Production traversal must use descriptor-relative, no-follow operations for
+   * every path component. The bundled Node adapter does not provide that API and
+   * therefore remains explicitly unsupported rather than falling back to paths.
+   */
+  securityMode?: 'descriptor-relative' | 'test-only' | 'unsupported';
   realpath(path: string): Promise<string>;
   lstat(path: string): Promise<{
     isDirectory(): boolean;
@@ -61,22 +67,28 @@ export interface ObservationFilesystem {
   /** Legacy path read retained only for test adapters; observations never call it. */
   readFile?: (path: string, options: { encoding: 'utf8' }) => Promise<string>;
   /** Must open the final file with O_NOFOLLOW before reading its contents. */
-  readFileNoFollow?: (path: string) => Promise<string>;
+  readFileNoFollow?: (path: string, maxBytes?: number) => Promise<string>;
 }
 
-async function readFileNoFollow(path: string): Promise<string> {
+async function readFileNoFollow(path: string, maxBytes = 64 * 1024): Promise<string> {
   if (typeof constants.O_NOFOLLOW !== 'number' || constants.O_NOFOLLOW === 0) {
     throw Object.assign(new Error('UNSUPPORTED_SAFE_OPEN'), { code: 'UNSUPPORTED_SAFE_OPEN' });
   }
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    return await handle.readFile({ encoding: 'utf8' });
+    const buffer = Buffer.alloc(maxBytes + 1);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    if (bytesRead > maxBytes) {
+      throw Object.assign(new Error('MANIFEST_SIZE'), { code: 'MANIFEST_SIZE' });
+    }
+    return buffer.subarray(0, bytesRead).toString('utf8');
   } finally {
     await handle.close();
   }
 }
 
 const defaultFilesystem: ObservationFilesystem = {
+  securityMode: 'unsupported',
   realpath,
   lstat,
   openDirectory: async (path) => opendir(path),
@@ -132,6 +144,7 @@ function errorCode(error: unknown): string {
     if (code === 'UNSUPPORTED_SAFE_OPEN') return 'UNSUPPORTED_SAFE_OPEN';
     if (code === 'EACCES' || code === 'EPERM') return 'ACCESS_DENIED';
     if (code === 'ENOENT' || code === 'ENOTDIR') return 'NOT_FOUND';
+    if (code === 'MANIFEST_SIZE') return 'MANIFEST_SIZE';
   }
   return 'OBSERVATION_FAILED';
 }
@@ -268,6 +281,14 @@ export class ProjectObservationService {
         result.completedAt = new Date().toISOString();
         return result;
       }
+      if (
+        this.filesystem.securityMode !== 'descriptor-relative' &&
+        this.filesystem.securityMode !== 'test-only'
+      ) {
+        result.errors.push('UNSUPPORTED_SAFE_TRAVERSAL');
+        result.completedAt = new Date().toISOString();
+        return result;
+      }
       const started = Date.now();
       const withinRoot = (candidate: string): boolean => {
         const remainder = relative(root, candidate);
@@ -398,8 +419,21 @@ export class ProjectObservationService {
             }
             let content: string;
             try {
-              content = await this.filesystem.readFileNoFollow(fullPath);
+              const remainingBudget = this.limits.maxTotalManifestBytes - totalManifestBytes;
+              if (remainingBudget <= 0) {
+                result.limitReached = 'MANIFEST_SIZE';
+                result.status = 'PARTIAL';
+                return;
+              }
+              content = await this.filesystem.readFileNoFollow(
+                fullPath,
+                Math.min(this.limits.maxManifestBytes, remainingBudget),
+              );
             } catch (error) {
+              if (errorCode(error) === 'MANIFEST_SIZE') {
+                result.limitReached = 'MANIFEST_SIZE';
+                result.status = 'PARTIAL';
+              }
               result.errors.push(errorCode(error));
               return;
             }

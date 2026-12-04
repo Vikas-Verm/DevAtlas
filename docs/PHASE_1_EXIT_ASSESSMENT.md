@@ -4,7 +4,7 @@ Assessment date: 2026-12-04
 Baseline: `origin/dev` and this branch at `5861eed60821e17c3b6ef644ba60c7f737ed15ed` (merged Task #012/R1).  
 Outcome: **CONDITIONAL — explicit restrictions and blockers**.
 
-This is a documentation-only assessment. It adds no product functionality and does not change runtime code. Evidence from earlier owner demonstrations is distinguished from checks executed in this assessment; an automated test is not treated as proof of full desktop acceptance.
+This is the predecessor assessment for the now-authorized Task #014 gate. Evidence from earlier owner demonstrations is distinguished from checks executed in each task; an automated test is not treated as proof of full desktop acceptance.
 
 ## Readiness decision
 
@@ -37,7 +37,7 @@ All other Phase 1 catalogue entries remain PLANNED unless the repository contain
 
 Confirmed in the implementation and tests: trusted Electron sender/frame/origin checks; context isolation, sandbox, disabled Node integration and web security; opaque scoped grants; workspace/project scope checks; explicit reconnect; revocation and cancellation checks; root `dev`/`ino` identity validation; component-aware containment; regular-file checks; descriptor-backed supported manifest reads with `O_NOFOLLOW`; unsupported safe-open adapters denied; manifest and traversal budgets; deadline/concurrency limits; and stale-result suppression.
 
-The controls do not eliminate all TOCTOU risk. The observation implementation still performs directory traversal and some path-based operations after validation. `O_NOFOLLOW` protects the final opened component; it does not make ancestor-directory replacement safe. A future source reader must use descriptor-relative/no-follow operations for every component where supported, validate identities at access time, and disable the read path on platforms where that containment cannot be established. Adversarial macOS and Linux coverage is required before arbitrary source reads or AST indexing. This matches ADR-0045's fail-closed boundary.
+The controls do not eliminate all TOCTOU risk. Task #014 now explicitly denies the bundled Node adapter because it still performs path-based directory traversal and lacks descriptor-relative operations for every component. `O_NOFOLLOW` protects the final opened component; it does not make ancestor-directory replacement safe. A future source reader must use descriptor-relative/no-follow operations for every component where supported, validate identities at access time, and disable the read path on platforms where that containment cannot be established. Adversarial macOS and Linux coverage is required before arbitrary source reads or AST indexing. This matches ADR-0045's fail-closed boundary.
 
 No employer repositories were accessed. No source writes, network calls, AI calls or production services were used.
 

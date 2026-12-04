@@ -1,6 +1,6 @@
 # ADR-0045 — Bounded observation security checks
 
-Status: Accepted for Task #012 implementation; residual limitations remain open for a later filesystem-hardening review.
+Status: Accepted for Task #012 implementation; Task #014 is authorized to establish the remaining filesystem-hardening gate.
 
 ## Decision
 
@@ -12,4 +12,4 @@ The observation slice needs real read-only evidence while remaining resource-awa
 
 ## Consequences and limits
 
-Manifest content reads use `O_RDONLY | O_NOFOLLOW` and a `FileHandle`; an observation adapter without that safe-open operation is denied before content access. Directory enumeration still uses the portable path-based `opendir` abstraction, so descriptor-relative `openat` traversal is not claimed. Complete operating-system sandboxing and elimination of TOCTOU races between validation and read are not claimed; ancestor replacement can still race directory enumeration. Those limitations are documented in the Task #012 report, and unsupported protections must not be treated as authorization to broaden reads. Production SQLite and AST/indexing remain future work.
+Manifest content reads use `O_RDONLY | O_NOFOLLOW` and a `FileHandle`; an observation adapter without that safe-open operation is denied before content access, and the read is bounded to the configured byte budget. The bundled Node adapter still exposes only path-based `opendir`/`lstat` operations and is now explicitly denied by the observation service because descriptor-relative `openat` traversal is unavailable. A test-only adapter marker exists for deterministic unit tests and is never a production authorization. Complete operating-system sandboxing and elimination of TOCTOU races are not claimed; ancestor replacement can still race any path-based directory enumeration. Unsupported protections must not be treated as authorization to broaden reads. Production SQLite and AST/indexing remain future work.

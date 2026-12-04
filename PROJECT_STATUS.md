@@ -32,6 +32,14 @@ Blockers/limitations: GitHub reports `dev` as the default branch rather than int
 
 Next approved review step: owner/architect review of the conditional Phase 1 exit assessment and draft Phase 2 plan. Task #014 is proposed as a security remediation gate; it is not authorized by this increment.
 
+### DEVATLAS-014 — secure filesystem access gate (2026-12-04)
+
+- Owner authorization: received for this gate only; Tasks #015 onward remain unauthorized.
+- Baseline: Task #013 merged into `origin/dev` at `7dac728952adf52cecb532eec2c50cdb167c05c5`.
+- Implementation: observations now fail closed with `UNSUPPORTED_SAFE_TRAVERSAL` unless an adapter explicitly supplies descriptor-relative traversal. Manifest reads are bounded by the configured byte budget; no pathname fallback was added.
+- Result: CONDITIONAL/BLOCKED for broader source reads. The repository's Node adapter has no descriptor-relative directory enumeration primitive, so native observations remain denied until a supported helper/adapter is separately established.
+- Evidence: `docs/TASK_014_COMPLETION_REPORT.md`, ADR-0045 and `docs/learning/PHASE_2_014_FILESYSTEM_SECURITY.md`.
+
 ### DEVATLAS-013 — Phase 1 exit assessment and Phase 2 readiness (2026-12-04)
 
 - Baseline verified: `origin/dev` contains merged Task #012/R1 at `5861eed60821e17c3b6ef644ba60c7f737ed15ed`.
