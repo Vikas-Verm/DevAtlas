@@ -30,14 +30,14 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved review step: owner/architect review of the conditional Phase 1 exit assessment and draft Phase 2 plan. Task #014 is proposed as a security remediation gate; it is not authorized by this increment.
+Next approved review step: owner/architect review of the conditional Task #014 security gate. Task #015 remains unauthorized.
 
 ### DEVATLAS-014 — secure filesystem access gate (2026-12-04)
 
 - Owner authorization: received for this gate only; Tasks #015 onward remain unauthorized.
 - Baseline: Task #013 merged into `origin/dev` at `7dac728952adf52cecb532eec2c50cdb167c05c5`.
-- Implementation: observations now fail closed with `UNSUPPORTED_SAFE_TRAVERSAL` unless an adapter explicitly supplies descriptor-relative traversal. Manifest reads are bounded by the configured byte budget; no pathname fallback was added.
-- Result: CONDITIONAL/BLOCKED for broader source reads. The repository's Node adapter has no descriptor-relative directory enumeration primitive, so native observations remain denied until a supported helper/adapter is separately established.
+- Implementation: added the C helper and trusted Node stream adapter using descriptor-relative `openat`/`fstatat`/`fdopendir` primitives, bounded manifest reads, authorization rechecks and fail-closed helper/platform detection.
+- Result: CONDITIONAL for broader source reads. Authorized bounded observations succeed on the current macOS host; Linux CI, packaged-helper inclusion and full adversarial replacement coverage remain required. Task #015 is not authorized.
 - Evidence: `docs/TASK_014_COMPLETION_REPORT.md`, ADR-0045 and `docs/learning/PHASE_2_014_FILESYSTEM_SECURITY.md`.
 
 ### DEVATLAS-013 — Phase 1 exit assessment and Phase 2 readiness (2026-12-04)

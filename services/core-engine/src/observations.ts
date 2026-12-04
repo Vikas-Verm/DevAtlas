@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { lstat, open, opendir, readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { WorkspaceSessionManager } from './workspace.js';
+import { nativeHelperAvailable, walkNativeFilesystem } from './native-secure-fs.js';
 
 export type ObservationStatus = 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
 
@@ -54,7 +55,7 @@ export interface ObservationFilesystem {
    * every path component. The bundled Node adapter does not provide that API and
    * therefore remains explicitly unsupported rather than falling back to paths.
    */
-  securityMode?: 'descriptor-relative' | 'test-only' | 'unsupported';
+  securityMode?: 'native' | 'descriptor-relative' | 'test-only' | 'unsupported';
   realpath(path: string): Promise<string>;
   lstat(path: string): Promise<{
     isDirectory(): boolean;
@@ -88,7 +89,7 @@ async function readFileNoFollow(path: string, maxBytes = 64 * 1024): Promise<str
 }
 
 const defaultFilesystem: ObservationFilesystem = {
-  securityMode: 'unsupported',
+  securityMode: 'native',
   realpath,
   lstat,
   openDirectory: async (path) => opendir(path),
@@ -144,6 +145,14 @@ function errorCode(error: unknown): string {
     if (code === 'UNSUPPORTED_SAFE_OPEN') return 'UNSUPPORTED_SAFE_OPEN';
     if (code === 'EACCES' || code === 'EPERM') return 'ACCESS_DENIED';
     if (code === 'ENOENT' || code === 'ENOTDIR') return 'NOT_FOUND';
+    if (
+      code === 'UNSUPPORTED_SAFE_TRAVERSAL' ||
+      code === 'UNSUPPORTED_SAFE_OPEN' ||
+      code === 'ROOT_IDENTITY_CHANGED' ||
+      code === 'MANIFEST_SIZE' ||
+      code === 'CANCELLED'
+    )
+      return code;
     if (code === 'MANIFEST_SIZE') return 'MANIFEST_SIZE';
   }
   return 'OBSERVATION_FAILED';
@@ -280,6 +289,23 @@ export class ProjectObservationService {
         result.errors.push('ROOT_IDENTITY_UNAVAILABLE');
         result.completedAt = new Date().toISOString();
         return result;
+      }
+      if (this.filesystem.securityMode === 'native') {
+        if (!(await nativeHelperAvailable())) {
+          result.errors.push('UNSUPPORTED_SAFE_TRAVERSAL');
+          result.completedAt = new Date().toISOString();
+          return result;
+        }
+        return await this.observeNative(
+          result,
+          root,
+          initialRootIdentity,
+          grantId,
+          sessionId,
+          workspaceId,
+          projectId,
+          signal,
+        );
       }
       if (
         this.filesystem.securityMode !== 'descriptor-relative' &&
@@ -495,6 +521,152 @@ export class ProjectObservationService {
       result.status = result.fileCount || result.directoryCount ? 'PARTIAL' : 'FAILED';
       result.errors.push(errorCode(error));
     }
+    result.completedAt = new Date().toISOString();
+    return result;
+  }
+
+  private async observeNative(
+    result: ProjectObservation,
+    root: string,
+    initialRootIdentity: string,
+    grantId: string,
+    sessionId: string,
+    workspaceId: string,
+    projectId: string,
+    signal?: AbortSignal,
+  ): Promise<ProjectObservation> {
+    const started = Date.now();
+    let totalManifestBytes = 0;
+    const checkAccess = (): boolean => {
+      if (signal?.aborted) {
+        result.status = 'CANCELLED';
+        result.errors.push('CANCELLED');
+        return false;
+      }
+      const current = this.manager.authorize(
+        grantId,
+        sessionId,
+        workspaceId,
+        projectId,
+        'READ_SOURCE',
+      );
+      if (!current.allowed || current.canonicalRoot !== root) {
+        result.status = 'CANCELLED';
+        result.errors.push('ACCESS_REVOKED');
+        return false;
+      }
+      if (Date.now() - started >= this.limits.deadlineMs) {
+        result.limitReached = 'DEADLINE';
+        result.status = 'PARTIAL';
+        return false;
+      }
+      return true;
+    };
+    try {
+      await walkNativeFilesystem(root, this.limits, signal, async (record) => {
+        if (!checkAccess()) return false;
+        if (record.kind === 'ROOT') {
+          if (`${record.dev}:${record.ino}` !== initialRootIdentity) {
+            result.errors.push('ROOT_IDENTITY_CHANGED');
+            result.status = 'FAILED';
+            return false;
+          }
+        } else if (record.kind === 'DIRECTORY') {
+          result.directoryCount += 1;
+        } else if (record.kind === 'FILE') {
+          result.fileCount += 1;
+          const extension = record.extension?.toLowerCase() ?? '';
+          if (extension)
+            result.extensionDistribution[extension] =
+              (result.extensionDistribution[extension] ?? 0) + 1;
+          const language = languageByExtension[extension];
+          if (language) addUnique(result.languageHints, language);
+        } else if (record.kind === 'GIT') {
+          result.gitMarkerPresent = true;
+          result.evidence.push({
+            kind: 'GIT_MARKER',
+            relativePath: record.relativePath,
+            detail: 'Git marker observed.',
+          });
+        } else if (record.kind === 'LIMIT') {
+          result.limitReached = record.code;
+          result.status = 'PARTIAL';
+        } else if (record.kind === 'ERROR') {
+          result.errors.push(record.code);
+          result.status = record.code === 'UNSUPPORTED_SAFE_TRAVERSAL' ? 'FAILED' : 'PARTIAL';
+        } else if (record.kind === 'MANIFEST') {
+          const bytes = Buffer.byteLength(record.content);
+          if (
+            bytes > this.limits.maxManifestBytes ||
+            totalManifestBytes + bytes > this.limits.maxTotalManifestBytes
+          ) {
+            result.limitReached = 'MANIFEST_SIZE';
+            result.status = 'PARTIAL';
+            return false;
+          }
+          totalManifestBytes += bytes;
+          const kind = record.relativePath.split('/').pop() as ObservationManifest['kind'];
+          const parsed =
+            kind === 'package.json'
+              ? parsePackageManifest(record.content)
+              : parsePythonManifest(record.content);
+          result.manifests.push({
+            path: record.relativePath,
+            kind,
+            declaredFrameworks: parsed.frameworks,
+            declaredLanguages: parsed.languages,
+          });
+          parsed.frameworks.forEach((value) => addUnique(result.declaredFrameworks, value));
+          parsed.languages.forEach((value) => addUnique(result.languageHints, value));
+          result.evidence.push({
+            kind: 'DECLARED_MANIFEST',
+            relativePath: record.relativePath,
+            detail: 'Dependency declaration only; runtime was not evaluated.',
+          });
+        }
+        return true;
+      });
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === 'CANCELLED' || code === 'ACCESS_REVOKED') {
+        result.status = 'CANCELLED';
+        result.errors.push(code);
+      } else if (code !== 'OBSERVATION_STOPPED') {
+        result.status = result.status === 'FAILED' ? 'FAILED' : 'PARTIAL';
+        result.errors.push(code);
+      }
+    }
+    try {
+      const finalRootStat = await this.filesystem.lstat(root);
+      const finalRootIdentity = filesystemIdentity(finalRootStat);
+      if (!finalRootIdentity || finalRootIdentity !== initialRootIdentity) {
+        result.status = 'FAILED';
+        result.errors.push(
+          finalRootIdentity ? 'ROOT_IDENTITY_CHANGED' : 'ROOT_IDENTITY_UNAVAILABLE',
+        );
+      }
+    } catch {
+      result.status = 'FAILED';
+      result.errors.push('ROOT_IDENTITY_UNAVAILABLE');
+    }
+    if (result.status === 'FAILED' && result.errors.length === 0)
+      result.errors.push('OBSERVATION_FAILED');
+    if (result.status === 'FAILED' && result.errors.includes('ROOT_IDENTITY_CHANGED'))
+      return this.finish(result);
+    if (result.status === 'CANCELLED') return this.finish(result);
+    if (result.status === 'PARTIAL') return this.finish(result);
+    if (
+      result.status === 'FAILED' &&
+      result.errors.length === 1 &&
+      result.errors[0] === 'OBSERVATION_FAILED'
+    ) {
+      result.errors = [];
+      result.status = 'COMPLETED';
+    }
+    return this.finish(result);
+  }
+
+  private finish(result: ProjectObservation): ProjectObservation {
     result.completedAt = new Date().toISOString();
     return result;
   }

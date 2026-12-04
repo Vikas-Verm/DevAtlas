@@ -1,5 +1,6 @@
 # JavaScript and Electron
 node_modules/
+services/core-engine/native/secure_fs_helper
 dist/
 build/
 coverage/

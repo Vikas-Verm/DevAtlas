@@ -73,13 +73,45 @@ describe('bounded project observations', () => {
     }
   });
 
-  it('fails closed when the production adapter cannot provide descriptor-relative traversal', async () => {
+  it('observes an authorized synthetic project through the native descriptor-relative adapter', async () => {
     const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-native-gate-'));
     try {
+      await mkdir(join(root, 'nested'), { recursive: true });
+      await writeFile(
+        join(root, 'nested', 'package.json'),
+        JSON.stringify({ dependencies: { express: '^5.0.0' } }),
+      );
       const manager = new WorkspaceSessionManager();
       const registered = await manager.registerSelectedFolder(root);
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       const result = await new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('COMPLETED');
+      expect(result.manifests).toMatchObject([
+        { path: 'nested/package.json', declaredFrameworks: ['Express'] },
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed when an adapter cannot provide descriptor-relative traversal', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-native-deny-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const unsupported = {
+        securityMode: 'unsupported' as const,
+        realpath,
+        lstat,
+        openDirectory: async (path: string) => opendir(path),
+      };
+      const result = await new ProjectObservationService(manager, unsupported).observe(
         registered.project.grantId,
         manager.getSessionId(),
         registered.project.workspaceId,
@@ -90,6 +122,36 @@ describe('bounded project observations', () => {
       expect(result.manifests).toHaveLength(0);
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not read an outside sentinel through native intermediate or final symlinks', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-native-links-'));
+    const outside = await mkdtemp(join(tmpdir(), 'devatlas-native-links-outside-'));
+    try {
+      await writeFile(
+        join(outside, 'package.json'),
+        JSON.stringify({ dependencies: { express: 'outside' } }),
+      );
+      await symlink(outside, join(root, 'outside-directory'));
+      await symlink(join(outside, 'package.json'), join(root, 'package.json'));
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const result = await new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('COMPLETED');
+      expect(result.manifests).toHaveLength(0);
+      expect(result.evidence.some((item) => item.detail.includes('outside'))).toBe(false);
+    } finally {
+      await Promise.all([
+        rm(root, { recursive: true, force: true }),
+        rm(outside, { recursive: true, force: true }),
+      ]);
     }
   });
 

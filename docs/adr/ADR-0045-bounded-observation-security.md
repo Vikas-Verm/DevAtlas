@@ -1,6 +1,6 @@
 # ADR-0045 — Bounded observation security checks
 
-Status: Accepted for Task #012 implementation; Task #014 is authorized to establish the remaining filesystem-hardening gate.
+Status: Accepted for Task #014 implementation; native helper is the selected macOS/Linux adapter, subject to owner review and CI evidence.
 
 ## Decision
 
@@ -12,4 +12,6 @@ The observation slice needs real read-only evidence while remaining resource-awa
 
 ## Consequences and limits
 
-Manifest content reads use `O_RDONLY | O_NOFOLLOW` and a `FileHandle`; an observation adapter without that safe-open operation is denied before content access, and the read is bounded to the configured byte budget. The bundled Node adapter still exposes only path-based `opendir`/`lstat` operations and is now explicitly denied by the observation service because descriptor-relative `openat` traversal is unavailable. A test-only adapter marker exists for deterministic unit tests and is never a production authorization. Complete operating-system sandboxing and elimination of TOCTOU races are not claimed; ancestor replacement can still race any path-based directory enumeration. Unsupported protections must not be treated as authorization to broaden reads. Production SQLite and AST/indexing remain future work.
+Task #014 selects a small standalone C helper (`services/core-engine/native/secure_fs_helper.c`) rather than a Node-API addon. The helper is compiled with the host C compiler and invoked only by the trusted core-engine process. It anchors the walk at a root descriptor, resolves components with `openat(..., O_DIRECTORY | O_NOFOLLOW)`, checks entries with `fstatat(..., AT_SYMLINK_NOFOLLOW)`, validates opened identities with `fstat`, enumerates held directory descriptors with `fdopendir`, rejects cross-device mounts, symlinks and special files, and reads supported manifests through bounded descriptor reads. The Node adapter streams records, rechecks authorization before publication, kills the helper on cancellation/revocation/deadline, and rejects a missing helper.
+
+The helper requires a POSIX C compiler (`cc`, Xcode Command Line Tools/clang on macOS, GCC or clang on Linux) and produces an ignored local binary. It has no third-party runtime dependency and avoids Electron/Node ABI coupling; packaged applications must ship a platform-built helper and must not use a development-tree binary. Unsupported platforms remain fail-closed. Complete OS sandboxing and universal TOCTOU elimination are not claimed: root path replacement is detected by identity checks, while mount/hard-link policies are conservative and ancestor protections depend on the OS descriptor primitives. Production SQLite and AST/indexing remain future work.
