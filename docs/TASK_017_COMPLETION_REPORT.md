@@ -22,7 +22,9 @@ Defaults are 128 KiB per source, 512 KiB aggregate budget, 32 files, 10,000 AST 
 
 ## Verification
 
-Focused core-engine test run passed: **54 tests**, including the five new parser test cases plus the existing core suite. Core typecheck passed. The baseline Task #016 suite remains intact; full repository `pnpm check`, clean-checkout validation, native Linux CI and actual Electron interaction are still pending in this handoff and must not be inferred from the focused run.
+Focused core-engine test run passed: **54 tests**, including the five new parser test cases plus the existing core suite. Full `pnpm check` passed with **117 tests total**: 26 Python specification tests and 91 TypeScript tests (54 core-engine, 15 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry). Formatting, lint, typecheck, native helper build and workspace builds all exited 0.
+
+The final committed SHA `cb40d3bff70c4abfb495a57c1de7c264227dc80b` was validated in a detached temporary Git worktree with `pnpm install --frozen-lockfile` and `pnpm check`; both exited 0. The remote feature branch points to the same SHA. The actual Electron smoke command was attempted, but the launcher could not start because loopback ports 5173–5192 were occupied; Electron interaction is therefore **NOT VERIFIED**. Linux native CI and GitHub Actions status were not observed.
 
 No connected project source was read, no employer repository was accessed, and no project files were modified. The accepted Observe/Structure IPC and UI were not changed.
 
@@ -34,4 +36,4 @@ Before connected parsing can be enabled, a separately reviewed security incremen
 
 Run `pnpm --filter @devatlas/core-engine test -- --run` and inspect the parser tests using only synthetic in-memory buffers. Confirm that serialized results contain symbol metadata but not source text. For the connected-project path, verify that the explicit blocked result is returned; do not attempt to authorize arbitrary renderer paths.
 
-Final commit SHA, remote branch SHA, complete `pnpm check`, clean-checkout result, Electron status and CI status will be appended after final validation and push.
+Final commit SHA: `cb40d3bff70c4abfb495a57c1de7c264227dc80b`. Remote feature branch SHA: `cb40d3bff70c4abfb495a57c1de7c264227dc80b`. No merge to `dev` was performed. CI status was not observed.
