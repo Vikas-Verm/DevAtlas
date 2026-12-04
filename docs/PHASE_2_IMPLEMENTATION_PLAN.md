@@ -2,7 +2,7 @@
 
 **Status: DRAFT — OWNER APPROVAL REQUIRED**
 
-This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Tasks #014 and #015 are complete slices, and Task #016 is owner-authorized for features 2.02 and 2.03 only; Tasks #017–#023 remain planned and unauthorized. The plan preserves local-first, read-only, bounded processing. Neo4j, Git intelligence, runtime tracing, AI and Jira remain in their authoritative later phases.
+This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Tasks #014 and #015 are complete slices, Task #016 is merged for features 2.02 and 2.03, and Task #017 is owner-authorized for features 2.04–2.06. The plan preserves local-first, read-only, bounded processing. Neo4j, Git intelligence, runtime tracing, AI and Jira remain in their authoritative later phases.
 
 ## Proposed sequence
 
@@ -11,7 +11,7 @@ This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Tas
 | #014 Secure source-read gate           | 2.01–2.03 prerequisite | **AUTHORIZED NOW.** Descriptor-relative bounded walk, identity checks, no-follow components, fail-closed adapters and adversarial tests. | Task #013 merged; this task only. Native helper is implemented on macOS/Linux; platform evidence remains required. |
 | #015 Project structure discovery       | 2.01                   | **AUTHORIZED NOW.** Read-only bounded tree facts, exclusions, metadata-only evidence and deterministic snapshots.                        | #014; synthetic fixtures only; depth, count, record-size and deadline budgets.                                     |
 | #016 Language and framework adapters   | 2.02, 2.03             | **AUTHORIZED NOW.** Shared bounded depth policy, supported-language hints, manifest adapters and explicit unknown/unsupported results. | #015; no code execution; size and parser budgets.                                                                  |
-| #017 Parser and symbol extraction      | 2.04–2.06              | Versioned parser adapters, AST facts, functions/classes and source locations.                                                            | #016; parser isolation, cancellation and evidence provenance.                                                      |
+| #017 Parser and symbol extraction      | 2.04–2.06              | **AUTHORIZED NOW.** Versioned syntax-only parser adapters, AST facts, functions/classes and source locations; connected source acquisition remains blocked unless the existing security gate is extended safely. | #016; parser isolation, cancellation and evidence provenance. |
 | #018 Dependency relationships          | 2.07–2.10              | Imports/exports, call-graph inputs, internal/external dependency evidence.                                                               | #017; deterministic ordering and unresolved-edge labels.                                                           |
 | #019 Application discovery             | 2.11–2.14              | Express APIs/middleware/controllers/services and frontend components using the approved fixture.                                         | #018; static evidence only, dynamic patterns explicit.                                                             |
 | #020 Data and execution boundaries     | 2.15–2.20              | Database models/relationships, auth, jobs, events and integrations as evidence-backed facts.                                             | #019; secrets excluded, no runtime execution.                                                                      |
@@ -24,6 +24,10 @@ This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Tas
 Each task must name exact feature IDs from the catalogue and relevant learning material already present in `docs/learning/`, add typed contracts and deterministic tests, use synthetic projects, preserve read-only defaults, and record owner desktop acceptance. Resource budgets must be suitable for an 8 GiB Apple Silicon laptop: bounded depth/entries/bytes, incremental iteration, cancellation, concurrency caps and no unbounded `Promise.all`. Every evidence item must retain project scope, revision/source location where available, status and limitations.
 
 Each task stops before unrelated future systems. No task may add network access, paid APIs, production persistence migration, Neo4j, Qdrant, GraphRAG, LangGraph agents, MCP, Jira connectivity or autonomous code generation unless a later authoritative plan explicitly authorizes it.
+
+## Task #017 authorization and stop boundary
+
+Owner authorization is recorded for `feature/DEVATLAS-017-parser-symbol-extraction`. The implementation slice is limited to the additive parser adapter contract, JavaScript/TypeScript syntax parsing over trusted in-memory synthetic fixtures, deterministic symbol evidence, parser budgets and focused regression tests. The current ADR-0045 boundary does not provide a safe arbitrary source-byte acquisition operation for connected projects; connected parsing must therefore return an explicit blocked result and must not reuse pathname reads or silently expand `READ_SOURCE`. No renderer parser IPC, source viewer, semantic resolver, dependency analysis, project execution or future Task #018 work is authorized by this entry.
 
 ## Learning references
 
