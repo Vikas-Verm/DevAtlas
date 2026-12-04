@@ -89,6 +89,7 @@ const showAddProject = ref(false);
 const selectedProject = ref<ProjectSession | null>(null);
 const selectedObservation = ref<ProjectObservation | null>(null);
 const selectedStructure = ref<ProjectStructureSnapshot | null>(null);
+const expandedStructurePaths = ref(new Set<string>(['']));
 const isObserving = ref(false);
 const activeModuleId = ref('01');
 const moduleSearch = ref('');
@@ -139,6 +140,19 @@ const navigationGroups = computed(() => {
     icon: groupIcons[label],
     modules: matches.filter((module) => module.group === label),
   })).filter((group) => !moduleSearch.value.trim() || group.modules.length > 0);
+});
+const visibleStructureEntries = computed(() => {
+  const entries = selectedStructure.value?.entries ?? [];
+  return entries.filter((entry) => {
+    if (!entry.relativePath) return true;
+    const parts = entry.relativePath.split('/');
+    let parent = '';
+    for (let index = 0; index < parts.length - 1; index += 1) {
+      parent = parent ? `${parent}/${parts[index]}` : parts[index];
+      if (!expandedStructurePaths.value.has(parent)) return false;
+    }
+    return true;
+  });
 });
 onMounted(async () => {
   const bridge = getDesktopBridge();
@@ -322,6 +336,7 @@ async function discoverStructure(project: ProjectSession): Promise<void> {
       grantId: project.grantId,
     })) as ProjectStructureSnapshot;
     selectedStructure.value = result;
+    expandedStructurePaths.value = new Set(['']);
     if (result.status === 'COMPLETED')
       operationMessage.value = `${project.name} structure discovered using metadata-only access.`;
     else if (result.status === 'PARTIAL')
@@ -334,6 +349,13 @@ async function discoverStructure(project: ProjectSession): Promise<void> {
   } finally {
     isObserving.value = false;
   }
+}
+
+function toggleStructurePath(relativePath: string): void {
+  const next = new Set(expandedStructurePaths.value);
+  if (next.has(relativePath)) next.delete(relativePath);
+  else next.add(relativePath);
+  expandedStructurePaths.value = next;
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -736,8 +758,18 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             Limit: {{ selectedStructure.limitReached }}. Results are partial.
           </p>
           <ul class="structure-tree" aria-label="Project structure">
-            <li v-for="entry in selectedStructure.entries" :key="entry.entryId">
-              <span aria-hidden="true">{{ entry.kind === 'DIRECTORY' ? '▾' : '•' }}</span>
+            <li v-for="entry in visibleStructureEntries" :key="entry.entryId">
+              <button
+                v-if="entry.kind === 'DIRECTORY'"
+                type="button"
+                class="structure-toggle"
+                :aria-label="`${expandedStructurePaths.has(entry.relativePath) ? 'Collapse' : 'Expand'} ${entry.relativePath || 'project root'}`"
+                :aria-expanded="expandedStructurePaths.has(entry.relativePath)"
+                @click="toggleStructurePath(entry.relativePath)"
+              >
+                {{ expandedStructurePaths.has(entry.relativePath) ? '▾' : '▸' }}
+              </button>
+              <span v-else aria-hidden="true">•</span>
               <code>{{ entry.relativePath || '/' }}</code>
             </li>
           </ul>
@@ -1751,6 +1783,14 @@ button {
   gap: 7px;
   min-width: 0;
   color: var(--da-color-text-secondary);
+}
+.structure-toggle {
+  width: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--da-color-primary);
+  cursor: pointer;
 }
 .structure-tree code {
   overflow-wrap: anywhere;

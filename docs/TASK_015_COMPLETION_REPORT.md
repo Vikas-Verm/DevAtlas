@@ -11,7 +11,7 @@ The implementation is metadata-only. It does not read arbitrary source contents,
 - `services/core-engine/src/project-structure.ts` adds schema `1.0` snapshots with workspace/project scope, observation identity, deterministic relative entries, stable project-scoped entry IDs, parent relationships, limits, evidence references and explicit status.
 - The service reuses `walkNativeFilesystem`; no pathname fallback is used for production discovery. It validates the trusted root, scoped `READ_SOURCE` grant, root identity, relative paths, duplicate records and parent relationships before publication.
 - `services/core-engine/src/native-secure-fs.ts` now enforces a bounded native record size (128 KiB default). Existing descriptor-relative traversal, no-follow, identity, exclusion, cancellation and fail-closed policies remain active.
-- Trusted IPC adds `workspace.discoverStructure`; preload exposes only that typed operation. `apps/desktop/src/renderer/App.vue` adds a `Structure` action and displays actual metadata in the existing Inspector, including a compact scrollable tree. No source content is returned or opened.
+- Trusted IPC adds `workspace.discoverStructure`; preload exposes only that typed operation. `apps/desktop/src/renderer/App.vue` adds a `Structure` action and displays actual metadata in the existing Inspector, including a compact scrollable tree with client-side expand/collapse over the immutable snapshot. No source content is returned or opened.
 - `FEATURE_REGISTER.csv` records 2.01 as `IMPLEMENTED_UNVERIFIED`; 2.02 and 2.03 remain `PLANNED`.
 
 ## Snapshot semantics
@@ -62,4 +62,4 @@ The native helper remains the trust boundary: descriptor-relative traversal, roo
 - `docs/learning/PHASE_2_015_PROJECT_STRUCTURE.md`
 - this report
 
-Final commit SHA, remote branch SHA and CI status are recorded in the final handoff after commit/push. No merge to `dev` and no Task #016 work were performed.
+The implementation commit is `23305d0f60e95835f82973280f52e756ded72a91`; the subsequent focused UI correction commit and final remote SHA are recorded in the final handoff. No merge to `dev` and no Task #016 work were performed.
