@@ -35,6 +35,17 @@ describe('desktop boundary policy', () => {
     expect(source).toContain("background: url('/branding/chevron-down.svg')");
   });
 
+  it('keeps project structure metadata in a dedicated central view', () => {
+    const source = readFileSync(new URL('../src/renderer/App.vue', import.meta.url), 'utf8');
+    expect(source).toContain('class="structure-view"');
+    expect(source).toContain('Back to Workspace');
+    expect(source).toContain('Expand all');
+    expect(source).toContain('Collapse all');
+    expect(source).toContain('metadata-only, read-only access');
+    expect(source).toContain('selectedStructureEntry.relativePath');
+    expect(source).toContain('source contents are not exposed');
+  });
+
   it('accepts only loopback HTTP renderer URLs and same-origin navigation', () => {
     expect(getApprovedDevelopmentRendererUrl('http://127.0.0.1:5173')?.origin).toBe(
       'http://127.0.0.1:5173',

@@ -1,5 +1,13 @@
+import { mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
-import { WorkspaceSessionManager, type DirectoryAdapter } from '@devatlas/core-engine';
+import {
+  ProjectObservationService,
+  ProjectStructureService,
+  WorkspaceSessionManager,
+  type DirectoryAdapter,
+} from '@devatlas/core-engine';
 import {
   createWorkspaceIpcHandlers,
   isTrustedRendererOrigin,
@@ -111,5 +119,38 @@ describe('workspace IPC boundary', () => {
     );
     expect(handlers.coreStatus(event())).toEqual({ state: 'READY', protocolVersion: '1.0' });
     expect(() => handlers.coreStatus(event('https://example.com'))).toThrow('PERMISSION_DENIED');
+  });
+
+  it('keeps observe and structure request contracts compatible with the native services', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-ipc-runtime-'));
+    try {
+      await writeFile(join(root, 'package.json'), '{}');
+      const session = new WorkspaceSessionManager({ realpath, stat });
+      const registered = await session.registerSelectedFolder(root, { projectName: 'IPC runtime' });
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const handlers = createWorkspaceIpcHandlers(
+        session,
+        { showOpenDialog: vi.fn() },
+        { fromWebContents: () => ({}) },
+        (url) => isTrustedRendererOrigin(url, undefined, 'file:///apps/desktop/index.html'),
+        new ProjectObservationService(session),
+        undefined,
+        new ProjectStructureService(session),
+      );
+      const input = {
+        workspaceId: registered.project.workspaceId,
+        projectId: registered.project.projectId,
+        grantId: registered.project.grantId,
+      };
+      await expect(handlers.observe(event(), input)).resolves.toMatchObject({
+        status: 'COMPLETED',
+      });
+      await expect(
+        handlers.discoverStructure(event(), { ...input, maxDepth: 8 }),
+      ).resolves.toMatchObject({ status: 'COMPLETED' });
+      await expect(handlers.discoverStructure(event(), input)).rejects.toThrow('VALIDATION_ERROR');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

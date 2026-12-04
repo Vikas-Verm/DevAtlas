@@ -30,7 +30,7 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved review step: owner/architect review of the conditional Task #014 security gate. Task #015 remains unauthorized.
+Next approved implementation step: Task #015 project structure discovery on the native bounded observation boundary. Tasks #016–#023 remain planned and unauthorized.
 
 ### DEVATLAS-014 — secure filesystem access gate (2026-12-04)
 
@@ -39,6 +39,13 @@ Next approved review step: owner/architect review of the conditional Task #014 s
 - Implementation: added the C helper and trusted Node stream adapter using descriptor-relative `openat`/`fstatat`/`fdopendir` primitives, bounded manifest reads, authorization rechecks and fail-closed helper/platform detection.
 - Result: CONDITIONAL for broader source reads. Authorized bounded observations succeed on the current macOS host; Linux CI, packaged-helper inclusion and full adversarial replacement coverage remain required. Task #015 is not authorized.
 - Evidence: `docs/TASK_014_COMPLETION_REPORT.md`, ADR-0045 and `docs/learning/PHASE_2_014_FILESYSTEM_SECURITY.md`.
+
+### DEVATLAS-015 — bounded project structure discovery (authorized)
+
+- Scope: feature 2.01 only; metadata-only deterministic snapshots over the existing native descriptor-relative helper.
+- Boundaries: no arbitrary source content, no writes, no background scans, no persistence migration, no new filesystem API to the renderer.
+- Implementation evidence: `services/core-engine/src/project-structure.ts`, `apps/desktop/src/main/workspace-ipc.ts`, `apps/desktop/src/renderer/App.vue` and `docs/TASK_015_COMPLETION_REPORT.md`.
+- Tasks #016–#023 remain planned; language adapters, AST parsing and indexing are not included.
 
 ### DEVATLAS-013 — Phase 1 exit assessment and Phase 2 readiness (2026-12-04)
 

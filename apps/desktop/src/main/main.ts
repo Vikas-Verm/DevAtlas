@@ -10,6 +10,7 @@ import {
   JsonWorkspacePersistence,
   ManagedCoreEngineClient,
   ProjectObservationService,
+  ProjectStructureService,
   WorkspaceSessionManager,
 } from '@devatlas/core-engine';
 import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
@@ -60,7 +61,7 @@ function createWindow(): void {
             const metadata = await bridge?.getMetadata?.();
             return {
               available: Boolean(bridge),
-        methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject']
+        methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject', 'discoverStructure']
                 .filter((method) => typeof bridge?.[method] === 'function'),
               coreState: metadata?.coreEngine?.state,
             };
@@ -113,12 +114,14 @@ app.whenReady().then(async () => {
         (url) => isTrustedRendererOrigin(url, rendererUrl?.href, rendererFileUrl),
         new ProjectObservationService(workspaceManager),
         coreEngine,
+        new ProjectStructureService(workspaceManager),
       );
       ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
       ipcMain.handle('workspace.list', handlers.list);
       ipcMain.handle('workspace.disconnect', handlers.disconnect);
       ipcMain.handle('workspace.reconnect', handlers.reconnect);
       ipcMain.handle('workspace.observe', handlers.observe);
+      ipcMain.handle('workspace.discoverStructure', handlers.discoverStructure);
       ipcMain.handle('core.status', handlers.coreStatus);
       workspaceIpcRegistered = true;
     }

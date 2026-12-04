@@ -10,7 +10,10 @@ export interface NativeWalkLimits {
   maxEntries: number;
   maxManifestBytes: number;
   maxTotalManifestBytes: number;
+  maxRecordBytes?: number;
 }
+
+const MAX_NATIVE_DEPTH = 12;
 
 export type NativeWalkRecord =
   | { kind: 'ROOT'; dev: number; ino: number }
@@ -72,6 +75,12 @@ export async function walkNativeFilesystem(
   signal: AbortSignal | undefined,
   onRecord: (record: NativeWalkRecord) => Promise<boolean>,
 ): Promise<void> {
+  if (
+    !Number.isInteger(limits.maxDepth) ||
+    limits.maxDepth < 0 ||
+    limits.maxDepth > MAX_NATIVE_DEPTH
+  )
+    throw Object.assign(new Error('INVALID_NATIVE_DEPTH'), { code: 'INVALID_NATIVE_DEPTH' });
   if (!(await nativeHelperAvailable()))
     throw Object.assign(new Error('UNSUPPORTED_SAFE_TRAVERSAL'), {
       code: 'UNSUPPORTED_SAFE_TRAVERSAL',
@@ -112,6 +121,11 @@ export async function walkNativeFilesystem(
     });
     const lines = createInterface({ input: child.stdout });
     for await (const line of lines) {
+      const recordBytes = Buffer.byteLength(line, 'utf8');
+      if (recordBytes > (limits.maxRecordBytes ?? 128 * 1024)) {
+        stop();
+        throw Object.assign(new Error('NATIVE_RECORD_SIZE'), { code: 'NATIVE_RECORD_SIZE' });
+      }
       if (signal?.aborted) throw Object.assign(new Error('CANCELLED'), { code: 'CANCELLED' });
       const record = parseRecord(line);
       if (record && !(await onRecord(record))) {

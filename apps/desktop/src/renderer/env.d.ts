@@ -35,6 +35,12 @@ declare global {
         projectId: string;
         grantId: string;
       }) => Promise<unknown>;
+      discoverStructure: (input: {
+        workspaceId: string;
+        projectId: string;
+        grantId: string;
+        maxDepth: 4 | 8 | 12;
+      }) => Promise<unknown>;
     };
   }
 }

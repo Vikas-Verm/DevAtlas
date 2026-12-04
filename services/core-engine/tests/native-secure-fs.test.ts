@@ -41,4 +41,15 @@ describe('native secure filesystem process boundary', () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it('rejects an excessive native depth before starting the helper', async () => {
+    await expect(
+      walkNativeFilesystem(
+        tmpdir(),
+        { maxDepth: 13, maxEntries: 10, maxManifestBytes: 64, maxTotalManifestBytes: 64 },
+        undefined,
+        async () => true,
+      ),
+    ).rejects.toMatchObject({ message: 'INVALID_NATIVE_DEPTH' });
+  });
 });
