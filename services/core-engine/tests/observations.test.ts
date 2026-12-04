@@ -1,8 +1,49 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import {
+  access,
+  lstat,
+  mkdtemp,
+  mkdir,
+  open,
+  opendir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { ProjectObservationService, WorkspaceSessionManager } from '../src/index.js';
+
+async function waitForFile(path: string): Promise<void> {
+  for (let attempt = 0; attempt < 5000; attempt += 1) {
+    try {
+      await access(path);
+      return;
+    } catch {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  }
+  throw new Error(`TEST_HOOK_TIMEOUT:${path}`);
+}
+
+const testFilesystem = {
+  securityMode: 'test-only' as const,
+  realpath,
+  lstat,
+  openDirectory: async (path: string) => opendir(path),
+  readFileNoFollow: async (path: string) => {
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      return await handle.readFile({ encoding: 'utf8' });
+    } finally {
+      await handle.close();
+    }
+  },
+};
 
 describe('bounded project observations', () => {
   it('reports bounded evidence from a synthetic project and excludes sensitive/generated content', async () => {
@@ -27,7 +68,7 @@ describe('bounded project observations', () => {
       const manager = new WorkspaceSessionManager();
       const registered = await manager.registerSelectedFolder(root, { projectName: 'Synthetic' });
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-      const observation = await new ProjectObservationService(manager).observe(
+      const observation = await new ProjectObservationService(manager, testFilesystem).observe(
         registered.project.grantId,
         manager.getSessionId(),
         registered.project.workspaceId,
@@ -44,6 +85,160 @@ describe('bounded project observations', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
       await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('observes an authorized synthetic project through the native descriptor-relative adapter', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-native-gate-'));
+    try {
+      await mkdir(join(root, 'nested'), { recursive: true });
+      await writeFile(
+        join(root, 'nested', 'package.json'),
+        JSON.stringify({ dependencies: { express: '^5.0.0' } }),
+      );
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const result = await new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('COMPLETED');
+      expect(result.manifests).toMatchObject([
+        { path: 'nested/package.json', declaredFrameworks: ['Express'] },
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed when an adapter cannot provide descriptor-relative traversal', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-observation-native-deny-'));
+    try {
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const unsupported = {
+        securityMode: 'unsupported' as const,
+        realpath,
+        lstat,
+        openDirectory: async (path: string) => opendir(path),
+      };
+      const result = await new ProjectObservationService(manager, unsupported).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('FAILED');
+      expect(result.errors).toContain('UNSUPPORTED_SAFE_TRAVERSAL');
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not read an outside sentinel through native intermediate or final symlinks', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-native-links-'));
+    const outside = await mkdtemp(join(tmpdir(), 'devatlas-native-links-outside-'));
+    try {
+      await writeFile(
+        join(outside, 'package.json'),
+        JSON.stringify({ dependencies: { express: 'outside' } }),
+      );
+      await symlink(outside, join(root, 'outside-directory'));
+      await symlink(join(outside, 'package.json'), join(root, 'package.json'));
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const result = await new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      expect(result.status).toBe('COMPLETED');
+      expect(result.manifests).toHaveLength(0);
+      expect(result.evidence.some((item) => item.detail.includes('outside'))).toBe(false);
+    } finally {
+      await Promise.all([
+        rm(root, { recursive: true, force: true }),
+        rm(outside, { recursive: true, force: true }),
+      ]);
+    }
+  });
+
+  it('rejects an intermediate directory replacement between identity check and openat', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-native-intermediate-replace-'));
+    const hook = join(tmpdir(), `devatlas-native-hook-${randomUUID()}`);
+    try {
+      await mkdir(join(root, 'nested'));
+      await writeFile(
+        join(root, 'nested', 'package.json'),
+        '{"dependencies":{"express":"inside"}}',
+      );
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      process.env.DEVATLAS_SECURE_FS_TEST_HOOK = hook;
+      const observation = new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      await waitForFile(`${hook}.before_directory_open.ready`);
+      await rename(join(root, 'nested'), join(root, 'nested-original'));
+      await mkdir(join(root, 'nested'));
+      await writeFile(
+        join(root, 'nested', 'package.json'),
+        '{"dependencies":{"express":"replacement"}}',
+      );
+      await writeFile(`${hook}.before_directory_open.release`, 'release');
+      const result = await observation;
+      expect(result.status).toBe('PARTIAL');
+      expect(result.errors).toContain('IDENTITY_CHANGED');
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      delete process.env.DEVATLAS_SECURE_FS_TEST_HOOK;
+      await rm(root, { recursive: true, force: true });
+      await rm(`${hook}.before_directory_open.ready`, { force: true });
+      await rm(`${hook}.before_directory_open.release`, { force: true });
+    }
+  });
+
+  it('rejects a final manifest replacement before descriptor-backed open', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-native-final-replace-'));
+    const outside = await mkdtemp(join(tmpdir(), 'devatlas-native-final-outside-'));
+    const hook = join(tmpdir(), `devatlas-native-hook-${randomUUID()}`);
+    try {
+      await writeFile(join(root, 'package.json'), '{"dependencies":{"express":"inside"}}');
+      await writeFile(join(outside, 'package.json'), '{"dependencies":{"express":"outside"}}');
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      process.env.DEVATLAS_SECURE_FS_TEST_HOOK = hook;
+      const observation = new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      await waitForFile(`${hook}.before_manifest_open.ready`);
+      await rename(join(root, 'package.json'), join(root, 'package-original.json'));
+      await symlink(join(outside, 'package.json'), join(root, 'package.json'));
+      await writeFile(`${hook}.before_manifest_open.release`, 'release');
+      const result = await observation;
+      expect(result.errors).toContain('SYMLINK_REJECTED');
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      delete process.env.DEVATLAS_SECURE_FS_TEST_HOOK;
+      await rm(root, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
+      await rm(`${hook}.before_manifest_open.ready`, { force: true });
+      await rm(`${hook}.before_manifest_open.release`, { force: true });
     }
   });
 
@@ -80,6 +275,7 @@ describe('bounded project observations', () => {
     const root = '/tmp/should-not-be-read';
     let reads = 0;
     const filesystem = {
+      securityMode: 'test-only' as const,
       realpath: async () => {
         reads += 1;
         return root;
@@ -111,6 +307,7 @@ describe('bounded project observations', () => {
       const registered = await manager.registerSelectedFolder(root);
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async () => join(root, 'replacement'),
         lstat: async () => ({ isDirectory: () => true, isSymbolicLink: () => false }),
         openDirectory: async () => [],
@@ -136,7 +333,7 @@ describe('bounded project observations', () => {
       const manager = new WorkspaceSessionManager();
       const registered = await manager.registerSelectedFolder(root);
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-      const result = await new ProjectObservationService(manager, undefined, {
+      const result = await new ProjectObservationService(manager, testFilesystem, {
         maxDepth: 4,
         maxEntries: 1,
         maxManifestBytes: 64 * 1024,
@@ -163,6 +360,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       let rootChecks = 0;
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async (path: string) => {
           if (path === root) {
@@ -199,7 +397,7 @@ describe('bounded project observations', () => {
       const manager = new WorkspaceSessionManager();
       const registered = await manager.registerSelectedFolder(root);
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
-      const result = await new ProjectObservationService(manager, undefined, {
+      const result = await new ProjectObservationService(manager, testFilesystem, {
         maxDepth: 4,
         maxEntries: 20,
         maxManifestBytes: 1,
@@ -227,7 +425,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       const controller = new AbortController();
       controller.abort();
-      const result = await new ProjectObservationService(manager).observe(
+      const result = await new ProjectObservationService(manager, testFilesystem).observe(
         registered.project.grantId,
         manager.getSessionId(),
         registered.project.workspaceId,
@@ -249,6 +447,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       let pathReads = 0;
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async (path: string) => ({
           isDirectory: () => true,
@@ -294,6 +493,7 @@ describe('bounded project observations', () => {
       if (registered.status !== 'REGISTERED') throw new Error('expected registration');
       let safeReads = 0;
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) =>
           path.endsWith('package.json') ? join(outside, 'package.json') : path,
         lstat: async (path: string) => ({
@@ -348,6 +548,7 @@ describe('bounded project observations', () => {
         started = resolve;
       });
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async (path: string) => ({
           isDirectory: () => true,
@@ -405,6 +606,7 @@ describe('bounded project observations', () => {
         release = resolve;
       });
       const filesystem = {
+        securityMode: 'test-only' as const,
         realpath: async (path: string) => path,
         lstat: async () => ({
           isDirectory: () => true,
