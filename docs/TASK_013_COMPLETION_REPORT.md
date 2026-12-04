@@ -38,5 +38,7 @@ Review the conditional classifications, especially the filesystem security secti
 
 ## 6. Git and CI handoff
 
-The final implementation and remote branch SHA are recorded after the docs-only commit and push. Remote GitHub Actions status is reported only if observed; otherwise it remains NOT OBSERVED. Proposed PR title: `docs(DEVATLAS-013): assess phase one exit and prepare phase two roadmap`.
+Initial docs commit: `b6717b1`. A fresh clone checked out that SHA successfully, but `pnpm install --frozen-lockfile` could not complete because this environment could not resolve the npm registry; the offline retry exited 1 with `ERR_PNPM_NO_OFFLINE_TARBALL`. Therefore clean-checkout `pnpm check` is NOT VERIFIED here. The owner’s original worktree check remains the authoritative local baseline result.
+
+Final branch SHA, remote branch SHA and observed CI status are recorded in the final handoff after the documentation-only evidence update. Remote GitHub Actions status is reported only if observed; otherwise it remains NOT OBSERVED. Proposed PR title: `docs(DEVATLAS-013): assess phase one exit and prepare phase two roadmap`.
 
