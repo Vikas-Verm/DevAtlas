@@ -1,0 +1,31 @@
+# Phase 2 implementation plan
+
+**Status: DRAFT — OWNER APPROVAL REQUIRED**
+
+This document plans, but does not implement, the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. All entries below remain `PLANNED`. The plan is conditional on the security gate in Task #014 and preserves local-first, read-only, bounded processing. Neo4j, Git intelligence, runtime tracing, AI and Jira remain in their authoritative later phases.
+
+## Proposed sequence
+
+| Task | Feature IDs | Objective and deliverables | Dependencies and security gate |
+|---|---|---|---|
+| #014 Secure source-read gate | 2.01–2.03 prerequisite | Descriptor-relative bounded walk, identity checks, no-follow components, fail-closed adapters and adversarial tests. | Task #013 approval; blocks all broader reads if unsupported. |
+| #015 Project structure discovery | 2.01 | Read-only bounded tree facts, exclusions, evidence spans and deterministic snapshots. | #014; synthetic fixtures only; depth, count and deadline budgets. |
+| #016 Language and framework adapters | 2.02, 2.03 | Supported-language hints, manifest adapters and explicit unknown/unsupported results. | #015; no code execution; size and parser budgets. |
+| #017 Parser and symbol extraction | 2.04–2.06 | Versioned parser adapters, AST facts, functions/classes and source locations. | #016; parser isolation, cancellation and evidence provenance. |
+| #018 Dependency relationships | 2.07–2.10 | Imports/exports, call-graph inputs, internal/external dependency evidence. | #017; deterministic ordering and unresolved-edge labels. |
+| #019 Application discovery | 2.11–2.14 | Express APIs/middleware/controllers/services and frontend components using the approved fixture. | #018; static evidence only, dynamic patterns explicit. |
+| #020 Data and execution boundaries | 2.15–2.20 | Database models/relationships, auth, jobs, events and integrations as evidence-backed facts. | #019; secrets excluded, no runtime execution. |
+| #021 Configuration and learned rules | 2.21–2.23 | Configuration/environment references, business-rule evidence and runtime-dependency placeholders. | #020; redact sensitive values and preserve unknowns. |
+| #022 Incremental knowledge updates | 2.24–2.26 | Cross-repository relationships, incremental indexing and change invalidation. | #021 plus later Git scope; bounded queues and rebuild safety. |
+| #023 Coverage and unsupported patterns | 2.27–2.28 | Unsupported-pattern records and honest analysis coverage reports. | #015–#022; no claim of universal language support. |
+
+## Common requirements for each task
+
+Each task must name exact feature IDs from the catalogue and relevant learning material already present in `docs/learning/`, add typed contracts and deterministic tests, use synthetic projects, preserve read-only defaults, and record owner desktop acceptance. Resource budgets must be suitable for an 8 GiB Apple Silicon laptop: bounded depth/entries/bytes, incremental iteration, cancellation, concurrency caps and no unbounded `Promise.all`. Every evidence item must retain project scope, revision/source location where available, status and limitations.
+
+Each task stops before unrelated future systems. No task may add network access, paid APIs, production persistence migration, Neo4j, Qdrant, GraphRAG, LangGraph agents, MCP, Jira connectivity or autonomous code generation unless a later authoritative plan explicitly authorizes it.
+
+## Learning references
+
+The exact Phase 2 feature names and IDs are authoritative in `FEATURE_REGISTER.csv` and `docs/MODULE_SPECIFICATIONS.md`. Existing learning guides on bounded discovery, evidence provenance, security boundaries, deterministic testing and resource budgets are prerequisites; a task-specific learning note should be added only when that task is approved. The catalogue currently contains no separate Phase 2 learning-ID namespace, so this plan does not invent one.
+
