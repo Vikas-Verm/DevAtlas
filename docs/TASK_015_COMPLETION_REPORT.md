@@ -80,8 +80,9 @@ No merge to `dev` and no Task #016 work were performed. The final R2 commit and 
 
 ## R2 final handoff
 
-- Final commit SHA: recorded after commit below.
-- Remote branch SHA: recorded after push below.
+- Final implementation commit SHA: `9ed19515d2235684791f1fce3cae9b65e7eb92bb`.
+- Remote branch SHA at implementation push: `9ed19515d2235684791f1fce3cae9b65e7eb92bb`.
+- This report correction is committed separately after the implementation push so the branch tip remains auditable without force-pushing.
 - CI status: not observed from this environment; no GitHub Actions result is claimed.
 - Linux native CI: NOT VERIFIED locally; the macOS ARM64 helper build and native tests passed.
 - Clean committed checkout: to be attempted after the final commit; registry access or runner availability may limit the result.
