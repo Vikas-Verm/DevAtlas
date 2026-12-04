@@ -39,6 +39,21 @@ static int is_manifest(const char *name) {
          strcmp(name, "requirements.txt") == 0;
 }
 
+static void test_hook(const char *name) {
+  const char *base = getenv("DEVATLAS_SECURE_FS_TEST_HOOK");
+  if (!base) return;
+  char ready[PATH_MAX];
+  char release[PATH_MAX];
+  snprintf(ready, sizeof(ready), "%s.%s.ready", base, name);
+  snprintf(release, sizeof(release), "%s.%s.release", base, name);
+  int marker = open(ready, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  if (marker >= 0) close(marker);
+  for (int attempt = 0; attempt < 30000; attempt++) {
+    if (access(release, F_OK) == 0) return;
+    usleep(1000);
+  }
+}
+
 static const char base64_table[] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -54,7 +69,13 @@ static void emit_base64(const unsigned char *data, size_t length) {
   }
 }
 
-static int read_manifest(int dirfd, const char *name, const char *relative, limits_t *limits) {
+static int read_manifest(
+    int dirfd,
+    const char *name,
+    const char *relative,
+    const struct stat *observed,
+    limits_t *limits) {
+  test_hook("before_manifest_open");
   int fd = openat(dirfd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd < 0) {
     if (errno == ELOOP) emit_error("SYMLINK_REJECTED");
@@ -65,6 +86,11 @@ static int read_manifest(int dirfd, const char *name, const char *relative, limi
   if (fstat(fd, &opened) != 0 || !S_ISREG(opened.st_mode)) {
     close(fd);
     emit_error("NON_REGULAR_FILE_REJECTED");
+    return -1;
+  }
+  if (opened.st_dev != observed->st_dev || opened.st_ino != observed->st_ino) {
+    close(fd);
+    emit_error("IDENTITY_CHANGED");
     return -1;
   }
   if (opened.st_nlink > 1) {
@@ -172,10 +198,18 @@ static int walk_directory(int dirfd, const char *relative, int depth, limits_t *
       return -1;
     }
     char child_relative[PATH_MAX];
-    if (relative[0]) snprintf(child_relative, sizeof(child_relative), "%s/%s", relative, entry->d_name);
-    else snprintf(child_relative, sizeof(child_relative), "%s", entry->d_name);
+    int path_length = relative[0]
+                          ? snprintf(child_relative, sizeof(child_relative), "%s/%s", relative,
+                                     entry->d_name)
+                          : snprintf(child_relative, sizeof(child_relative), "%s", entry->d_name);
+    if (path_length < 0 || (size_t)path_length >= sizeof(child_relative)) {
+      emit_error("PATH_TOO_LONG");
+      closedir(directory);
+      return -1;
+    }
 
     if (S_ISDIR(observed.st_mode)) {
+      test_hook("before_directory_open");
       int childfd = openat(dirfd, entry->d_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
       if (childfd < 0) {
         if (errno == ELOOP) emit_error("SYMLINK_REJECTED");
@@ -210,7 +244,8 @@ static int walk_directory(int dirfd, const char *relative, int depth, limits_t *
     limits->entries++;
     printf("F\t%s\t%s\n", child_relative, extension_for(entry->d_name));
     fflush(stdout);
-    if (is_manifest(entry->d_name) && read_manifest(dirfd, entry->d_name, child_relative, limits) != 0) {
+    if (is_manifest(entry->d_name) &&
+        read_manifest(dirfd, entry->d_name, child_relative, &observed, limits) != 0) {
       closedir(directory);
       return -1;
     }

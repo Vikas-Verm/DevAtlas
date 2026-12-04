@@ -167,6 +167,17 @@ function filesystemIdentity(stat: { dev?: number; ino?: number }): string | unde
   return `${stat.dev}:${stat.ino}`;
 }
 
+function clearUntrustedEvidence(result: ProjectObservation): void {
+  result.fileCount = 0;
+  result.directoryCount = 0;
+  result.extensionDistribution = {};
+  result.languageHints = [];
+  result.manifests = [];
+  result.declaredFrameworks = [];
+  result.gitMarkerPresent = false;
+  result.evidence = [];
+}
+
 function parsePackageManifest(content: string): { frameworks: string[]; languages: string[] } {
   try {
     const parsed: unknown = JSON.parse(content);
@@ -505,10 +516,12 @@ export class ProjectObservationService {
         rootIdentityChanged = true;
         result.status = 'FAILED';
         result.errors.push('ROOT_IDENTITY_UNAVAILABLE');
+        clearUntrustedEvidence(result);
       } else if (finalRootIdentity !== initialRootIdentity) {
         rootIdentityChanged = true;
         result.status = 'FAILED';
         result.errors.push('ROOT_IDENTITY_CHANGED');
+        clearUntrustedEvidence(result);
       }
       if (
         !rootIdentityChanged &&
@@ -569,6 +582,7 @@ export class ProjectObservationService {
           if (`${record.dev}:${record.ino}` !== initialRootIdentity) {
             result.errors.push('ROOT_IDENTITY_CHANGED');
             result.status = 'FAILED';
+            clearUntrustedEvidence(result);
             return false;
           }
         } else if (record.kind === 'DIRECTORY') {
@@ -644,10 +658,12 @@ export class ProjectObservationService {
         result.errors.push(
           finalRootIdentity ? 'ROOT_IDENTITY_CHANGED' : 'ROOT_IDENTITY_UNAVAILABLE',
         );
+        clearUntrustedEvidence(result);
       }
     } catch {
       result.status = 'FAILED';
       result.errors.push('ROOT_IDENTITY_UNAVAILABLE');
+      clearUntrustedEvidence(result);
     }
     if (result.status === 'FAILED' && result.errors.length === 0)
       result.errors.push('OBSERVATION_FAILED');

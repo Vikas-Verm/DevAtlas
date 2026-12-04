@@ -1,5 +1,4 @@
-import { access, mkdir } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, URL } from 'node:url';
@@ -13,14 +12,6 @@ if (!['darwin', 'linux'].includes(process.platform)) {
     `secure filesystem helper skipped on ${process.platform}; runtime will fail closed\n`,
   );
   process.exit(0);
-}
-
-try {
-  await access(output, constants.X_OK);
-  process.stdout.write(`secure filesystem helper already built: ${output}\n`);
-  process.exit(0);
-} catch {
-  // Build below.
 }
 
 await mkdir(join(root, 'services/core-engine/native'), { recursive: true });

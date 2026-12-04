@@ -1,19 +1,34 @@
 import { constants } from 'node:fs';
 import {
+  access,
   lstat,
   mkdtemp,
   mkdir,
   open,
   opendir,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { ProjectObservationService, WorkspaceSessionManager } from '../src/index.js';
+
+async function waitForFile(path: string): Promise<void> {
+  for (let attempt = 0; attempt < 5000; attempt += 1) {
+    try {
+      await access(path);
+      return;
+    } catch {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  }
+  throw new Error(`TEST_HOOK_TIMEOUT:${path}`);
+}
 
 const testFilesystem = {
   securityMode: 'test-only' as const,
@@ -152,6 +167,78 @@ describe('bounded project observations', () => {
         rm(root, { recursive: true, force: true }),
         rm(outside, { recursive: true, force: true }),
       ]);
+    }
+  });
+
+  it('rejects an intermediate directory replacement between identity check and openat', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-native-intermediate-replace-'));
+    const hook = join(tmpdir(), `devatlas-native-hook-${randomUUID()}`);
+    try {
+      await mkdir(join(root, 'nested'));
+      await writeFile(
+        join(root, 'nested', 'package.json'),
+        '{"dependencies":{"express":"inside"}}',
+      );
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      process.env.DEVATLAS_SECURE_FS_TEST_HOOK = hook;
+      const observation = new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      await waitForFile(`${hook}.before_directory_open.ready`);
+      await rename(join(root, 'nested'), join(root, 'nested-original'));
+      await mkdir(join(root, 'nested'));
+      await writeFile(
+        join(root, 'nested', 'package.json'),
+        '{"dependencies":{"express":"replacement"}}',
+      );
+      await writeFile(`${hook}.before_directory_open.release`, 'release');
+      const result = await observation;
+      expect(result.status).toBe('PARTIAL');
+      expect(result.errors).toContain('IDENTITY_CHANGED');
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      delete process.env.DEVATLAS_SECURE_FS_TEST_HOOK;
+      await rm(root, { recursive: true, force: true });
+      await rm(`${hook}.before_directory_open.ready`, { force: true });
+      await rm(`${hook}.before_directory_open.release`, { force: true });
+    }
+  });
+
+  it('rejects a final manifest replacement before descriptor-backed open', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-native-final-replace-'));
+    const outside = await mkdtemp(join(tmpdir(), 'devatlas-native-final-outside-'));
+    const hook = join(tmpdir(), `devatlas-native-hook-${randomUUID()}`);
+    try {
+      await writeFile(join(root, 'package.json'), '{"dependencies":{"express":"inside"}}');
+      await writeFile(join(outside, 'package.json'), '{"dependencies":{"express":"outside"}}');
+      const manager = new WorkspaceSessionManager();
+      const registered = await manager.registerSelectedFolder(root);
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      process.env.DEVATLAS_SECURE_FS_TEST_HOOK = hook;
+      const observation = new ProjectObservationService(manager).observe(
+        registered.project.grantId,
+        manager.getSessionId(),
+        registered.project.workspaceId,
+        registered.project.projectId,
+      );
+      await waitForFile(`${hook}.before_manifest_open.ready`);
+      await rename(join(root, 'package.json'), join(root, 'package-original.json'));
+      await symlink(join(outside, 'package.json'), join(root, 'package.json'));
+      await writeFile(`${hook}.before_manifest_open.release`, 'release');
+      const result = await observation;
+      expect(result.errors).toContain('SYMLINK_REJECTED');
+      expect(result.manifests).toHaveLength(0);
+    } finally {
+      delete process.env.DEVATLAS_SECURE_FS_TEST_HOOK;
+      await rm(root, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
+      await rm(`${hook}.before_manifest_open.ready`, { force: true });
+      await rm(`${hook}.before_manifest_open.release`, { force: true });
     }
   });
 
