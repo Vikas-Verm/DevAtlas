@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import {
+  connectedSourceParsingGate,
+  DEFAULT_PARSER_LIMITS,
+  ParserCapabilityRegistry,
+  type InMemorySourceInput,
+} from '../src/index.js';
+
+function source(overrides: Partial<InMemorySourceInput> = {}): InMemorySourceInput {
+  return {
+    sourceKind: 'IN_MEMORY_SYNTHETIC',
+    projectId: 'project-synthetic',
+    relativePath: 'src/example.ts',
+    snapshotId: 'snapshot-1',
+    language: 'TypeScript',
+    content:
+      'class Service { method(value: string) { return value; } }\nfunction named() {}\nconst arrow = () => 1;\n',
+    ...overrides,
+  };
+}
+
+describe('syntax-only parser adapters', () => {
+  it('extracts classes, methods, named functions and anonymous functions with locations', () => {
+    const result = new ParserCapabilityRegistry().parse(source());
+    expect(result.status).toBe('COMPLETED');
+    expect(result.symbols.map((symbol) => [symbol.kind, symbol.name])).toEqual([
+      ['CLASS', 'Service'],
+      ['METHOD', 'method'],
+      ['FUNCTION', 'named'],
+      ['FUNCTION', '<anonymous>'],
+    ]);
+    expect(result.symbols[0]?.span.startLine).toBe(1);
+    expect(result.symbols[1]?.span.startLine).toBe(1);
+    expect(result.symbols[2]?.span.startLine).toBe(2);
+    expect(result.symbols.every((symbol) => symbol.projectId === 'project-synthetic')).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('return value');
+  });
+
+  it('supports JavaScript, CRLF and unicode without changing deterministic ordering', () => {
+    const registry = new ParserCapabilityRegistry();
+    const input = source({
+      language: 'JavaScript',
+      relativePath: 'src/éxample.js',
+      content: 'function café() {}\r\nconst value = () => café();\r\n',
+    });
+    const first = registry.parse(input);
+    const second = registry.parse(input);
+    expect(first).toEqual(second);
+    expect(first.symbols.map((symbol) => symbol.name)).toEqual(['café', '<anonymous>']);
+    expect(first.symbols[1]?.span.startLine).toBe(2);
+  });
+
+  it('reports malformed syntax and empty files without fabricating symbols', () => {
+    const registry = new ParserCapabilityRegistry();
+    const malformed = registry.parse(source({ content: 'function broken( {' }));
+    const empty = registry.parse(source({ content: '' }));
+    expect(malformed.symbols).toEqual([]);
+    expect(malformed.diagnostics.length).toBeGreaterThan(0);
+    expect(empty.status).toBe('COMPLETED');
+    expect(empty.symbols).toEqual([]);
+  });
+
+  it('returns explicit unsupported and blocked states', () => {
+    const registry = new ParserCapabilityRegistry();
+    expect(registry.list()).toEqual(['JavaScript', 'TypeScript']);
+    const unsupported = registry.parse(source({ language: 'Ruby' }));
+    expect(unsupported.language).toBe('UNKNOWN');
+    expect(unsupported.diagnostics).toContain('UNSUPPORTED_LANGUAGE');
+    expect(connectedSourceParsingGate()).toEqual({
+      status: 'BLOCKED',
+      code: 'UNSUPPORTED_SAFE_SOURCE_ACQUISITION',
+      reason: expect.stringContaining('approved manifests'),
+    });
+  });
+
+  it('enforces source, AST, deadline and cancellation limits', () => {
+    const registry = new ParserCapabilityRegistry();
+    const oversized = registry.parse(
+      source({ content: 'x'.repeat(DEFAULT_PARSER_LIMITS.maxSourceBytes + 1) }),
+    );
+    expect(oversized.status).toBe('PARTIAL');
+    expect(oversized.diagnostics).toContain('SOURCE_SIZE_LIMIT');
+    const limited = registry.parse(source(), { maxAstNodes: 1 });
+    expect(limited.status).toBe('PARTIAL');
+    expect(limited.diagnostics).toContain('PARSER_LIMIT');
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = registry.parse(source(), undefined, controller.signal);
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(cancelled.diagnostics).toContain('CANCELLED');
+  });
+});

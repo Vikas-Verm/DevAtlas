@@ -10,6 +10,25 @@ export {
 } from './language-framework-adapters.js';
 export type { AdapterEvidence, AdapterEvidenceStatus } from './language-framework-adapters.js';
 export {
+  connectedSourceParsingGate,
+  DEFAULT_PARSER_LIMITS,
+  PARSER_SCHEMA_VERSION,
+  PARSER_VERSION,
+  ParserCapabilityRegistry,
+} from './parser-adapters.js';
+export type {
+  BlockedConnectedSourceResult,
+  InMemorySourceInput,
+  ParserLanguage,
+  ParserLimits,
+  ParserResult,
+  ParserStatus,
+  SourceAnalysisAuthorization,
+  SourceSpan,
+  SymbolEvidence,
+  SymbolKind,
+} from './parser-adapters.js';
+export {
   PROJECT_STRUCTURE_DEPTH_OPTIONS,
   PROJECT_STRUCTURE_SCHEMA_VERSION,
   ProjectStructureService,

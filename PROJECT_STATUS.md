@@ -30,7 +30,7 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved implementation step: Task #016 language and framework adapters on the native bounded observation boundary. Task #016 is authorized on this feature branch; Tasks #017–#023 remain planned and unauthorized.
+Next approved implementation step: Task #017 parser and symbol extraction on a narrowly scoped syntax-only boundary. Task #017 is authorized on its feature branch; connected arbitrary source parsing remains blocked by the existing ADR-0045 security gate and Tasks #018–#023 remain planned and unauthorized.
 
 ### DEVATLAS-016 — language and framework adapters (authorized)
 
@@ -38,6 +38,13 @@ Next approved implementation step: Task #016 language and framework adapters on 
 - Scope: features 2.02 and 2.03 only. Observe and Structure now share bounded depths 4/8/12 with Standard 8 as the default; language and framework evidence is typed, deterministic and manifest/extension based.
 - Boundaries: no AST parsing, arbitrary source reads, execution, writes, network access, persistence migration, AI, Jira or Task #017 work.
 - Evidence: `services/core-engine/src/discovery-policy.ts`, `services/core-engine/src/language-framework-adapters.ts`, `docs/TASK_016_COMPLETION_REPORT.md` and `docs/learning/PHASE_2_016_LANGUAGE_FRAMEWORK_ADAPTERS.md`.
+
+### DEVATLAS-017 — parser and symbol extraction (authorized)
+
+- Baseline: Task #016 is merged into `origin/dev` at `cccc7567a6d22d371b1afebf0ee0a1c028ffd450`; branch `feature/DEVATLAS-017-parser-symbol-extraction` is based directly on that merge.
+- Scope: features 2.04–2.06. Adds a typed/versioned syntax parser registry for JavaScript and TypeScript, deterministic function/class/method evidence, source spans and bounded cancellation/size/node limits over trusted in-memory synthetic fixtures.
+- Security gate: connected arbitrary source-byte acquisition is `BLOCKED` because ADR-0045 does not authorize a generic descriptor-backed source read. No unsafe pathname fallback, renderer source API, execution, module resolution or semantic analysis was added.
+- Evidence: `services/core-engine/src/parser-adapters.ts`, `services/core-engine/tests/parser-adapters.test.ts`, `docs/TASK_017_COMPLETION_REPORT.md` and `docs/learning/PHASE_2_017_PARSER_SYMBOL_EXTRACTION.md`.
 
 ### DEVATLAS-014 — secure filesystem access gate (2026-12-04)
 
