@@ -41,7 +41,8 @@ Observed on the current macOS ARM64 host with Node `v20.19.0` (Node 24.15.0 was 
 | `pnpm install --frozen-lockfile` | PASS |
 | `pnpm --filter @devatlas/core-engine build` | PASS; native helper rebuilt |
 | `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 47 tests |
-| `pnpm check` | PASS; 109 tests total, exit 0 |
+| `pnpm check` | PASS; 110 tests total, exit 0 |
+| Fresh detached worktree (`1b0dc23`) install + `pnpm check` | PASS; 110 tests, exit 0 |
 | Electron smoke | NOT VERIFIED; launcher found no available loopback port in 5173–5192 |
 | Fresh detached worktree (`c246315`) install + `pnpm check` | PASS; 109 tests, exit 0 |
 
@@ -89,11 +90,11 @@ The existing 2,000-entry limit, 5-second deadline, manifest budgets, record/outp
 
 No merge to `dev` and no Task #016 work were performed. The final R3 commit and remote branch SHA are recorded in the final handoff below.
 
-## R3 final handoff
+## R4 final handoff
 
-- Final implementation commit SHA: `c2463154e6f52392206a35bb445c33f61825c286`.
-- Remote branch SHA at implementation push: `c2463154e6f52392206a35bb445c33f61825c286`.
-- This report update is committed separately after the implementation push.
+- R4 implementation commit SHA: `1b0dc239f14faaa10007518b5945786a1a4b7e96`.
+- Remote branch SHA at R4 implementation push: `1b0dc239f14faaa10007518b5945786a1a4b7e96`.
+- This final report update is committed separately after the implementation push.
 - CI status: not observed from this environment; no GitHub Actions result is claimed.
 - Linux native CI: NOT VERIFIED locally; the macOS ARM64 helper build and native tests passed.
 - Clean committed checkout: PASS at `c246315`; install and full check exited 0.
@@ -116,4 +117,4 @@ R4 verification on the current macOS host used Node `v20.19.0` (Node 24.15.0 was
 | Actual native helper Observe + Structure handler integration | PASS; both returned `COMPLETED` sequentially |
 | Electron runtime smoke | NOT VERIFIED; no available loopback port in 5173–5192 |
 
-The 110-test total is 26 Python specification tests plus 84 TypeScript tests: 47 core-engine, 15 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. The native helper was rebuilt through the normal build workflow. No security limits or authorization checks were weakened.
+The final 110-test total is 26 Python specification tests plus 84 TypeScript tests: 47 core-engine, 15 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. The native helper was rebuilt through the normal build workflow. No security limits or authorization checks were weakened.
