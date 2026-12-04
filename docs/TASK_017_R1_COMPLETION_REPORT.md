@@ -37,4 +37,10 @@ Use a disposable synthetic project only. Add `src/server.ts` containing `export 
 
 Connected parsing has not been promoted to semantic analysis. No imports, runtime behavior, project execution, plugin loading, configuration evaluation, source viewer or broad language adapter was added. Linux native execution, package-level helper inclusion and live Electron visual acceptance are not claimed until observed.
 
-Final SHA, remote SHA and clean-checkout results will be appended after commit and push.
+## Final handoff evidence
+
+- Implementation and validation SHA: `9bbb5e5bfbfabf5e677eb34c7a4812837e986a20`.
+- The pushed feature branch resolved to the same SHA at final verification.
+- A fresh detached worktree at that exact committed SHA completed `pnpm install --frozen-lockfile` and `pnpm check` successfully: **124 tests**, with formatting, lint, typecheck, native helper build, worker artifact copy and workspace builds passing.
+- The branch was not merged into `dev`; Task #018 was not started.
+- GitHub Actions and Linux native execution were not observed from this environment and remain **NOT VERIFIED**.
