@@ -26,13 +26,14 @@ Current local validation on macOS ARM64 used Node `v20.19.0` (Node 24.15.0 was n
 |---|---|
 | `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 49 tests |
 | `pnpm check` | PASS; 112 tests total, exit 0 |
+| Fresh detached worktree (`bc057f2`) install + `pnpm check` | PASS; 112 tests, exit 0 |
 | Native Observe/Structure IPC integration | PASS; equal-depth counts matched and Structure depth 8 completed |
-| Electron UI verification | NOT VERIFIED until a free renderer loopback port is available |
+| Electron UI verification | NOT VERIFIED; launcher found no available loopback port in 5173–5192 |
 | Linux native CI | NOT VERIFIED locally; no remote CI result observed |
 
 The 112 tests are 26 Python specification tests plus 86 TypeScript tests: 49 core-engine, 15 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. Existing 110 tests remain passing; two adapter tests were added. The native helper and desktop renderer were rebuilt by `pnpm check`.
 
-CI and interactive Electron verification must not be inferred from unit tests; unavailable results remain explicitly NOT VERIFIED.
+CI and interactive Electron verification must not be inferred from unit tests; unavailable results remain explicitly NOT VERIFIED. The final implementation commit is `bc057f281d9c657b59eaa8292222e361179cf84d`, and the remote feature branch was pushed at that SHA. No GitHub Actions result was observed.
 
 ## Handoff
 
