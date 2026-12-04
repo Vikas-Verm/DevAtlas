@@ -89,6 +89,7 @@ const showAddProject = ref(false);
 const selectedProject = ref<ProjectSession | null>(null);
 const selectedObservation = ref<ProjectObservation | null>(null);
 const selectedStructure = ref<ProjectStructureSnapshot | null>(null);
+const selectedStructureEntryId = ref<string | null>(null);
 const expandedStructurePaths = ref(new Set<string>(['']));
 const isObserving = ref(false);
 const activeModuleId = ref('01');
@@ -154,6 +155,18 @@ const visibleStructureEntries = computed(() => {
     return true;
   });
 });
+const structureFileCount = computed(
+  () => selectedStructure.value?.entries.filter((entry) => entry.kind === 'FILE').length ?? 0,
+);
+const structureDirectoryCount = computed(
+  () => selectedStructure.value?.entries.filter((entry) => entry.kind === 'DIRECTORY').length ?? 0,
+);
+const selectedStructureEntry = computed(
+  () =>
+    selectedStructure.value?.entries.find(
+      (entry) => entry.entryId === selectedStructureEntryId.value,
+    ) ?? null,
+);
 onMounted(async () => {
   const bridge = getDesktopBridge();
   if (!bridge) {
@@ -186,6 +199,16 @@ async function refreshWorkspace(): Promise<void> {
 
 function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false): void {
   workspaceState.value = state;
+  if (
+    selectedStructure.value &&
+    !state.projects.some(
+      (project) =>
+        project.projectId === selectedProject.value?.projectId && project.sessionState === 'ACTIVE',
+    )
+  ) {
+    selectedStructure.value = null;
+    selectedStructureEntryId.value = null;
+  }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
 }
@@ -296,6 +319,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
   selectedProject.value = project;
   selectedObservation.value = null;
   selectedStructure.value = null;
+  selectedStructureEntryId.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -320,7 +344,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
   }
 }
 
-async function discoverStructure(project: ProjectSession): Promise<void> {
+async function discoverStructure(project: ProjectSession, resetTree = true): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
   selectedProject.value = project;
@@ -336,7 +360,21 @@ async function discoverStructure(project: ProjectSession): Promise<void> {
       grantId: project.grantId,
     })) as ProjectStructureSnapshot;
     selectedStructure.value = result;
-    expandedStructurePaths.value = new Set(['']);
+    if (resetTree) {
+      expandedStructurePaths.value = new Set(['']);
+      selectedStructureEntryId.value = null;
+    } else {
+      const directories = new Set(
+        result.entries
+          .filter((entry) => entry.kind === 'DIRECTORY')
+          .map((entry) => entry.relativePath),
+      );
+      expandedStructurePaths.value = new Set(
+        [...expandedStructurePaths.value].filter((path) => directories.has(path)),
+      );
+      if (!result.entries.some((entry) => entry.entryId === selectedStructureEntryId.value))
+        selectedStructureEntryId.value = null;
+    }
     if (result.status === 'COMPLETED')
       operationMessage.value = `${project.name} structure discovered using metadata-only access.`;
     else if (result.status === 'PARTIAL')
@@ -356,6 +394,37 @@ function toggleStructurePath(relativePath: string): void {
   if (next.has(relativePath)) next.delete(relativePath);
   else next.add(relativePath);
   expandedStructurePaths.value = next;
+}
+
+function structureBasename(relativePath: string): string {
+  if (!relativePath) return selectedProject.value?.name ?? 'Project root';
+  return relativePath.split('/').at(-1) ?? relativePath;
+}
+
+function structureDepth(relativePath: string): number {
+  return relativePath ? relativePath.split('/').length : 0;
+}
+
+function selectStructureEntry(entryId: string): void {
+  selectedStructureEntryId.value = entryId;
+}
+
+function expandAllStructure(): void {
+  expandedStructurePaths.value = new Set(
+    (selectedStructure.value?.entries ?? [])
+      .filter((entry) => entry.kind === 'DIRECTORY')
+      .map((entry) => entry.relativePath),
+  );
+}
+
+function collapseAllStructure(): void {
+  expandedStructurePaths.value = new Set(['']);
+}
+
+function backToWorkspace(): void {
+  selectedStructure.value = null;
+  selectedStructureEntryId.value = null;
+  expandedStructurePaths.value = new Set(['']);
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -512,7 +581,101 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         class="workspace"
         :class="{ registered: Boolean(workspaceState.registeredProjectCount) }"
       >
-        <template v-if="activeModuleId !== '01'">
+        <template v-if="selectedStructure && selectedProject">
+          <section class="structure-view" aria-labelledby="structure-view-title">
+            <header class="structure-header">
+              <div class="structure-header-copy">
+                <button type="button" class="secondary-action" @click="backToWorkspace">
+                  ← Back to Workspace
+                </button>
+                <p class="eyebrow">PROJECT STRUCTURE</p>
+                <h1 id="structure-view-title">{{ selectedProject.name }}</h1>
+                <p class="structure-subtitle">
+                  <span class="project-status connected"><i aria-hidden="true"></i> Connected</span>
+                  · {{ selectedStructure.status }} · metadata-only, read-only access
+                </p>
+              </div>
+              <div class="structure-header-actions">
+                <button type="button" class="secondary-action" @click="collapseAllStructure">
+                  Collapse all
+                </button>
+                <button type="button" class="secondary-action" @click="expandAllStructure">
+                  Expand all
+                </button>
+                <button
+                  type="button"
+                  class="primary-action"
+                  :disabled="isObserving"
+                  @click="discoverStructure(selectedProject, false)"
+                >
+                  {{ isObserving ? 'Refreshing…' : 'Refresh structure' }}
+                </button>
+              </div>
+            </header>
+            <div class="structure-summary" aria-label="Project structure summary">
+              <span
+                ><strong>{{ structureFileCount }}</strong> files</span
+              >
+              <span
+                ><strong>{{ structureDirectoryCount }}</strong> directories, including root</span
+              >
+              <span
+                ><strong>{{ selectedStructure.entries.length }}</strong> total entries</span
+              >
+              <span
+                >Depth ≤ {{ selectedStructure.limits.maxDepth }} · Entry limit
+                {{ selectedStructure.limits.maxEntries }}</span
+              >
+            </div>
+            <p v-if="selectedStructure.limitReached" class="structure-limitation" role="status">
+              Coverage is partial: {{ selectedStructure.limitReached }}. Entries beyond the
+              configured limit are not shown.
+            </p>
+            <div v-if="!selectedStructure.entries.length" class="structure-empty">
+              <strong>No structure entries available.</strong>
+              <span v-if="selectedStructure.status === 'FAILED'"
+                >The structure could not be read safely.</span
+              >
+              <span v-else>This project is empty or the result was cancelled.</span>
+            </div>
+            <div v-else class="structure-content">
+              <div class="structure-tree-panel" aria-label="Project structure tree">
+                <div
+                  v-for="entry in visibleStructureEntries"
+                  :key="entry.entryId"
+                  class="structure-row"
+                  :class="{ selected: selectedStructureEntryId === entry.entryId }"
+                  :style="{ paddingLeft: `${12 + structureDepth(entry.relativePath) * 18}px` }"
+                  :title="entry.relativePath || selectedProject.name"
+                  tabindex="0"
+                  role="button"
+                  @click="selectStructureEntry(entry.entryId)"
+                  @keydown.enter="selectStructureEntry(entry.entryId)"
+                  @keydown.space.prevent="selectStructureEntry(entry.entryId)"
+                >
+                  <button
+                    v-if="entry.kind === 'DIRECTORY'"
+                    type="button"
+                    class="structure-chevron"
+                    :aria-label="`${expandedStructurePaths.has(entry.relativePath) ? 'Collapse' : 'Expand'} ${structureBasename(entry.relativePath)}`"
+                    :aria-expanded="expandedStructurePaths.has(entry.relativePath)"
+                    @click.stop="toggleStructurePath(entry.relativePath)"
+                  >
+                    {{ expandedStructurePaths.has(entry.relativePath) ? '⌄' : '›' }}
+                  </button>
+                  <span v-else class="structure-chevron-spacer" aria-hidden="true"></span>
+                  <span class="structure-entry-icon" aria-hidden="true">
+                    {{ entry.kind === 'DIRECTORY' ? '▰' : '▪' }}
+                  </span>
+                  <span class="structure-entry-name">{{
+                    structureBasename(entry.relativePath)
+                  }}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </template>
+        <template v-else-if="activeModuleId !== '01'">
           <section class="module-page" aria-labelledby="module-page-title">
             <div class="module-page-toolbar">
               <button type="button" class="secondary-action" @click="returnToWorkspace">
@@ -733,46 +896,34 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             Limit: {{ selectedObservation.limitReached }}. Results are partial.
           </p>
         </template>
+        <template v-else-if="selectedProject && selectedStructure && selectedStructureEntry">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">{{ selectedStructure.status }} · metadata-only evidence</p>
+          <dl class="observation-details">
+            <dt>Name</dt>
+            <dd>{{ structureBasename(selectedStructureEntry.relativePath) }}</dd>
+            <dt>Type</dt>
+            <dd>{{ selectedStructureEntry.kind === 'DIRECTORY' ? 'Directory' : 'File' }}</dd>
+            <dt>Relative path</dt>
+            <dd>{{ selectedStructureEntry.relativePath || selectedProject.name }}</dd>
+            <dt>Extension</dt>
+            <dd>{{ selectedStructureEntry.extension || 'Not applicable' }}</dd>
+            <dt>Provenance</dt>
+            <dd>Observed metadata · no source content read</dd>
+            <dt>Access</dt>
+            <dd>Read-only</dd>
+          </dl>
+        </template>
         <template v-else-if="selectedProject && selectedStructure">
           <p>
             <strong>{{ selectedProject.name }}</strong>
           </p>
           <p class="inspector-status">
-            Structure {{ selectedStructure.status }} ·
-            {{ selectedStructure.entries.length }} entries
+            {{ selectedStructure.status }} · select an entry for metadata
           </p>
-          <dl class="observation-details">
-            <dt>Schema</dt>
-            <dd>{{ selectedStructure.schemaVersion }}</dd>
-            <dt>Root</dt>
-            <dd>Project root · read-only</dd>
-            <dt>Entries</dt>
-            <dd>{{ selectedStructure.entries.length }}</dd>
-            <dt>Limits</dt>
-            <dd>
-              Depth {{ selectedStructure.limits.maxDepth }} ·
-              {{ selectedStructure.limits.maxEntries }} entries
-            </dd>
-          </dl>
-          <p v-if="selectedStructure.limitReached" class="inspector-note">
-            Limit: {{ selectedStructure.limitReached }}. Results are partial.
-          </p>
-          <ul class="structure-tree" aria-label="Project structure">
-            <li v-for="entry in visibleStructureEntries" :key="entry.entryId">
-              <button
-                v-if="entry.kind === 'DIRECTORY'"
-                type="button"
-                class="structure-toggle"
-                :aria-label="`${expandedStructurePaths.has(entry.relativePath) ? 'Collapse' : 'Expand'} ${entry.relativePath || 'project root'}`"
-                :aria-expanded="expandedStructurePaths.has(entry.relativePath)"
-                @click="toggleStructurePath(entry.relativePath)"
-              >
-                {{ expandedStructurePaths.has(entry.relativePath) ? '▾' : '▸' }}
-              </button>
-              <span v-else aria-hidden="true">•</span>
-              <code>{{ entry.relativePath || '/' }}</code>
-            </li>
-          </ul>
+          <p class="inspector-note">Absolute project paths and source contents are not exposed.</p>
         </template>
         <p v-else>
           Nothing selected. Choose Observe or Structure on an active project to inspect bounded
@@ -1195,6 +1346,148 @@ button {
 .workspace.registered {
   display: block;
   padding: 8px 16px 6px;
+}
+.structure-view {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 10px;
+  overflow: hidden;
+}
+.structure-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+  padding: 2px 4px 10px;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.structure-header-copy {
+  min-width: 0;
+}
+.structure-header-copy .secondary-action {
+  margin-bottom: 10px;
+}
+.structure-header h1 {
+  margin: 3px 0 4px;
+  font-size: 25px;
+  line-height: 1.15;
+}
+.structure-subtitle {
+  margin: 0;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.structure-subtitle .project-status {
+  font-size: 12px;
+}
+.structure-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.structure-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 0 4px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.structure-summary strong {
+  color: var(--da-color-text-primary);
+  font-size: 14px;
+}
+.structure-limitation {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--da-color-primary);
+  border-radius: var(--da-radius-sm);
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.structure-content {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.structure-tree-panel {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 6px 0 16px;
+}
+.structure-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 30px;
+  padding-top: 3px;
+  padding-right: 10px;
+  padding-bottom: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--da-radius-sm);
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1.2;
+  outline: none;
+}
+.structure-row:hover,
+.structure-row:focus-visible {
+  border-color: var(--da-color-border);
+  background: var(--da-color-hover);
+}
+.structure-row.selected {
+  border-color: var(--da-color-primary);
+  background: color-mix(in srgb, var(--da-color-primary) 12%, transparent);
+}
+.structure-chevron,
+.structure-chevron-spacer {
+  width: 20px;
+  flex: 0 0 20px;
+  text-align: center;
+}
+.structure-chevron {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--da-color-primary);
+  cursor: pointer;
+  font-size: 17px;
+}
+.structure-entry-icon {
+  width: 18px;
+  flex: 0 0 18px;
+  color: var(--da-color-primary);
+  text-align: center;
+}
+.structure-entry-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.structure-empty {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 6px;
+  min-height: 180px;
+  color: var(--da-color-text-secondary);
+}
+.structure-empty strong {
+  color: var(--da-color-text-primary);
+  font-size: 15px;
 }
 .workspace-header,
 .project-content {
@@ -1852,6 +2145,13 @@ button {
   }
 }
 @media (max-width: 760px) {
+  .structure-header {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .structure-header-actions {
+    justify-content: flex-start;
+  }
   .registered-header {
     align-items: start;
     flex-direction: column;

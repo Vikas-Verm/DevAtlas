@@ -9,6 +9,8 @@ describe('Electron preload bridge artifact', () => {
     expect(source).toContain("'workspace.selectFolder'");
     expect(source).toContain("'core.status'");
     expect(source).toContain('getCoreStatus');
+    expect(source).toContain("'workspace.discoverStructure'");
+    expect(source).toContain('discoverStructure');
     expect(main).toContain("'../preload/preload.cjs'");
     const compiled = new URL('../dist/preload/preload.cjs', import.meta.url);
     if (existsSync(compiled)) {

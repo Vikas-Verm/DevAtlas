@@ -29,16 +29,18 @@ Observed on the current macOS ARM64 host with Node `v20.19.0` (Node 24.15.0 was 
 | `pnpm install --frozen-lockfile` | PASS |
 | `pnpm --filter @devatlas/core-engine build` | PASS; native helper rebuilt |
 | `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 44 tests |
-| `pnpm check` | PASS; 104 tests total, exit 0 |
+| `pnpm check` | PASS; 106 tests total, exit 0 |
 | Electron smoke | NOT VERIFIED; launcher found no available loopback port in 5173–5192 |
 
-The 104-test total is 26 Python specification tests plus 78 TypeScript tests: 44 core-engine, 13 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. Native tests cover authorized nested discovery, deterministic ordering, parent relationships, empty projects, excluded/sensitive/generated entries, outside-root symlinks, scope errors, revoked grants and revocation during traversal. Existing Task #014 root-identity, replacement, sentinel and unsupported-helper tests remain in the core suite.
+The 106-test total is 26 Python specification tests plus 80 TypeScript tests: 44 core-engine, 14 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. Native tests cover authorized nested discovery, deterministic ordering, parent relationships, empty projects, excluded/sensitive/generated entries, outside-root symlinks, scope errors, revoked grants and revocation during traversal. Desktop tests cover the dedicated metadata-only view and allowlisted preload method. Existing Task #014 root-identity, replacement, sentinel and unsupported-helper tests remain in the core suite.
 
 Linux native execution and GitHub Actions were not observed here. Windows remains fail-closed through native-helper availability checks. A fresh committed checkout must be repeated after commit; previous clean-checkout attempts were blocked by unavailable npm registry access (`ENOTFOUND`), so that check is reported separately rather than claimed as passed.
 
-## Desktop acceptance
+## R1 UI correction and desktop acceptance
 
-Actual Electron UI acceptance is **NOT VERIFIED** because `pnpm dev:desktop` could not obtain a loopback port. The owner should launch with an available 5173–5192 port, connect a synthetic disposable project, select **Structure**, verify the Inspector tree, switch projects, disconnect, and confirm the structure action is unavailable for disconnected projects. Selecting an entry must display metadata only and must not open source content.
+The structure action now opens a dedicated central `PROJECT STRUCTURE` view. It has Back to Workspace, project/connection/observation status, actual file/directory/total counts, limit messaging, Refresh Structure, Expand all and Collapse all controls. Rows use folder/file indicators, 30px density, 18px directory indentation, basename ellipsis, keyboard focus/activation and selected/hover states. The right Inspector shows only the selected entry's name, type, complete relative path, extension, provenance and read-only status; absolute roots and source contents are not exposed. Refresh replaces the snapshot while retaining valid expansion and selection state; disconnect invalidates the view.
+
+Actual Electron UI acceptance and screenshots are **NOT VERIFIED** because `pnpm dev:desktop` could not obtain a loopback port in 5173–5192. The owner should launch with an available port, connect a synthetic disposable project, select **Structure**, exercise tree expansion, entry selection and refresh, then use Back to Workspace. Selecting an entry must display metadata only and must not open source content.
 
 ## Security and limitations
 
