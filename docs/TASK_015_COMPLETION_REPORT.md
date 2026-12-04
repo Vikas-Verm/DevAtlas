@@ -43,6 +43,7 @@ Observed on the current macOS ARM64 host with Node `v20.19.0` (Node 24.15.0 was 
 | `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 47 tests |
 | `pnpm check` | PASS; 109 tests total, exit 0 |
 | Electron smoke | NOT VERIFIED; launcher found no available loopback port in 5173–5192 |
+| Fresh detached worktree (`c246315`) install + `pnpm check` | PASS; 109 tests, exit 0 |
 
 The final 109-test total is 26 Python specification tests plus 83 TypeScript tests: 47 core-engine, 14 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. This reconciles the earlier report arithmetic; the prior 106 total was correct, R2 added two tests and R3 added one native-boundary test. Native tests now also cover deep-branch pruning in both sibling orders, `.DS_Store` exclusion at multiple levels, depth 8 discovery and invalid/excessive depth rejection. `pnpm check` completed with exit 0, including format, lint, typecheck, builds and all workspace test suites.
 
@@ -90,8 +91,9 @@ No merge to `dev` and no Task #016 work were performed. The final R3 commit and 
 
 ## R3 final handoff
 
-- Final implementation commit SHA: recorded after the R3 commit below.
-- Remote branch SHA: recorded after the R3 push below.
+- Final implementation commit SHA: `c2463154e6f52392206a35bb445c33f61825c286`.
+- Remote branch SHA at implementation push: `c2463154e6f52392206a35bb445c33f61825c286`.
+- This report update is committed separately after the implementation push.
 - CI status: not observed from this environment; no GitHub Actions result is claimed.
 - Linux native CI: NOT VERIFIED locally; the macOS ARM64 helper build and native tests passed.
-- Clean committed checkout: to be attempted after the R3 commit; registry access or runner availability may limit the result.
+- Clean committed checkout: PASS at `c246315`; install and full check exited 0.
