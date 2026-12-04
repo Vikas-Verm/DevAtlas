@@ -3,6 +3,7 @@ import {
   type WorkspaceSelectionRequest,
   type WorkspaceSessionManager,
   type ProjectObservationService,
+  type ProjectStructureService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -27,6 +28,7 @@ export interface WorkspaceIpcHandlers {
   disconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   reconnect(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   observe(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  discoverStructure(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
 
@@ -79,6 +81,7 @@ export function createWorkspaceIpcHandlers(
   trustedOrigin: (url: string) => boolean,
   observations?: ProjectObservationService,
   coreEngine?: CoreEngineStatusProvider,
+  structures?: ProjectStructureService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -125,6 +128,18 @@ export function createWorkspaceIpcHandlers(
       if (!validObservationInput(input))
         throw new Error('VALIDATION_ERROR: invalid observation request');
       return observations.observe(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
+    },
+    async discoverStructure(event, input) {
+      assertTrusted(event);
+      if (!structures) throw new Error('NOT_CONFIGURED: structure discovery unavailable');
+      if (!validObservationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid structure discovery request');
+      return structures.discover(
         input.grantId,
         manager.getSessionId(),
         input.workspaceId,

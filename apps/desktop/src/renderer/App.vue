@@ -39,6 +39,24 @@ interface ProjectObservation {
   limitReached?: string;
   errors: string[];
 }
+interface ProjectStructureSnapshot {
+  schemaVersion: string;
+  projectId: string;
+  observationId: string;
+  observedAt: string;
+  root: 'PROJECT_ROOT';
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
+  entries: Array<{
+    entryId: string;
+    relativePath: string;
+    kind: 'DIRECTORY' | 'FILE';
+    parentEntryId?: string;
+    extension?: string;
+  }>;
+  limits: { maxDepth: number; maxEntries: number };
+  limitReached?: string;
+  errors: string[];
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -70,6 +88,7 @@ const desktopAvailable = ref(false);
 const showAddProject = ref(false);
 const selectedProject = ref<ProjectSession | null>(null);
 const selectedObservation = ref<ProjectObservation | null>(null);
+const selectedStructure = ref<ProjectStructureSnapshot | null>(null);
 const isObserving = ref(false);
 const activeModuleId = ref('01');
 const moduleSearch = ref('');
@@ -98,6 +117,7 @@ const requiredBridgeMethods = [
   'disconnectProject',
   'reconnectProject',
   'observeProject',
+  'discoverStructure',
   'getCoreStatus',
 ] as const;
 const groupIcons: Record<NavigationGroup, string> = {
@@ -261,6 +281,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
   if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
   selectedProject.value = project;
   selectedObservation.value = null;
+  selectedStructure.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -280,6 +301,36 @@ async function observeProject(project: ProjectSession): Promise<void> {
       operationMessage.value = `${project.name} observed using read-only bounded access.`;
   } catch {
     operationError.value = 'The project observation could not be completed.';
+  } finally {
+    isObserving.value = false;
+  }
+}
+
+async function discoverStructure(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
+  selectedProject.value = project;
+  selectedObservation.value = null;
+  selectedStructure.value = null;
+  isObserving.value = true;
+  operationMessage.value = '';
+  operationError.value = '';
+  try {
+    const result = (await bridge.discoverStructure({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as ProjectStructureSnapshot;
+    selectedStructure.value = result;
+    if (result.status === 'COMPLETED')
+      operationMessage.value = `${project.name} structure discovered using metadata-only access.`;
+    else if (result.status === 'PARTIAL')
+      operationMessage.value =
+        'Structure discovery reached a configured limit; results are partial.';
+    else if (result.status === 'FAILED')
+      operationError.value = `Structure discovery failed: ${result.errors[0] ?? 'unknown error'}.`;
+  } catch {
+    operationError.value = 'The project structure could not be discovered.';
   } finally {
     isObserving.value = false;
   }
@@ -608,6 +659,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                             : 'Observe'
                         }}
                       </button>
+                      <button type="button" @click="discoverStructure(project)">Structure</button>
                       <button type="button" @click="disconnectProject(project)">Disconnect</button>
                     </div>
                     <div v-else class="project-actions">
@@ -659,8 +711,40 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             Limit: {{ selectedObservation.limitReached }}. Results are partial.
           </p>
         </template>
+        <template v-else-if="selectedProject && selectedStructure">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">
+            Structure {{ selectedStructure.status }} ·
+            {{ selectedStructure.entries.length }} entries
+          </p>
+          <dl class="observation-details">
+            <dt>Schema</dt>
+            <dd>{{ selectedStructure.schemaVersion }}</dd>
+            <dt>Root</dt>
+            <dd>Project root · read-only</dd>
+            <dt>Entries</dt>
+            <dd>{{ selectedStructure.entries.length }}</dd>
+            <dt>Limits</dt>
+            <dd>
+              Depth {{ selectedStructure.limits.maxDepth }} ·
+              {{ selectedStructure.limits.maxEntries }} entries
+            </dd>
+          </dl>
+          <p v-if="selectedStructure.limitReached" class="inspector-note">
+            Limit: {{ selectedStructure.limitReached }}. Results are partial.
+          </p>
+          <ul class="structure-tree" aria-label="Project structure">
+            <li v-for="entry in selectedStructure.entries" :key="entry.entryId">
+              <span aria-hidden="true">{{ entry.kind === 'DIRECTORY' ? '▾' : '•' }}</span>
+              <code>{{ entry.relativePath || '/' }}</code>
+            </li>
+          </ul>
+        </template>
         <p v-else>
-          Nothing selected. Choose Observe on an active project to inspect bounded evidence.
+          Nothing selected. Choose Observe or Structure on an active project to inspect bounded
+          evidence.
         </p>
       </aside>
     </div>
@@ -1651,6 +1735,26 @@ button {
 .observation-details dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.structure-tree {
+  display: grid;
+  gap: 4px;
+  max-height: 280px;
+  margin: 14px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: 12px;
+}
+.structure-tree li {
+  display: flex;
+  gap: 7px;
+  min-width: 0;
+  color: var(--da-color-text-secondary);
+}
+.structure-tree code {
+  overflow-wrap: anywhere;
+  color: var(--da-color-text-primary);
 }
 .inspector-status,
 .inspector-note {

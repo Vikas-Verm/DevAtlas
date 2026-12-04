@@ -10,6 +10,7 @@ export interface NativeWalkLimits {
   maxEntries: number;
   maxManifestBytes: number;
   maxTotalManifestBytes: number;
+  maxRecordBytes?: number;
 }
 
 export type NativeWalkRecord =
@@ -112,6 +113,11 @@ export async function walkNativeFilesystem(
     });
     const lines = createInterface({ input: child.stdout });
     for await (const line of lines) {
+      const recordBytes = Buffer.byteLength(line, 'utf8');
+      if (recordBytes > (limits.maxRecordBytes ?? 128 * 1024)) {
+        stop();
+        throw Object.assign(new Error('NATIVE_RECORD_SIZE'), { code: 'NATIVE_RECORD_SIZE' });
+      }
       if (signal?.aborted) throw Object.assign(new Error('CANCELLED'), { code: 'CANCELLED' });
       const record = parseRecord(line);
       if (record && !(await onRecord(record))) {
