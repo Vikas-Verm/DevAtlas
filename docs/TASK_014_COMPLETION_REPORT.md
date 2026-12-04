@@ -39,3 +39,5 @@ Manifest reads through an explicitly marked adapter now accept a maximum byte li
 - this report
 
 Owner testing uses synthetic disposable folders only. Do not use employer repositories. Do not interpret the test-only adapter marker as proof of OS containment. A fresh committed checkout could not complete dependency installation in this restricted environment because the npm registry was unavailable; offline install reported `ERR_PNPM_NO_OFFLINE_TARBALL`, so clean-checkout validation is NOT VERIFIED. Final commit SHA, remote SHA and CI status are supplied in the handoff.
+
+Implementation commit: `690ecab17dba9111cd19801a33eb66cf78cded19`. It was pushed to `origin/feature/DEVATLAS-014-secure-filesystem-access`. The final documentation-amendment SHA is supplied with the handoff; GitHub Actions status was not observed.
