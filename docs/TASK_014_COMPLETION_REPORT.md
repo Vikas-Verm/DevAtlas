@@ -64,6 +64,8 @@ Earlier Task #014 commits added the native adapter, build integration, ADR and P
 
 ## Clean checkout and CI
 
-A fresh committed worktree must be re-run after the final commit. In the earlier isolated clone, offline dependency installation failed with `ERR_PNPM_NO_OFFLINE_TARBALL`; network-backed clean-checkout validation was therefore unavailable at that time. GitHub Actions status was not observed from this environment. The final report handoff records the actual tested and remote SHAs; no CI success is claimed.
+The committed clone at `1f86ae05d4e5e176e8fb9d8704cbae1427af89b1` was created successfully. `pnpm install --frozen-lockfile` could not complete because the environment could not resolve `registry.npmjs.org` (`ENOTFOUND`); clean-checkout `pnpm check` is therefore **NOT VERIFIED**. The owner should repeat it with registry access.
+
+R2 implementation commit: `1f86ae05d4e5e176e8fb9d8704cbae1427af89b1`. The subsequent report-only commit and final remote branch SHA are recorded in the handoff after push. GitHub Actions status was not observed from this environment; no CI success is claimed.
 
 Owner review should first repeat `pnpm install --frozen-lockfile` and `pnpm check` on macOS ARM64, then verify the same native helper build and adversarial suite on Linux CI. Only after those checks should the bounded-observation gate be reconsidered for a stronger status. Arbitrary source reads and AST parsing remain blocked.
