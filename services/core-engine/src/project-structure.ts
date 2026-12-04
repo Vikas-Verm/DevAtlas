@@ -8,6 +8,8 @@ import {
 } from './native-secure-fs.js';
 
 export const PROJECT_STRUCTURE_SCHEMA_VERSION = '1.0';
+export const PROJECT_STRUCTURE_DEPTH_OPTIONS = [4, 8, 12] as const;
+export type ProjectStructureDepth = (typeof PROJECT_STRUCTURE_DEPTH_OPTIONS)[number];
 
 export interface StructureEntry {
   entryId: string;
@@ -38,7 +40,7 @@ export interface ProjectStructureLimits extends NativeWalkLimits {
 }
 
 const DEFAULT_STRUCTURE_LIMITS: ProjectStructureLimits = {
-  maxDepth: 4,
+  maxDepth: 8,
   maxEntries: 2000,
   maxManifestBytes: 64 * 1024,
   maxTotalManifestBytes: 512 * 1024,
@@ -69,6 +71,10 @@ function nativeErrorCode(error: unknown): string {
   return error instanceof Error ? error.message : 'STRUCTURE_DISCOVERY_FAILED';
 }
 
+function validRequestedDepth(value: number): value is ProjectStructureDepth {
+  return PROJECT_STRUCTURE_DEPTH_OPTIONS.includes(value as ProjectStructureDepth);
+}
+
 export class ProjectStructureService {
   public constructor(
     private readonly manager: WorkspaceSessionManager,
@@ -81,7 +87,9 @@ export class ProjectStructureService {
     workspaceId: string,
     projectId: string,
     signal?: AbortSignal,
+    requestedMaxDepth = this.limits.maxDepth,
   ): Promise<ProjectStructureSnapshot> {
+    const effectiveLimits = { ...this.limits, maxDepth: requestedMaxDepth };
     const observationId = randomUUID();
     const observedAt = new Date().toISOString();
     const snapshot: ProjectStructureSnapshot = {
@@ -92,11 +100,15 @@ export class ProjectStructureService {
       observedAt,
       root: 'PROJECT_ROOT',
       entries: [],
-      limits: { ...this.limits },
+      limits: effectiveLimits,
       status: 'FAILED',
       evidence: [],
       errors: [],
     };
+    if (!Number.isInteger(requestedMaxDepth) || !validRequestedDepth(requestedMaxDepth)) {
+      snapshot.errors.push('INVALID_STRUCTURE_DEPTH');
+      return snapshot;
+    }
     const authorization = this.manager.authorize(
       grantId,
       sessionId,
@@ -129,7 +141,7 @@ export class ProjectStructureService {
         snapshot.errors.push('ACCESS_REVOKED');
         return false;
       }
-      if (Date.now() - started >= this.limits.deadlineMs) {
+      if (Date.now() - started >= effectiveLimits.deadlineMs) {
         snapshot.status = 'PARTIAL';
         snapshot.limitReached = 'DEADLINE';
         return false;
@@ -149,7 +161,7 @@ export class ProjectStructureService {
       }
       snapshot.status = 'COMPLETED';
       const rootIdentity = `${rootStat.dev}:${rootStat.ino}`;
-      await walkNativeFilesystem(root, this.limits, signal, async (record) => {
+      await walkNativeFilesystem(root, effectiveLimits, signal, async (record) => {
         if (!checkAccess()) return false;
         if (record.kind === 'ROOT') {
           if (`${record.dev}:${record.ino}` !== rootIdentity) {

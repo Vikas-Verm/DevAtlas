@@ -1,4 +1,5 @@
 import {
+  PROJECT_STRUCTURE_DEPTH_OPTIONS,
   validateWorkspaceSelectionRequest,
   type WorkspaceSelectionRequest,
   type WorkspaceSessionManager,
@@ -74,6 +75,25 @@ function validObservationInput(
   );
 }
 
+function validStructureInput(
+  input: unknown,
+): input is { workspaceId: string; projectId: string; grantId: string; maxDepth: 4 | 8 | 12 } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const value = input as Record<string, unknown>;
+  return (
+    Object.keys(value).length === 4 &&
+    typeof value.workspaceId === 'string' &&
+    typeof value.projectId === 'string' &&
+    typeof value.grantId === 'string' &&
+    typeof value.maxDepth === 'number' &&
+    Number.isInteger(value.maxDepth) &&
+    PROJECT_STRUCTURE_DEPTH_OPTIONS.includes(value.maxDepth as 4 | 8 | 12) &&
+    value.workspaceId.length > 0 &&
+    value.projectId.length > 0 &&
+    value.grantId.length > 0
+  );
+}
+
 export function createWorkspaceIpcHandlers(
   manager: WorkspaceSessionManager,
   dialog: WorkspaceDialog,
@@ -137,13 +157,15 @@ export function createWorkspaceIpcHandlers(
     async discoverStructure(event, input) {
       assertTrusted(event);
       if (!structures) throw new Error('NOT_CONFIGURED: structure discovery unavailable');
-      if (!validObservationInput(input))
+      if (!validStructureInput(input))
         throw new Error('VALIDATION_ERROR: invalid structure discovery request');
       return structures.discover(
         input.grantId,
         manager.getSessionId(),
         input.workspaceId,
         input.projectId,
+        undefined,
+        input.maxDepth,
       );
     },
     coreStatus(event) {

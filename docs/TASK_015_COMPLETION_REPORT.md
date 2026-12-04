@@ -40,11 +40,11 @@ Observed on the current macOS ARM64 host with Node `v20.19.0` (Node 24.15.0 was 
 |---|---|
 | `pnpm install --frozen-lockfile` | PASS |
 | `pnpm --filter @devatlas/core-engine build` | PASS; native helper rebuilt |
-| `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 46 tests |
-| `pnpm check` | PASS; 108 tests total, exit 0 |
+| `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 47 tests |
+| `pnpm check` | PASS; 109 tests total, exit 0 |
 | Electron smoke | NOT VERIFIED; launcher found no available loopback port in 5173–5192 |
 
-The final 108-test total is 26 Python specification tests plus 82 TypeScript tests: 46 core-engine, 14 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. This reconciles the earlier report arithmetic; the prior 106 total was correct and R2 adds two tests. Native tests now also cover deep-branch pruning in both sibling orders and `.DS_Store` exclusion at multiple levels. `pnpm check` completed with exit 0, including format, lint, typecheck, builds and all workspace test suites.
+The final 109-test total is 26 Python specification tests plus 83 TypeScript tests: 47 core-engine, 14 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. This reconciles the earlier report arithmetic; the prior 106 total was correct, R2 added two tests and R3 added one native-boundary test. Native tests now also cover deep-branch pruning in both sibling orders, `.DS_Store` exclusion at multiple levels, depth 8 discovery and invalid/excessive depth rejection. `pnpm check` completed with exit 0, including format, lint, typecheck, builds and all workspace test suites.
 
 Linux native execution and GitHub Actions were not observed here. Windows remains fail-closed through native-helper availability checks. A fresh committed checkout must be repeated after commit; previous clean-checkout attempts were blocked by unavailable npm registry access (`ENOTFOUND`), so that check is reported separately rather than claimed as passed.
 
@@ -76,13 +76,22 @@ The native helper remains the trust boundary: descriptor-relative traversal, roo
 - `docs/learning/PHASE_2_015_PROJECT_STRUCTURE.md`
 - this report
 
-No merge to `dev` and no Task #016 work were performed. The final R2 commit and remote branch SHA are recorded in the final handoff below.
+## R3 focused correction
 
-## R2 final handoff
+R3 confirmed and corrected three issues:
 
-- Final implementation commit SHA: `9ed19515d2235684791f1fce3cae9b65e7eb92bb`.
-- Remote branch SHA at implementation push: `9ed19515d2235684791f1fce3cae9b65e7eb92bb`.
-- This report correction is committed separately after the implementation push so the branch tip remains auditable without force-pushing.
+1. The partial `MAX_DEPTH` notice now sits in a normal-flow `structure-main` row with automatic height, 10px padding, 13px text and 8px separation before the independently scrolling tree. Header, controls and summary remain fixed within the structure view. The CSS prevents the banner from shrinking and gives the tree only the remaining height. Actual Electron bounding-box verification was not available because the development launcher could not obtain a loopback port.
+2. Structure counts now exclude the synthetic `PROJECT_ROOT`: files count eligible file entries, directories count non-root directory entries, and total entries exclude the root. The root remains in the snapshot and visible tree. An empty project therefore reports `0 files · 0 directories · 0 total entries` while still rendering its root row. Observation counts already use the same root-excluded convention.
+3. Structure discovery accepts only depths `4` (Quick), `8` (Standard, default) and `12` (Deep). The renderer changes the pending selection without scanning; the selected depth is sent only when the user invokes Structure or Refresh Structure. IPC, `ProjectStructureService`, the Node wrapper and the C helper all validate the bounded values. Observe remains at depth 4. Root depth is 0; at depth 8 the synthetic `deep/l1/l2/l3/l4/l5/deepFile.js` is discovered.
+
+The existing 2,000-entry limit, 5-second deadline, manifest budgets, record/output bounds, cancellation, revocation, descriptor cleanup and metadata-only authorization were not increased or bypassed.
+
+No merge to `dev` and no Task #016 work were performed. The final R3 commit and remote branch SHA are recorded in the final handoff below.
+
+## R3 final handoff
+
+- Final implementation commit SHA: recorded after the R3 commit below.
+- Remote branch SHA: recorded after the R3 push below.
 - CI status: not observed from this environment; no GitHub Actions result is claimed.
 - Linux native CI: NOT VERIFIED locally; the macOS ARM64 helper build and native tests passed.
-- Clean committed checkout: to be attempted after the final commit; registry access or runner availability may limit the result.
+- Clean committed checkout: to be attempted after the R3 commit; registry access or runner availability may limit the result.

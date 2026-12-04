@@ -155,6 +155,40 @@ describe('bounded project structure discovery', () => {
       expect(snapshot.entries.map((entry) => entry.relativePath)).not.toContain(
         'deep/l1/l2/l3/l4/l5/deepFile.js',
       );
+
+      const deepSnapshot = await new ProjectStructureService(manager, {
+        maxDepth: 4,
+        maxEntries: 2000,
+        maxManifestBytes: 64 * 1024,
+        maxTotalManifestBytes: 512 * 1024,
+        deadlineMs: 5000,
+        maxRecordBytes: 128 * 1024,
+      }).discover(
+        project.grantId,
+        manager.getSessionId(),
+        project.workspaceId,
+        project.projectId,
+        undefined,
+        8,
+      );
+      expect(deepSnapshot.status).toBe('COMPLETED');
+      expect(deepSnapshot.entries.map((entry) => entry.relativePath)).toContain(
+        'deep/l1/l2/l3/l4/l5/deepFile.js',
+      );
+      expect(deepSnapshot.entries.map((entry) => entry.relativePath)).toContain('src');
+      expect(deepSnapshot.entries.map((entry) => entry.relativePath)).toContain('package.json');
+      expect(deepSnapshot.entries.map((entry) => entry.relativePath)).toContain('tests');
+
+      await expect(
+        new ProjectStructureService(manager).discover(
+          project.grantId,
+          manager.getSessionId(),
+          project.workspaceId,
+          project.projectId,
+          undefined,
+          6,
+        ),
+      ).resolves.toMatchObject({ status: 'FAILED', errors: ['INVALID_STRUCTURE_DEPTH'] });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

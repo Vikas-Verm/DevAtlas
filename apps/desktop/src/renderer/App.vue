@@ -38,6 +38,7 @@ interface ProjectObservation {
   completedAt: string;
   limitReached?: string;
   errors: string[];
+  limits: { maxDepth: number; maxEntries: number };
 }
 interface ProjectStructureSnapshot {
   schemaVersion: string;
@@ -90,6 +91,7 @@ const selectedProject = ref<ProjectSession | null>(null);
 const selectedObservation = ref<ProjectObservation | null>(null);
 const selectedStructure = ref<ProjectStructureSnapshot | null>(null);
 const selectedStructureEntryId = ref<string | null>(null);
+const structureDepthLimit = ref<4 | 8 | 12>(8);
 const expandedStructurePaths = ref(new Set<string>(['']));
 const isObserving = ref(false);
 const activeModuleId = ref('01');
@@ -159,7 +161,13 @@ const structureFileCount = computed(
   () => selectedStructure.value?.entries.filter((entry) => entry.kind === 'FILE').length ?? 0,
 );
 const structureDirectoryCount = computed(
-  () => selectedStructure.value?.entries.filter((entry) => entry.kind === 'DIRECTORY').length ?? 0,
+  () =>
+    selectedStructure.value?.entries.filter(
+      (entry) => entry.kind === 'DIRECTORY' && entry.relativePath !== '',
+    ).length ?? 0,
+);
+const structureEntryCount = computed(
+  () => selectedStructure.value?.entries.filter((entry) => entry.relativePath !== '').length ?? 0,
 );
 const selectedStructureEntry = computed(
   () =>
@@ -328,6 +336,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
       workspaceId: project.workspaceId,
       projectId: project.projectId,
       grantId: project.grantId,
+      maxDepth: structureDepthLimit.value,
     })) as ProjectObservation;
     selectedObservation.value = result;
     if (result.status === 'FAILED')
@@ -599,6 +608,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 </p>
               </div>
               <div class="structure-header-actions">
+                <label class="structure-depth-control">
+                  <span>Discovery depth</span>
+                  <select v-model.number="structureDepthLimit" aria-label="Discovery depth">
+                    <option :value="4">4 · Quick</option>
+                    <option :value="8">8 · Standard</option>
+                    <option :value="12">12 · Deep</option>
+                  </select>
+                </label>
                 <button type="button" class="secondary-action" @click="collapseAllStructure">
                   Collapse all
                 </button>
@@ -620,73 +637,78 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 ><strong>{{ structureFileCount }}</strong> files</span
               >
               <span
-                ><strong>{{ structureDirectoryCount }}</strong> directories, including root</span
+                ><strong>{{ structureDirectoryCount }}</strong> directories</span
               >
               <span
-                ><strong>{{ selectedStructure.entries.length }}</strong> total entries</span
+                ><strong>{{ structureEntryCount }}</strong> total entries</span
               >
               <span
                 >Depth ≤ {{ selectedStructure.limits.maxDepth }} · Entry limit
                 {{ selectedStructure.limits.maxEntries }}</span
               >
             </div>
-            <p v-if="selectedStructure.limitReached" class="structure-limitation" role="status">
-              Coverage is partial: {{ selectedStructure.limitReached }}. Entries beyond the
-              configured limit are not shown.
-            </p>
-            <div v-if="!selectedStructure.entries.length" class="structure-empty">
-              <strong>No structure entries available.</strong>
-              <span v-if="selectedStructure.status === 'FAILED'"
-                >The structure could not be read safely.</span
-              >
-              <span v-else>This project is empty or the result was cancelled.</span>
-            </div>
-            <div v-else class="structure-content">
-              <div class="structure-tree-panel" aria-label="Project structure tree">
-                <div
-                  v-for="entry in visibleStructureEntries"
-                  :key="entry.entryId"
-                  class="structure-row"
-                  :class="{ selected: selectedStructureEntryId === entry.entryId }"
-                  :style="{ paddingLeft: `${12 + structureDepth(entry.relativePath) * 18}px` }"
-                  :title="entry.relativePath || selectedProject.name"
-                  tabindex="0"
-                  role="button"
-                  @click="selectStructureEntry(entry.entryId)"
-                  @keydown.enter="selectStructureEntry(entry.entryId)"
-                  @keydown.space.prevent="selectStructureEntry(entry.entryId)"
+            <div
+              class="structure-main"
+              :class="{ 'has-limitation': selectedStructure.limitReached }"
+            >
+              <p v-if="selectedStructure.limitReached" class="structure-limitation" role="status">
+                Coverage is partial: {{ selectedStructure.limitReached }}. Entries beyond the
+                configured depth are not shown.
+              </p>
+              <div v-if="!selectedStructure.entries.length" class="structure-empty">
+                <strong>No structure entries available.</strong>
+                <span v-if="selectedStructure.status === 'FAILED'"
+                  >The structure could not be read safely.</span
                 >
-                  <button
-                    v-if="entry.kind === 'DIRECTORY'"
-                    type="button"
-                    class="structure-chevron"
-                    :aria-label="`${expandedStructurePaths.has(entry.relativePath) ? 'Collapse' : 'Expand'} ${structureBasename(entry.relativePath)}`"
-                    :aria-expanded="expandedStructurePaths.has(entry.relativePath)"
-                    @click.stop="toggleStructurePath(entry.relativePath)"
+                <span v-else>This project is empty or the result was cancelled.</span>
+              </div>
+              <div v-else class="structure-content">
+                <div class="structure-tree-panel" aria-label="Project structure tree">
+                  <div
+                    v-for="entry in visibleStructureEntries"
+                    :key="entry.entryId"
+                    class="structure-row"
+                    :class="{ selected: selectedStructureEntryId === entry.entryId }"
+                    :style="{ paddingLeft: `${12 + structureDepth(entry.relativePath) * 18}px` }"
+                    :title="entry.relativePath || selectedProject.name"
+                    tabindex="0"
+                    role="button"
+                    @click="selectStructureEntry(entry.entryId)"
+                    @keydown.enter="selectStructureEntry(entry.entryId)"
+                    @keydown.space.prevent="selectStructureEntry(entry.entryId)"
                   >
-                    <svg viewBox="0 0 16 16" aria-hidden="true">
-                      <path
-                        d="M5 3.5 9.5 8 5 12.5"
-                        :transform="
-                          expandedStructurePaths.has(entry.relativePath)
-                            ? 'rotate(90 8 8)'
-                            : undefined
-                        "
-                      />
-                    </svg>
-                  </button>
-                  <span v-else class="structure-chevron-spacer" aria-hidden="true"></span>
-                  <svg class="structure-entry-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
+                    <button
                       v-if="entry.kind === 'DIRECTORY'"
-                      d="M3.5 7.5h6l1.7 2H20a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-9.5a1 1 0 0 1 1-1Z"
-                      :class="{ open: expandedStructurePaths.has(entry.relativePath) }"
-                    />
-                    <path v-else d="M6 3.5h8l4 4v13H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm8 0v4h4" />
-                  </svg>
-                  <span class="structure-entry-name">{{
-                    structureBasename(entry.relativePath)
-                  }}</span>
+                      type="button"
+                      class="structure-chevron"
+                      :aria-label="`${expandedStructurePaths.has(entry.relativePath) ? 'Collapse' : 'Expand'} ${structureBasename(entry.relativePath)}`"
+                      :aria-expanded="expandedStructurePaths.has(entry.relativePath)"
+                      @click.stop="toggleStructurePath(entry.relativePath)"
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path
+                          d="M5 3.5 9.5 8 5 12.5"
+                          :transform="
+                            expandedStructurePaths.has(entry.relativePath)
+                              ? 'rotate(90 8 8)'
+                              : undefined
+                          "
+                        />
+                      </svg>
+                    </button>
+                    <span v-else class="structure-chevron-spacer" aria-hidden="true"></span>
+                    <svg class="structure-entry-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        v-if="entry.kind === 'DIRECTORY'"
+                        d="M3.5 7.5h6l1.7 2H20a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-9.5a1 1 0 0 1 1-1Z"
+                        :class="{ open: expandedStructurePaths.has(entry.relativePath) }"
+                      />
+                      <path v-else d="M6 3.5h8l4 4v13H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm8 0v4h4" />
+                    </svg>
+                    <span class="structure-entry-name">{{
+                      structureBasename(entry.relativePath)
+                    }}</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -908,6 +930,8 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             </dd>
             <dt>Git marker</dt>
             <dd>{{ selectedObservation.gitMarkerPresent ? 'Observed' : 'Not observed' }}</dd>
+            <dt>Depth limit</dt>
+            <dd>{{ selectedObservation.limits.maxDepth }}</dd>
           </dl>
           <p v-if="selectedObservation.limitReached" class="inspector-note">
             Limit: {{ selectedObservation.limitReached }}. Results are partial.
@@ -1405,8 +1429,30 @@ button {
 .structure-header-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: flex-end;
   gap: 6px;
+}
+.structure-depth-control {
+  display: grid;
+  gap: 3px;
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+  text-align: left;
+}
+.structure-depth-control select {
+  min-height: 30px;
+  padding: 0 26px 0 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+  font: inherit;
+  color-scheme: dark;
+}
+.structure-depth-control select:focus-visible {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 1px;
 }
 .structure-summary {
   display: flex;
@@ -1422,11 +1468,25 @@ button {
 }
 .structure-limitation {
   margin: 0;
-  padding: 8px 10px;
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 10px;
   border: 1px solid var(--da-color-primary);
   border-radius: var(--da-radius-sm);
   color: var(--da-color-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.structure-main {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  overflow: hidden;
+}
+.structure-main:not(.has-limitation) {
+  grid-template-rows: minmax(0, 1fr);
 }
 .structure-content {
   min-width: 0;

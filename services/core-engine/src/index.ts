@@ -2,8 +2,13 @@ import { resolve } from 'node:path';
 
 export { ManagedCoreEngineClient } from './managed-client.js';
 export type { CoreEngineLifecycle, CoreEngineStatus } from './managed-client.js';
-export { PROJECT_STRUCTURE_SCHEMA_VERSION, ProjectStructureService } from './project-structure.js';
+export {
+  PROJECT_STRUCTURE_DEPTH_OPTIONS,
+  PROJECT_STRUCTURE_SCHEMA_VERSION,
+  ProjectStructureService,
+} from './project-structure.js';
 export type {
+  ProjectStructureDepth,
   ProjectStructureLimits,
   ProjectStructureSnapshot,
   StructureEntry,

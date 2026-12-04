@@ -39,6 +39,7 @@ declare global {
         workspaceId: string;
         projectId: string;
         grantId: string;
+        maxDepth: 4 | 8 | 12;
       }) => Promise<unknown>;
     };
   }

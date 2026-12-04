@@ -24,6 +24,15 @@ typedef struct {
 
 static void emit_error(const char *code) { printf("E\t%s\n", code); fflush(stdout); }
 
+static int parse_nonnegative_int(const char *value, int *result) {
+  char *end = NULL;
+  errno = 0;
+  long parsed = strtol(value, &end, 10);
+  if (errno != 0 || end == value || *end != '\0' || parsed < 0 || parsed > INT_MAX) return -1;
+  *result = (int)parsed;
+  return 0;
+}
+
 static int unsafe_name(const char *name) {
   return name[0] == '\0' || strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
          strchr(name, '\t') != NULL || strchr(name, '\n') != NULL;
@@ -261,11 +270,14 @@ int main(int argc, char **argv) {
     return 2;
   }
   limits_t limits = {0};
-  limits.max_depth = atoi(argv[2]);
-  limits.max_entries = atoi(argv[3]);
+  if (parse_nonnegative_int(argv[2], &limits.max_depth) != 0 ||
+      parse_nonnegative_int(argv[3], &limits.max_entries) != 0) {
+    emit_error("INVALID_ARGUMENTS");
+    return 2;
+  }
   limits.max_manifest_bytes = (size_t)strtoull(argv[4], NULL, 10);
   limits.max_total_manifest_bytes = (size_t)strtoull(argv[5], NULL, 10);
-  if (limits.max_depth < 0 || limits.max_entries <= 0 || limits.max_manifest_bytes == 0 ||
+  if (limits.max_depth > 12 || limits.max_entries <= 0 || limits.max_manifest_bytes == 0 ||
       limits.max_total_manifest_bytes == 0) {
     emit_error("INVALID_ARGUMENTS");
     return 2;
