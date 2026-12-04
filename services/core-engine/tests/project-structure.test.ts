@@ -94,6 +94,9 @@ describe('bounded project structure discovery', () => {
       await mkdir(join(root, 'node_modules'), { recursive: true });
       await mkdir(join(root, 'dist'), { recursive: true });
       await writeFile(join(root, '.env'), 'SECRET=not-read');
+      await writeFile(join(root, '.DS_Store'), 'system metadata');
+      await mkdir(join(root, 'src'), { recursive: true });
+      await writeFile(join(root, 'src', '.DS_Store'), 'nested system metadata');
       await writeFile(join(outside, 'outside.ts'), 'outside');
       await symlink(join(outside, 'outside.ts'), join(root, 'outside.ts'));
       const { manager, project } = await registeredProject(root);
@@ -104,10 +107,83 @@ describe('bounded project structure discovery', () => {
         project.projectId,
       );
       expect(snapshot.status).toBe('COMPLETED');
-      expect(snapshot.entries.map((entry) => entry.relativePath)).toEqual(['']);
+      expect(snapshot.entries.map((entry) => entry.relativePath)).toEqual(['', 'src']);
     } finally {
       await rm(root, { recursive: true, force: true });
       await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('prunes a deep branch without terminating sibling discovery', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-structure-depth-before-'));
+    try {
+      await mkdir(join(root, 'deep', 'l1', 'l2', 'l3', 'l4', 'l5'), { recursive: true });
+      await writeFile(join(root, 'deep', 'l1', 'l2', 'l3', 'l4', 'l5', 'deepFile.js'), 'x');
+      await mkdir(join(root, 'src', 'controllers'), { recursive: true });
+      await writeFile(join(root, 'src', 'controllers', 'userController.js'), 'x');
+      await mkdir(join(root, 'tests'), { recursive: true });
+      await writeFile(join(root, 'tests', 'user.test.js'), 'x');
+      await writeFile(join(root, 'package.json'), '{}');
+      await writeFile(join(root, '.DS_Store'), 'system metadata');
+      const { manager, project } = await registeredProject(root);
+      const snapshot = await new ProjectStructureService(manager, {
+        maxDepth: 4,
+        maxEntries: 2000,
+        maxManifestBytes: 64 * 1024,
+        maxTotalManifestBytes: 512 * 1024,
+        deadlineMs: 5000,
+        maxRecordBytes: 128 * 1024,
+      }).discover(project.grantId, manager.getSessionId(), project.workspaceId, project.projectId);
+
+      expect(snapshot.status).toBe('PARTIAL');
+      expect(snapshot.limitReached).toBe('MAX_DEPTH');
+      expect(snapshot.entries.map((entry) => entry.relativePath)).toEqual([
+        '',
+        'deep',
+        'deep/l1',
+        'deep/l1/l2',
+        'deep/l1/l2/l3',
+        'deep/l1/l2/l3/l4',
+        'package.json',
+        'src',
+        'src/controllers',
+        'src/controllers/userController.js',
+        'tests',
+        'tests/user.test.js',
+      ]);
+      expect(snapshot.entries.map((entry) => entry.relativePath)).not.toContain('.DS_Store');
+      expect(snapshot.entries.map((entry) => entry.relativePath)).not.toContain(
+        'deep/l1/l2/l3/l4/l5/deepFile.js',
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('continues eligible siblings when the deep branch is encountered after them', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-structure-depth-after-'));
+    try {
+      await mkdir(join(root, 'src'), { recursive: true });
+      await writeFile(join(root, 'src', 'server.js'), 'x');
+      await mkdir(join(root, 'deep', 'l1', 'l2', 'l3', 'l4', 'l5'), { recursive: true });
+      await writeFile(join(root, 'deep', 'l1', 'l2', 'l3', 'l4', 'l5', 'deepFile.js'), 'x');
+      const { manager, project } = await registeredProject(root);
+      const snapshot = await new ProjectStructureService(manager, {
+        maxDepth: 4,
+        maxEntries: 2000,
+        maxManifestBytes: 64 * 1024,
+        maxTotalManifestBytes: 512 * 1024,
+        deadlineMs: 5000,
+        maxRecordBytes: 128 * 1024,
+      }).discover(project.grantId, manager.getSessionId(), project.workspaceId, project.projectId);
+
+      expect(snapshot.status).toBe('PARTIAL');
+      expect(snapshot.entries.map((entry) => entry.relativePath)).toContain('src/server.js');
+      expect(snapshot.entries.map((entry) => entry.relativePath)).not.toContain(
+        'deep/l1/l2/l3/l4/l5/deepFile.js',
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 

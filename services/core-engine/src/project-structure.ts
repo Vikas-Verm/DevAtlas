@@ -169,6 +169,18 @@ export class ProjectStructureService {
           }
           return true;
         }
+        if (record.kind === 'LIMIT') {
+          snapshot.status = 'PARTIAL';
+          snapshot.limitReached = record.code;
+          return true;
+        }
+        if (record.kind === 'ERROR') {
+          snapshot.status = 'FAILED';
+          snapshot.errors.push(record.code);
+          snapshot.entries = [];
+          snapshot.evidence = [];
+          return false;
+        }
         if (record.kind !== 'DIRECTORY' && record.kind !== 'FILE') return true;
         const relativePath = record.relativePath;
         if (!validRelativePath(relativePath) || seen.has(relativePath)) {

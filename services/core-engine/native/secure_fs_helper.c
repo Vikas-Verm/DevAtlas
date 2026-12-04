@@ -181,7 +181,8 @@ static int walk_directory(int dirfd, const char *relative, int depth, limits_t *
         strcmp(entry->d_name, ".cache") == 0 || strcmp(entry->d_name, ".vite") == 0 ||
         strcmp(entry->d_name, "__pycache__") == 0)
       continue;
-    if (strcmp(entry->d_name, ".env") == 0 || strncmp(entry->d_name, ".env.", 5) == 0 ||
+    if (strcmp(entry->d_name, ".DS_Store") == 0 || strcmp(entry->d_name, ".env") == 0 ||
+        strncmp(entry->d_name, ".env.", 5) == 0 ||
         strstr(entry->d_name, ".pem") != NULL || strstr(entry->d_name, ".key") != NULL)
       continue;
 
@@ -230,7 +231,7 @@ static int walk_directory(int dirfd, const char *relative, int depth, limits_t *
       fflush(stdout);
       int status = walk_directory(childfd, child_relative, depth + 1, limits);
       close(childfd);
-      if (status != 0) {
+      if (status < 0) {
         closedir(directory);
         return status;
       }

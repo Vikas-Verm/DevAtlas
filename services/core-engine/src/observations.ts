@@ -118,7 +118,13 @@ const excludedDirectories = new Set([
   '.vite',
   '__pycache__',
 ]);
-const excludedFiles = new Set(['.env', '.env.local', '.env.production', '.env.development']);
+const excludedFiles = new Set([
+  '.DS_Store',
+  '.env',
+  '.env.local',
+  '.env.production',
+  '.env.development',
+]);
 const languageByExtension: Record<string, string> = {
   '.ts': 'TypeScript',
   '.tsx': 'TypeScript',

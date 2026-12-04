@@ -20,6 +20,18 @@ The root is represented as `PROJECT_ROOT`; absolute canonical paths are not retu
 
 Configured limits are depth 4, 2,000 entries, 64 KiB per manifest, 512 KiB aggregate manifest content, 128 KiB per helper record and a 5-second deadline. Native helper stdout is consumed incrementally; helper stderr is bounded. Existing concurrency and descriptor cleanup controls remain in force.
 
+## R2 discovery correction
+
+The confirmed root cause was in `services/core-engine/native/secure_fs_helper.c`: `walk_directory()` returned immediately for every nonzero child status. A depth-limited child returns `1`, so a deep branch could terminate discovery of later siblings. The correction treats only negative child status as fatal and lets depth/entry-limit status continue through the parent directory. `ProjectStructureService` now consumes native `LIMIT` records, marks the snapshot `PARTIAL` and records the limit instead of silently reporting complete coverage. `.DS_Store` is excluded at every traversal level in the native helper and the existing observation policy.
+
+For the synthetic regression, root depth is `0` and the configured maximum directory depth is `4`. The before-correction eligible set was truncated at the deep branch. The corrected exact set is:
+
+`'', 'deep', 'deep/l1', 'deep/l1/l2', 'deep/l1/l2/l3', 'deep/l1/l2/l3/l4', 'package.json', 'src', 'src/controllers', 'src/controllers/userController.js', 'tests', 'tests/user.test.js'`
+
+The omitted `deep/l1/l2/l3/l4/l5/deepFile.js` is an intentional depth-limit omission; `package.json`, `src`, `tests` and their eligible descendants remain present. `.DS_Store` is absent from root and nested exact-set checks. The native helper emits these records, the TypeScript wrapper parses them incrementally, the snapshot validates parent IDs and sorting, and the renderer projects the validated flat set into an expandable tree without another filesystem read.
+
+The project explorer now opens the first directory level initially, uses inline accessible SVG chevrons and folder/file glyphs, retains 15px rows with 18px indentation, applies ellipsis/tooltips to basenames, adds subtle tree guides, and keeps the selected entry's complete relative path in the existing Inspector. Absolute canonical paths and source content remain excluded.
+
 ## Verification
 
 Observed on the current macOS ARM64 host with Node `v20.19.0` (Node 24.15.0 was not the active runtime), pnpm `11.25.0` and the local C compiler:
@@ -28,11 +40,11 @@ Observed on the current macOS ARM64 host with Node `v20.19.0` (Node 24.15.0 was 
 |---|---|
 | `pnpm install --frozen-lockfile` | PASS |
 | `pnpm --filter @devatlas/core-engine build` | PASS; native helper rebuilt |
-| `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 44 tests |
-| `pnpm check` | PASS; 106 tests total, exit 0 |
+| `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 46 tests |
+| `pnpm check` | PASS; 108 tests total, exit 0 |
 | Electron smoke | NOT VERIFIED; launcher found no available loopback port in 5173–5192 |
 
-The 106-test total is 26 Python specification tests plus 80 TypeScript tests: 44 core-engine, 14 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. Native tests cover authorized nested discovery, deterministic ordering, parent relationships, empty projects, excluded/sensitive/generated entries, outside-root symlinks, scope errors, revoked grants and revocation during traversal. Desktop tests cover the dedicated metadata-only view and allowlisted preload method. Existing Task #014 root-identity, replacement, sentinel and unsupported-helper tests remain in the core suite.
+The final 108-test total is 26 Python specification tests plus 82 TypeScript tests: 46 core-engine, 14 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. This reconciles the earlier report arithmetic; the prior 106 total was correct and R2 adds two tests. Native tests now also cover deep-branch pruning in both sibling orders and `.DS_Store` exclusion at multiple levels. `pnpm check` completed with exit 0, including format, lint, typecheck, builds and all workspace test suites.
 
 Linux native execution and GitHub Actions were not observed here. Windows remains fail-closed through native-helper availability checks. A fresh committed checkout must be repeated after commit; previous clean-checkout attempts were blocked by unavailable npm registry access (`ENOTFOUND`), so that check is reported separately rather than claimed as passed.
 
@@ -40,7 +52,7 @@ Linux native execution and GitHub Actions were not observed here. Windows remain
 
 The structure action now opens a dedicated central `PROJECT STRUCTURE` view. It has Back to Workspace, project/connection/observation status, actual file/directory/total counts, limit messaging, Refresh Structure, Expand all and Collapse all controls. Rows use folder/file indicators, 30px density, 18px directory indentation, basename ellipsis, keyboard focus/activation and selected/hover states. The right Inspector shows only the selected entry's name, type, complete relative path, extension, provenance and read-only status; absolute roots and source contents are not exposed. Refresh replaces the snapshot while retaining valid expansion and selection state; disconnect invalidates the view.
 
-Actual Electron UI acceptance and screenshots are **NOT VERIFIED** because `pnpm dev:desktop` could not obtain a loopback port in 5173–5192. The owner should launch with an available port, connect a synthetic disposable project, select **Structure**, exercise tree expansion, entry selection and refresh, then use Back to Workspace. Selecting an entry must display metadata only and must not open source content.
+Actual Electron UI acceptance and screenshots are **NOT VERIFIED** because the R2 smoke command exited with `No available loopback port in 5173-5192`. The owner should launch with an available port, connect a synthetic disposable project, select **Structure**, exercise tree expansion, entry selection and refresh, then use Back to Workspace. Selecting an entry must display metadata only and must not open source content.
 
 ## Security and limitations
 
@@ -64,4 +76,12 @@ The native helper remains the trust boundary: descriptor-relative traversal, roo
 - `docs/learning/PHASE_2_015_PROJECT_STRUCTURE.md`
 - this report
 
-The implementation commit is `23305d0f60e95835f82973280f52e756ded72a91`; the subsequent focused UI correction commit and final remote SHA are recorded in the final handoff. No merge to `dev` and no Task #016 work were performed.
+No merge to `dev` and no Task #016 work were performed. The final R2 commit and remote branch SHA are recorded in the final handoff below.
+
+## R2 final handoff
+
+- Final commit SHA: recorded after commit below.
+- Remote branch SHA: recorded after push below.
+- CI status: not observed from this environment; no GitHub Actions result is claimed.
+- Linux native CI: NOT VERIFIED locally; the macOS ARM64 helper build and native tests passed.
+- Clean committed checkout: to be attempted after the final commit; registry access or runner availability may limit the result.

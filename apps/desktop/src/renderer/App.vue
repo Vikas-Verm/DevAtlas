@@ -361,7 +361,10 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
     })) as ProjectStructureSnapshot;
     selectedStructure.value = result;
     if (resetTree) {
-      expandedStructurePaths.value = new Set(['']);
+      const firstLevelDirectories = result.entries
+        .filter((entry) => entry.kind === 'DIRECTORY' && !entry.relativePath.includes('/'))
+        .map((entry) => entry.relativePath);
+      expandedStructurePaths.value = new Set(['', ...firstLevelDirectories]);
       selectedStructureEntryId.value = null;
     } else {
       const directories = new Set(
@@ -661,12 +664,26 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     :aria-expanded="expandedStructurePaths.has(entry.relativePath)"
                     @click.stop="toggleStructurePath(entry.relativePath)"
                   >
-                    {{ expandedStructurePaths.has(entry.relativePath) ? '⌄' : '›' }}
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path
+                        d="M5 3.5 9.5 8 5 12.5"
+                        :transform="
+                          expandedStructurePaths.has(entry.relativePath)
+                            ? 'rotate(90 8 8)'
+                            : undefined
+                        "
+                      />
+                    </svg>
                   </button>
                   <span v-else class="structure-chevron-spacer" aria-hidden="true"></span>
-                  <span class="structure-entry-icon" aria-hidden="true">
-                    {{ entry.kind === 'DIRECTORY' ? '▰' : '▪' }}
-                  </span>
+                  <svg class="structure-entry-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      v-if="entry.kind === 'DIRECTORY'"
+                      d="M3.5 7.5h6l1.7 2H20a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-9.5a1 1 0 0 1 1-1Z"
+                      :class="{ open: expandedStructurePaths.has(entry.relativePath) }"
+                    />
+                    <path v-else d="M6 3.5h8l4 4v13H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Zm8 0v4h4" />
+                  </svg>
                   <span class="structure-entry-name">{{
                     structureBasename(entry.relativePath)
                   }}</span>
@@ -1419,6 +1436,7 @@ button {
 }
 .structure-tree-panel {
   min-width: 0;
+  width: min(100%, 900px);
   display: grid;
   align-content: start;
   gap: 2px;
@@ -1440,6 +1458,14 @@ button {
   font-size: 15px;
   line-height: 1.2;
   outline: none;
+  background-image: linear-gradient(
+    to right,
+    transparent 0,
+    transparent 28px,
+    color-mix(in srgb, var(--da-color-border) 55%, transparent) 28px,
+    color-mix(in srgb, var(--da-color-border) 55%, transparent) 29px,
+    transparent 29px
+  );
 }
 .structure-row:hover,
 .structure-row:focus-visible {
@@ -1463,13 +1489,29 @@ button {
   background: transparent;
   color: var(--da-color-primary);
   cursor: pointer;
-  font-size: 17px;
+}
+.structure-chevron svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 .structure-entry-icon {
   width: 18px;
+  height: 18px;
   flex: 0 0 18px;
   color: var(--da-color-primary);
-  text-align: center;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+.structure-entry-icon path.open {
+  fill: color-mix(in srgb, var(--da-color-primary) 22%, transparent);
 }
 .structure-entry-name {
   min-width: 0;
