@@ -195,6 +195,12 @@ function getDesktopBridge(): Window['devatlas'] | undefined {
     : undefined;
 }
 
+function sanitizedFailureCode(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const match = message.match(/\b[A-Z][A-Z0-9_]{2,63}\b/);
+  return match?.[0] ?? 'UNKNOWN_ERROR';
+}
+
 async function refreshWorkspace(): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge) return;
@@ -336,7 +342,6 @@ async function observeProject(project: ProjectSession): Promise<void> {
       workspaceId: project.workspaceId,
       projectId: project.projectId,
       grantId: project.grantId,
-      maxDepth: structureDepthLimit.value,
     })) as ProjectObservation;
     selectedObservation.value = result;
     if (result.status === 'FAILED')
@@ -346,8 +351,8 @@ async function observeProject(project: ProjectSession): Promise<void> {
         'Observation reached a configured resource limit; results are partial.';
     else if (result.status === 'COMPLETED')
       operationMessage.value = `${project.name} observed using read-only bounded access.`;
-  } catch {
-    operationError.value = 'The project observation could not be completed.';
+  } catch (error) {
+    operationError.value = `Observation failed (${sanitizedFailureCode(error)}). Check the project authorization and try again.`;
   } finally {
     isObserving.value = false;
   }
@@ -367,6 +372,7 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
       workspaceId: project.workspaceId,
       projectId: project.projectId,
       grantId: project.grantId,
+      maxDepth: structureDepthLimit.value,
     })) as ProjectStructureSnapshot;
     selectedStructure.value = result;
     if (resetTree) {
@@ -394,8 +400,8 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
         'Structure discovery reached a configured limit; results are partial.';
     else if (result.status === 'FAILED')
       operationError.value = `Structure discovery failed: ${result.errors[0] ?? 'unknown error'}.`;
-  } catch {
-    operationError.value = 'The project structure could not be discovered.';
+  } catch (error) {
+    operationError.value = `Structure discovery failed (${sanitizedFailureCode(error)}). Check the project authorization and try again.`;
   } finally {
     isObserving.value = false;
   }

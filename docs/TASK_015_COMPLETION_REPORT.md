@@ -97,3 +97,23 @@ No merge to `dev` and no Task #016 work were performed. The final R3 commit and 
 - CI status: not observed from this environment; no GitHub Actions result is claimed.
 - Linux native CI: NOT VERIFIED locally; the macOS ARM64 helper build and native tests passed.
 - Clean committed checkout: PASS at `c246315`; install and full check exited 0.
+
+## R4 runtime regression correction
+
+The owner-facing failure was reproduced and traced to `apps/desktop/src/renderer/App.vue`, not the native helper. R3 accidentally added `maxDepth` to the `observeProject` payload while leaving it out of the `discoverStructure` payload. `workspace-ipc.ts` correctly requires exactly the original three fields for Observe and exactly four fields, including a bounded depth, for Structure. Both calls therefore threw `VALIDATION_ERROR` before authorization/native traversal; the renderer catch blocks reduced that to the generic message “The project observation could not be completed.”
+
+The minimal correction removes `maxDepth` from Observe and sends the selected bounded depth only to Structure. Observe remains depth 4; Structure defaults to 8 and supports only 4, 8 and 12. Renderer catch diagnostics now expose only a sanitized uppercase error code with actionable guidance; no paths, tokens or source content are returned.
+
+Regression evidence includes a handler-level integration test using the actual `ProjectObservationService`, `ProjectStructureService`, native helper and canonical filesystem adapter. It verifies Observe and Structure succeed sequentially, Structure accepts depth 8, and a missing depth is rejected. The same test would fail against the R3 payload wiring because the Observe/Structure request contracts would not reach the services.
+
+R4 verification on the current macOS host used Node `v20.19.0` (Node 24.15.0 was not active) and pnpm `11.25.0`:
+
+| Command | Result |
+|---|---|
+| `pnpm --filter @devatlas/core-engine test -- --run` | PASS; 47 tests |
+| `pnpm --filter @devatlas/desktop test -- --run tests/workspace-ipc.test.ts` | PASS; 15 tests across the desktop suite |
+| `pnpm check` | PASS; 110 tests total, exit 0 |
+| Actual native helper Observe + Structure handler integration | PASS; both returned `COMPLETED` sequentially |
+| Electron runtime smoke | NOT VERIFIED; no available loopback port in 5173–5192 |
+
+The 110-test total is 26 Python specification tests plus 84 TypeScript tests: 47 core-engine, 15 desktop, 11 Express fixture, 3 contracts, 3 design tokens, 2 configuration and 3 module-registry tests. The native helper was rebuilt through the normal build workflow. No security limits or authorization checks were weakened.
