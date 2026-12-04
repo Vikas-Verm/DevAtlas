@@ -3,6 +3,8 @@ import { constants } from 'node:fs';
 import { lstat, open, opendir, readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { WorkspaceSessionManager } from './workspace.js';
+import { isDiscoveryDepth } from './discovery-policy.js';
+import { buildAdapterEvidence, type AdapterEvidence } from './language-framework-adapters.js';
 import { nativeHelperAvailable, walkNativeFilesystem } from './native-secure-fs.js';
 
 export type ObservationStatus = 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
@@ -37,6 +39,8 @@ export interface ProjectObservation {
   declaredFrameworks: string[];
   gitMarkerPresent: boolean;
   evidence: Array<{ kind: string; relativePath?: string; detail: string }>;
+  adapterEvidence: AdapterEvidence[];
+  extensionEvidence: Record<string, string[]>;
   limits: ObservationLimits;
   limitReached?: 'MAX_DEPTH' | 'MAX_ENTRIES' | 'MANIFEST_SIZE' | 'DEADLINE' | 'CONCURRENCY';
   errors: string[];
@@ -98,7 +102,7 @@ const defaultFilesystem: ObservationFilesystem = {
 };
 
 const DEFAULT_LIMITS: ObservationLimits = {
-  maxDepth: 4,
+  maxDepth: 8,
   maxEntries: 2000,
   maxManifestBytes: 64 * 1024,
   maxTotalManifestBytes: 512 * 1024,
@@ -182,6 +186,8 @@ function clearUntrustedEvidence(result: ProjectObservation): void {
   result.declaredFrameworks = [];
   result.gitMarkerPresent = false;
   result.evidence = [];
+  result.adapterEvidence = [];
+  result.extensionEvidence = {};
 }
 
 function parsePackageManifest(content: string): { frameworks: string[]; languages: string[] } {
@@ -232,7 +238,9 @@ export class ProjectObservationService {
     workspaceId: string,
     projectId: string,
     signal?: AbortSignal,
+    requestedMaxDepth = this.limits.maxDepth,
   ): Promise<ProjectObservation> {
+    const effectiveLimits = { ...this.limits, maxDepth: requestedMaxDepth };
     const startedAt = new Date().toISOString();
     const result: ProjectObservation = {
       observationId: randomUUID(),
@@ -248,9 +256,16 @@ export class ProjectObservationService {
       declaredFrameworks: [],
       gitMarkerPresent: false,
       evidence: [],
-      limits: { ...this.limits },
+      adapterEvidence: [],
+      extensionEvidence: {},
+      limits: effectiveLimits,
       errors: [],
     };
+    if (!isDiscoveryDepth(requestedMaxDepth)) {
+      result.errors.push('INVALID_OBSERVATION_DEPTH');
+      result.completedAt = new Date().toISOString();
+      return result;
+    }
     if (this.activeObservations >= (this.limits.maxConcurrent ?? 2)) {
       result.limitReached = 'CONCURRENCY';
       result.errors.push('OBSERVATION_CONCURRENCY_LIMIT');
@@ -265,6 +280,7 @@ export class ProjectObservationService {
         sessionId,
         workspaceId,
         projectId,
+        effectiveLimits,
         signal,
       );
     } finally {
@@ -278,6 +294,7 @@ export class ProjectObservationService {
     sessionId: string,
     workspaceId: string,
     projectId: string,
+    limits: ObservationLimits,
     signal?: AbortSignal,
   ): Promise<ProjectObservation> {
     const authorization = this.manager.authorize(
@@ -321,6 +338,7 @@ export class ProjectObservationService {
           sessionId,
           workspaceId,
           projectId,
+          limits,
           signal,
         );
       }
@@ -358,7 +376,7 @@ export class ProjectObservationService {
           result.errors.push('ACCESS_REVOKED');
           return false;
         }
-        if (Date.now() - started >= this.limits.deadlineMs) {
+        if (Date.now() - started >= limits.deadlineMs) {
           result.limitReached = 'DEADLINE';
           result.status = 'PARTIAL';
           return false;
@@ -380,7 +398,7 @@ export class ProjectObservationService {
       }
       const visit = async (directory: string, depth: number): Promise<void> => {
         if (!withinRoot(directory) || !checkAccess()) return;
-        if (depth > this.limits.maxDepth) {
+        if (depth > limits.maxDepth) {
           result.limitReached = 'MAX_DEPTH';
           result.status = 'PARTIAL';
           return;
@@ -388,7 +406,7 @@ export class ProjectObservationService {
         const entries = await this.filesystem.openDirectory(directory);
         for await (const entry of entries) {
           if (result.status === 'CANCELLED' || result.limitReached || !checkAccess()) return;
-          if (result.fileCount + result.directoryCount >= this.limits.maxEntries) {
+          if (result.fileCount + result.directoryCount >= limits.maxEntries) {
             result.limitReached = 'MAX_ENTRIES';
             result.status = 'PARTIAL';
             return;
@@ -425,6 +443,8 @@ export class ProjectObservationService {
           if (extension)
             result.extensionDistribution[extension] =
               (result.extensionDistribution[extension] ?? 0) + 1;
+          if (extension)
+            (result.extensionEvidence[extension] ??= []).push(relative(root, fullPath));
           const language = languageByExtension[extension];
           if (language) addUnique(result.languageHints, language);
           const relativePath = relative(root, fullPath);
@@ -462,7 +482,7 @@ export class ProjectObservationService {
             }
             let content: string;
             try {
-              const remainingBudget = this.limits.maxTotalManifestBytes - totalManifestBytes;
+              const remainingBudget = limits.maxTotalManifestBytes - totalManifestBytes;
               if (remainingBudget <= 0) {
                 result.limitReached = 'MANIFEST_SIZE';
                 result.status = 'PARTIAL';
@@ -470,7 +490,7 @@ export class ProjectObservationService {
               }
               content = await this.filesystem.readFileNoFollow(
                 fullPath,
-                Math.min(this.limits.maxManifestBytes, remainingBudget),
+                Math.min(limits.maxManifestBytes, remainingBudget),
               );
             } catch (error) {
               if (errorCode(error) === 'MANIFEST_SIZE') {
@@ -483,8 +503,8 @@ export class ProjectObservationService {
             if (!checkAccess()) return;
             const bytes = Buffer.byteLength(content);
             if (
-              bytes > this.limits.maxManifestBytes ||
-              totalManifestBytes + bytes > this.limits.maxTotalManifestBytes
+              bytes > limits.maxManifestBytes ||
+              totalManifestBytes + bytes > limits.maxTotalManifestBytes
             ) {
               result.limitReached = 'MANIFEST_SIZE';
               result.status = 'PARTIAL';
@@ -552,6 +572,7 @@ export class ProjectObservationService {
     sessionId: string,
     workspaceId: string,
     projectId: string,
+    limits: ObservationLimits,
     signal?: AbortSignal,
   ): Promise<ProjectObservation> {
     const started = Date.now();
@@ -574,7 +595,7 @@ export class ProjectObservationService {
         result.errors.push('ACCESS_REVOKED');
         return false;
       }
-      if (Date.now() - started >= this.limits.deadlineMs) {
+      if (Date.now() - started >= limits.deadlineMs) {
         result.limitReached = 'DEADLINE';
         result.status = 'PARTIAL';
         return false;
@@ -582,7 +603,7 @@ export class ProjectObservationService {
       return true;
     };
     try {
-      await walkNativeFilesystem(root, this.limits, signal, async (record) => {
+      await walkNativeFilesystem(root, limits, signal, async (record) => {
         if (!checkAccess()) return false;
         if (record.kind === 'ROOT') {
           if (`${record.dev}:${record.ino}` !== initialRootIdentity) {
@@ -599,6 +620,7 @@ export class ProjectObservationService {
           if (extension)
             result.extensionDistribution[extension] =
               (result.extensionDistribution[extension] ?? 0) + 1;
+          if (extension) (result.extensionEvidence[extension] ??= []).push(record.relativePath);
           const language = languageByExtension[extension];
           if (language) addUnique(result.languageHints, language);
         } else if (record.kind === 'GIT') {
@@ -617,8 +639,8 @@ export class ProjectObservationService {
         } else if (record.kind === 'MANIFEST') {
           const bytes = Buffer.byteLength(record.content);
           if (
-            bytes > this.limits.maxManifestBytes ||
-            totalManifestBytes + bytes > this.limits.maxTotalManifestBytes
+            bytes > limits.maxManifestBytes ||
+            totalManifestBytes + bytes > limits.maxTotalManifestBytes
           ) {
             result.limitReached = 'MANIFEST_SIZE';
             result.status = 'PARTIAL';
@@ -689,6 +711,11 @@ export class ProjectObservationService {
   }
 
   private finish(result: ProjectObservation): ProjectObservation {
+    result.adapterEvidence = buildAdapterEvidence(
+      result.projectId,
+      result.extensionEvidence,
+      result.manifests,
+    );
     result.completedAt = new Date().toISOString();
     return result;
   }

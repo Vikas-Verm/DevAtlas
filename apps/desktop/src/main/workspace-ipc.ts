@@ -1,5 +1,6 @@
 import {
   PROJECT_STRUCTURE_DEPTH_OPTIONS,
+  isDiscoveryDepth,
   validateWorkspaceSelectionRequest,
   type WorkspaceSelectionRequest,
   type WorkspaceSessionManager,
@@ -61,14 +62,15 @@ function validProjectInput(input: unknown): input is { workspaceId: string; proj
 
 function validObservationInput(
   input: unknown,
-): input is { workspaceId: string; projectId: string; grantId: string } {
+): input is { workspaceId: string; projectId: string; grantId: string; maxDepth?: 4 | 8 | 12 } {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
   const value = input as Record<string, unknown>;
   return (
-    Object.keys(value).length === 3 &&
+    (Object.keys(value).length === 3 || Object.keys(value).length === 4) &&
     typeof value.workspaceId === 'string' &&
     typeof value.projectId === 'string' &&
     typeof value.grantId === 'string' &&
+    (value.maxDepth === undefined || isDiscoveryDepth(value.maxDepth)) &&
     value.workspaceId.length > 0 &&
     value.projectId.length > 0 &&
     value.grantId.length > 0
@@ -152,6 +154,8 @@ export function createWorkspaceIpcHandlers(
         manager.getSessionId(),
         input.workspaceId,
         input.projectId,
+        undefined,
+        input.maxDepth,
       );
     },
     async discoverStructure(event, input) {

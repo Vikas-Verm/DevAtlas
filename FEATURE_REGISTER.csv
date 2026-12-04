@@ -20,8 +20,8 @@ id,module,requirement,priority,phase,status,acceptance_test,evidence
 1.19,Project connectivity and workspace,Workspace backup/restore,P0,1,PLANNED,,
 1.20,Project connectivity and workspace,Connection health,P0,1,PLANNED,,
 2.01,Self-learning project intelligence,Discover project structure,P0,2,IMPLEMENTED_UNVERIFIED,metadata-only native structure snapshot tests,docs/TASK_015_COMPLETION_REPORT.md;services/core-engine/tests/project-structure.test.ts
-2.02,Self-learning project intelligence,Detect languages,P0,2,PLANNED,,
-2.03,Self-learning project intelligence,Detect frameworks,P0,2,PLANNED,,
+2.02,Self-learning project intelligence,Detect languages,P0,2,IMPLEMENTED_UNVERIFIED,deterministic extension adapter evidence and native observation tests,services/core-engine/src/language-framework-adapters.ts;services/core-engine/tests/language-framework-adapters.test.ts
+2.03,Self-learning project intelligence,Detect frameworks,P0,2,IMPLEMENTED_UNVERIFIED,bounded manifest adapter evidence with explicit runtime-usage limitation,services/core-engine/src/language-framework-adapters.ts;services/core-engine/tests/language-framework-adapters.test.ts
 2.04,Self-learning project intelligence,AST analysis,P0,2,PLANNED,,
 2.05,Self-learning project intelligence,Semantic analysis,P0,2,PLANNED,,
 2.06,Self-learning project intelligence,Discover functions/classes,P0,2,PLANNED,,

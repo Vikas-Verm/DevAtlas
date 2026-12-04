@@ -2,14 +2,22 @@ import { randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
 import type { WorkspaceSessionManager } from './workspace.js';
 import {
+  DISCOVERY_DEPTH_OPTIONS,
+  isDiscoveryDepth,
+  type DiscoveryDepth,
+} from './discovery-policy.js';
+import {
   nativeHelperAvailable,
   walkNativeFilesystem,
   type NativeWalkLimits,
 } from './native-secure-fs.js';
 
+export { DISCOVERY_DEPTH_OPTIONS } from './discovery-policy.js';
+export type { DiscoveryDepth } from './discovery-policy.js';
+
 export const PROJECT_STRUCTURE_SCHEMA_VERSION = '1.0';
-export const PROJECT_STRUCTURE_DEPTH_OPTIONS = [4, 8, 12] as const;
-export type ProjectStructureDepth = (typeof PROJECT_STRUCTURE_DEPTH_OPTIONS)[number];
+export const PROJECT_STRUCTURE_DEPTH_OPTIONS = DISCOVERY_DEPTH_OPTIONS;
+export type ProjectStructureDepth = DiscoveryDepth;
 
 export interface StructureEntry {
   entryId: string;
@@ -71,10 +79,6 @@ function nativeErrorCode(error: unknown): string {
   return error instanceof Error ? error.message : 'STRUCTURE_DISCOVERY_FAILED';
 }
 
-function validRequestedDepth(value: number): value is ProjectStructureDepth {
-  return PROJECT_STRUCTURE_DEPTH_OPTIONS.includes(value as ProjectStructureDepth);
-}
-
 export class ProjectStructureService {
   public constructor(
     private readonly manager: WorkspaceSessionManager,
@@ -105,7 +109,7 @@ export class ProjectStructureService {
       evidence: [],
       errors: [],
     };
-    if (!Number.isInteger(requestedMaxDepth) || !validRequestedDepth(requestedMaxDepth)) {
+    if (!isDiscoveryDepth(requestedMaxDepth)) {
       snapshot.errors.push('INVALID_STRUCTURE_DEPTH');
       return snapshot;
     }
