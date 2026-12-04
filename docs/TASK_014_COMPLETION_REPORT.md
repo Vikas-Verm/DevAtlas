@@ -21,6 +21,7 @@ Manifest reads through an explicitly marked adapter now accept a maximum byte li
 - Full `pnpm check`: PASS, exit 0; 26 Python tests and 70 TypeScript tests = 96 total. Core-engine contributed 35 tests, including native traversal and explicit unsupported-adapter denial.
 - Electron smoke: NOT VERIFIED, exit 1; `scripts/dev_desktop_port.mjs` reported no available loopback port in 5173–5192. No GUI behavior is claimed.
 - `pnpm install --frozen-lockfile`: no dependency changes were made and the existing worktree lockfile was up to date. Native helper build passed with the local C compiler. Active runtime: Node `v20.19.0`, pnpm `11.25.0`, Python `3.14.4`, arm64; Node 24.15.0 was not active.
+- Fresh committed clone at `71b1f01`: checkout succeeded, but offline `pnpm install --frozen-lockfile` exited 1 with `ERR_PNPM_NO_OFFLINE_TARBALL`; network-backed clean-checkout validation was unavailable, so the clone's `pnpm check` is NOT VERIFIED.
 
 ## Gate decision
 
@@ -43,6 +44,6 @@ Manifest reads through an explicitly marked adapter now accept a maximum byte li
 - `PROJECT_STATUS.md`
 - this report
 
-Owner testing uses synthetic disposable folders only. Do not use employer repositories. Do not interpret the test-only adapter marker as proof of OS containment. The helper requires `cc`/clang on macOS or GCC/clang on Linux; the generated binary is ignored and must be rebuilt per platform. Fresh committed-checkout validation and Linux CI results are reported after the final push; arbitrary source indexing remains outside scope.
+Owner testing uses synthetic disposable folders only. Do not use employer repositories. Do not interpret the test-only adapter marker as proof of OS containment. The helper requires `cc`/clang on macOS or GCC/clang on Linux; the generated binary is ignored and must be rebuilt per platform. Electron smoke was attempted and is NOT VERIFIED because ports 5173–5192 were unavailable. Implementation commit: `71b1f01`; final documentation SHA and remote SHA are supplied in the handoff. Linux CI was not observed.
 
 Implementation commit: `690ecab17dba9111cd19801a33eb66cf78cded19`. It was pushed to `origin/feature/DEVATLAS-014-secure-filesystem-access`. The final documentation-amendment SHA is supplied with the handoff; GitHub Actions status was not observed.
