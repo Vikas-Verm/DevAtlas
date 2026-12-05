@@ -7,6 +7,7 @@ import {
   type ProjectObservationService,
   type ProjectStructureService,
   type SourceAnalysisService,
+  type DependencyAnalysisService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -34,6 +35,8 @@ export interface WorkspaceIpcHandlers {
   discoverStructure(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   authorizeSourceAnalysis(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   analyzeSymbols(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  authorizeDependencyAnalysis(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  analyzeDependencies(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
 
@@ -140,6 +143,7 @@ export function createWorkspaceIpcHandlers(
   coreEngine?: CoreEngineStatusProvider,
   structures?: ProjectStructureService,
   sourceAnalysis?: SourceAnalysisService,
+  dependencies?: DependencyAnalysisService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -226,6 +230,25 @@ export function createWorkspaceIpcHandlers(
       if (!validSourceAnalysisInput(input))
         throw new Error('VALIDATION_ERROR: invalid symbol analysis request');
       return sourceAnalysis.analyze(input.authorizationId, input.entryIds);
+    },
+    async authorizeDependencyAnalysis(event, input) {
+      assertTrusted(event);
+      if (!dependencies) throw new Error('NOT_CONFIGURED: dependency analysis unavailable');
+      if (!validSourceAuthorizationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid dependency analysis authorization request');
+      return dependencies.authorize(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
+    },
+    async analyzeDependencies(event, input) {
+      assertTrusted(event);
+      if (!dependencies) throw new Error('NOT_CONFIGURED: dependency analysis unavailable');
+      if (!validSourceAnalysisInput(input))
+        throw new Error('VALIDATION_ERROR: invalid dependency analysis request');
+      return dependencies.analyze(input.authorizationId, input.entryIds);
     },
     coreStatus(event) {
       assertTrusted(event);

@@ -93,6 +93,31 @@ interface SourceAnalysisResult {
   diagnostics: string[];
   limitations: string[];
 }
+interface DependencyRelationship {
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  relationshipType: 'IMPORT' | 'EXPORT' | 'COMMONJS_REQUIRE' | 'CALL_SITE';
+  dependencyTarget: string;
+  resolvedTarget?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  resolutionStatus: 'RESOLVED_INTERNAL' | 'EXTERNAL' | 'UNRESOLVED' | 'AMBIGUOUS';
+  detectionReason: string;
+  importedNames?: string[];
+  limitations: string[];
+}
+interface DependencyAnalysisResult {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+  relationships: DependencyRelationship[];
+  internalRelationshipCount: number;
+  externalDependencyCount: number;
+  unresolvedRelationshipCount: number;
+  analyzedFileCount: number;
+  rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
+  diagnostics: string[];
+  limitations: string[];
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -131,10 +156,15 @@ const expandedStructurePaths = ref(new Set<string>(['']));
 const symbolAnalysis = ref<SourceAnalysisResult | null>(null);
 const symbolAnalysisAuthorizationId = ref<string | null>(null);
 const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(null);
-const structureTab = ref<'structure' | 'symbols'>('structure');
+const selectedDependency = ref<DependencyRelationship | null>(null);
+const structureTab = ref<'structure' | 'symbols' | 'dependencies'>('structure');
 const symbolSearch = ref('');
 const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
 const isAnalyzingSymbols = ref(false);
+const dependencyAnalysis = ref<DependencyAnalysisResult | null>(null);
+const dependencyAnalysisAuthorizationId = ref<string | null>(null);
+const dependencySearch = ref('');
+const isAnalyzingDependencies = ref(false);
 const isObserving = ref(false);
 const activeModuleId = ref('01');
 const moduleSearch = ref('');
@@ -229,6 +259,16 @@ const visibleSymbols = computed(() => {
         (!query || `${symbol.name} ${symbol.relativePath}`.toLocaleLowerCase().includes(query)),
     );
 });
+const visibleDependencies = computed(() => {
+  const query = dependencySearch.value.trim().toLocaleLowerCase();
+  return (dependencyAnalysis.value?.relationships ?? []).filter((relationship) =>
+    !query
+      ? true
+      : `${relationship.relativeSourcePath} ${relationship.dependencyTarget} ${relationship.relationshipType}`
+          .toLocaleLowerCase()
+          .includes(query),
+  );
+});
 const symbolCounts = computed(() => {
   const symbols = (symbolAnalysis.value?.files ?? []).flatMap((file) => file.parser.symbols);
   return {
@@ -241,19 +281,25 @@ const symbolCounts = computed(() => {
 function symbolExplanation(symbol: SymbolEvidence): string {
   const facts = symbol.syntaxFacts;
   if (!facts) return 'Purpose not established by syntax analysis.';
-  const parts: string[] = [];
-  if (facts.explicitModifiers?.length)
-    parts.push(`${facts.explicitModifiers.join(' ')} declaration`);
-  else parts.push('Declaration');
-  if (facts.parameterCount !== undefined)
-    parts.push(`${facts.parameterCount} parameter${facts.parameterCount === 1 ? '' : 's'}`);
-  if (facts.enclosingClass) parts.push(`in ${facts.enclosingClass}`);
-  if (facts.emptyBody === true) parts.push('with an empty body');
-  else if (facts.returnCategories?.length)
-    parts.push(`with ${facts.returnCategories.join(' and ')} return syntax`);
-  else if (facts.hasBody === false) parts.push('without an available body');
-  else parts.push('with no established purpose');
-  return `${parts.join('. ')}.`;
+  const modifier = facts.explicitModifiers?.includes('export') ? 'exported ' : '';
+  const kind = symbol.kind.toLocaleLowerCase();
+  if (symbol.kind === 'CLASS') {
+    const count = facts.classMemberCount ?? 0;
+    return `The ${modifier}class ${symbol.name} has ${count} class member${count === 1 ? '' : 's'}.`;
+  }
+  const subject = `The ${modifier}${kind} ${symbol.name}`;
+  const owner = facts.enclosingClass ? ` belongs to the ${facts.enclosingClass} class.` : '.';
+  const parameters =
+    facts.parameterCount === undefined
+      ? ''
+      : ` It accepts ${facts.parameterCount} parameter${facts.parameterCount === 1 ? '' : 's'}.`;
+  if (facts.emptyBody === true) return `${subject}${owner}${parameters} It has an empty body.`;
+  if (facts.returnCategories?.length) {
+    const labels = facts.returnCategories.map((category) => category.replaceAll('-', ' '));
+    return `${subject}${owner}${parameters} It contains return syntax categorized as ${labels.join(' and ')}.`;
+  }
+  if (facts.hasBody === false) return `${subject}${owner}${parameters} Its body is not available.`;
+  return `${subject}${owner}${parameters} Purpose not established by syntax analysis.`;
 }
 onMounted(async () => {
   const bridge = getDesktopBridge();
@@ -303,6 +349,7 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
     selectedStructure.value = null;
     selectedStructureEntryId.value = null;
     selectedSymbol.value = null;
+    selectedDependency.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -416,6 +463,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
   selectedStructure.value = null;
   selectedStructureEntryId.value = null;
   selectedSymbol.value = null;
+  selectedDependency.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -450,6 +498,9 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   isObserving.value = true;
   structureTab.value = 'structure';
   selectedSymbol.value = null;
+  selectedDependency.value = null;
+  dependencyAnalysis.value = null;
+  dependencyAnalysisAuthorizationId.value = null;
   operationMessage.value = '';
   operationError.value = '';
   try {
@@ -463,6 +514,9 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
     symbolAnalysis.value = null;
     symbolAnalysisAuthorizationId.value = null;
     selectedSymbol.value = null;
+    dependencyAnalysis.value = null;
+    dependencyAnalysisAuthorizationId.value = null;
+    selectedDependency.value = null;
     if (resetTree) {
       const firstLevelDirectories = result.entries
         .filter((entry) => entry.kind === 'DIRECTORY' && !entry.relativePath.includes('/'))
@@ -558,6 +612,72 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
   }
 }
 
+async function analyzeDependencies(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (
+    !bridge ||
+    typeof bridge.authorizeDependencyAnalysis !== 'function' ||
+    typeof bridge.analyzeDependencies !== 'function' ||
+    project.sessionState !== 'ACTIVE' ||
+    isAnalyzingDependencies.value
+  ) {
+    operationMessage.value = 'Dependency analysis is unavailable in this desktop build.';
+    return;
+  }
+  isAnalyzingDependencies.value = true;
+  operationError.value = '';
+  operationMessage.value = 'Requesting explicit dependency-analysis authorization…';
+  try {
+    const authorized = (await bridge.authorizeDependencyAnalysis({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as {
+      status: string;
+      authorization?: { authorizationId: string; entryIds: string[] };
+      errors?: string[];
+    };
+    if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
+      dependencyAnalysis.value = {
+        status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
+        relationships: [],
+        internalRelationshipCount: 0,
+        externalDependencyCount: 0,
+        unresolvedRelationshipCount: 0,
+        analyzedFileCount: 0,
+        rejectedEntries: [],
+        diagnostics: authorized.errors ?? ['DEPENDENCY_ANALYSIS_UNAVAILABLE'],
+        limitations: ['Dependency analysis requires explicit authorization.'],
+      };
+      operationMessage.value = 'Dependency analysis is unavailable for this project.';
+      return;
+    }
+    dependencyAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
+    structureTab.value = 'dependencies';
+    dependencyAnalysis.value = null;
+    dependencyAnalysis.value = (await bridge.analyzeDependencies({
+      authorizationId: authorized.authorization.authorizationId,
+      entryIds: authorized.authorization.entryIds,
+    })) as DependencyAnalysisResult;
+    operationMessage.value = `Dependency evidence ${dependencyAnalysis.value.status.toLocaleLowerCase()}.`;
+  } catch (error) {
+    dependencyAnalysis.value = {
+      status: 'FAILED',
+      relationships: [],
+      internalRelationshipCount: 0,
+      externalDependencyCount: 0,
+      unresolvedRelationshipCount: 0,
+      analyzedFileCount: 0,
+      rejectedEntries: [],
+      diagnostics: [sanitizedFailureCode(error)],
+      limitations: [],
+    };
+    operationError.value = `Dependency analysis failed (${sanitizedFailureCode(error)}).`;
+  } finally {
+    isAnalyzingDependencies.value = false;
+  }
+}
+
 function toggleStructurePath(relativePath: string): void {
   const next = new Set(expandedStructurePaths.value);
   if (next.has(relativePath)) next.delete(relativePath);
@@ -577,6 +697,7 @@ function structureDepth(relativePath: string): number {
 function selectStructureEntry(entryId: string): void {
   selectedStructureEntryId.value = entryId;
   selectedSymbol.value = null;
+  selectedDependency.value = null;
 }
 
 function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
@@ -584,6 +705,12 @@ function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
   selectedStructureEntryId.value =
     selectedStructure.value?.entries.find((entry) => entry.relativePath === symbol.relativePath)
       ?.entryId ?? null;
+  selectedDependency.value = null;
+}
+
+function selectDependency(relationship: DependencyRelationship): void {
+  selectedDependency.value = relationship;
+  selectedSymbol.value = null;
 }
 
 function expandAllStructure(): void {
@@ -602,6 +729,7 @@ function backToWorkspace(): void {
   selectedStructure.value = null;
   selectedStructureEntryId.value = null;
   selectedSymbol.value = null;
+  selectedDependency.value = null;
   expandedStructurePaths.value = new Set(['']);
   symbolAnalysis.value = null;
   symbolAnalysisAuthorizationId.value = null;
@@ -806,6 +934,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >
                   {{ isAnalyzingSymbols ? 'Analyzing…' : 'Analyze symbols' }}
                 </button>
+                <button
+                  type="button"
+                  class="secondary-action"
+                  :disabled="isAnalyzingDependencies"
+                  @click="analyzeDependencies(selectedProject)"
+                >
+                  {{ isAnalyzingDependencies ? 'Analyzing…' : 'Analyze dependencies' }}
+                </button>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -842,6 +978,18 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 @click="structureTab = 'symbols'"
               >
                 Symbols
+              </button>
+              <button
+                v-if="
+                  dependencyAnalysis || dependencyAnalysisAuthorizationId || isAnalyzingDependencies
+                "
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'dependencies'"
+                :class="{ active: structureTab === 'dependencies' }"
+                @click="structureTab = 'dependencies'"
+              >
+                Dependencies
               </button>
             </div>
             <div
@@ -960,6 +1108,90 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </p>
                   </div>
                   <p v-else class="inspector-note">No symbol evidence loaded.</p>
+                </section>
+                <section
+                  v-else-if="structureTab === 'dependencies'"
+                  class="dependency-panel"
+                  aria-label="Dependency explorer"
+                >
+                  <div class="symbol-panel-header">
+                    <div>
+                      <strong>Dependencies</strong>
+                      <span v-if="dependencyAnalysis"> · {{ dependencyAnalysis.status }}</span>
+                      <span v-else> · explicit source-analysis authorization required</span>
+                    </div>
+                    <div class="symbol-filters">
+                      <input
+                        v-model="dependencySearch"
+                        aria-label="Search dependencies"
+                        placeholder="Search dependencies"
+                      />
+                      <button
+                        type="button"
+                        class="primary-action"
+                        :disabled="isAnalyzingDependencies"
+                        @click="analyzeDependencies(selectedProject)"
+                      >
+                        {{ isAnalyzingDependencies ? 'Analyzing…' : 'Reanalyze' }}
+                      </button>
+                    </div>
+                  </div>
+                  <p class="symbol-description">
+                    Static imports, exports, package references and syntactic call-site evidence.
+                  </p>
+                  <p v-if="dependencyAnalysis" class="symbol-summary">
+                    {{ dependencyAnalysis.internalRelationshipCount }} internal ·
+                    {{ dependencyAnalysis.externalDependencyCount }} external ·
+                    {{ dependencyAnalysis.unresolvedRelationshipCount }} unresolved ·
+                    {{ visibleDependencies.length }} shown
+                  </p>
+                  <p v-if="isAnalyzingDependencies" class="inspector-note" role="status">
+                    Acquiring authorized source bytes and resolving bounded snapshot paths…
+                  </p>
+                  <p v-if="dependencyAnalysis?.diagnostics.length" class="inspector-note">
+                    {{ dependencyAnalysis.diagnostics.join(', ') }}
+                  </p>
+                  <div
+                    v-if="dependencyAnalysis"
+                    class="symbol-table"
+                    role="table"
+                    aria-label="Dependencies"
+                  >
+                    <div class="symbol-table-head dependency-table-head" role="row">
+                      <span role="columnheader">Source</span>
+                      <span role="columnheader">Type</span>
+                      <span role="columnheader">Target</span>
+                      <span role="columnheader">Status</span>
+                    </div>
+                    <div class="symbol-list">
+                      <button
+                        v-for="relationship in visibleDependencies"
+                        :key="`${relationship.relativeSourcePath}:${relationship.sourceLocation.startOffset}:${relationship.relationshipType}:${relationship.dependencyTarget}`"
+                        type="button"
+                        class="symbol-row"
+                        :class="{ selected: selectedDependency === relationship }"
+                        :title="`${relationship.relativeSourcePath} → ${relationship.dependencyTarget}`"
+                        @click="selectDependency(relationship)"
+                      >
+                        <span class="symbol-cell symbol-file">{{
+                          relationship.relativeSourcePath
+                        }}</span>
+                        <span class="symbol-cell">{{ relationship.relationshipType }}</span>
+                        <span class="symbol-cell symbol-file">
+                          {{ relationship.resolvedTarget ?? relationship.dependencyTarget }}
+                        </span>
+                        <span class="symbol-cell">{{ relationship.resolutionStatus }}</span>
+                      </button>
+                      <p v-if="!visibleDependencies.length" class="inspector-note">
+                        No matching dependency relationships.
+                      </p>
+                    </div>
+                    <p class="symbol-match-count" role="status">
+                      Showing {{ visibleDependencies.length }} of
+                      {{ dependencyAnalysis.relationships.length }} relationships
+                    </p>
+                  </div>
+                  <p v-else class="inspector-note">No dependency evidence loaded.</p>
                 </section>
                 <div v-else class="structure-tree-panel" aria-label="Project structure tree">
                   <div
@@ -1245,6 +1477,36 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               </li>
             </ul>
           </section>
+        </template>
+        <template v-else-if="selectedProject && selectedStructure && selectedDependency">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">Static dependency evidence</p>
+          <dl class="observation-details">
+            <dt>Relationship</dt>
+            <dd>{{ selectedDependency.relationshipType }}</dd>
+            <dt>Source</dt>
+            <dd>{{ selectedDependency.relativeSourcePath }}</dd>
+            <dt>Target</dt>
+            <dd>
+              {{ selectedDependency.resolvedTarget ?? selectedDependency.dependencyTarget }}
+            </dd>
+            <dt>Status</dt>
+            <dd>{{ selectedDependency.resolutionStatus }}</dd>
+            <dt>Location</dt>
+            <dd>
+              {{ selectedDependency.sourceLocation.startLine }}:{{
+                selectedDependency.sourceLocation.startColumn
+              }}
+            </dd>
+            <dt>Revision</dt>
+            <dd>{{ selectedDependency.sourceRevision }}</dd>
+            <dt>Reason</dt>
+            <dd>{{ selectedDependency.detectionReason }}</dd>
+            <dt>Access</dt>
+            <dd>Read-only · source content not exposed</dd>
+          </dl>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedSymbol">
           <p>
@@ -1863,7 +2125,8 @@ button {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.symbol-panel {
+.symbol-panel,
+.dependency-panel {
   width: 100%;
   min-width: 0;
   min-height: 0;

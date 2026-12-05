@@ -32,6 +32,14 @@ Blockers/limitations: GitHub reports `dev` as the default branch rather than int
 
 Next approved implementation step: Task #017 parser and symbol extraction on a narrowly scoped syntax-only boundary. Task #017 is authorized on its feature branch; connected arbitrary source parsing remains blocked by the existing ADR-0045 security gate and Tasks #018–#023 remain planned and unauthorized.
 
+### DEVATLAS-018 — dependency relationships (authorized)
+
+Task #018 is authorized on `feature/DEVATLAS-018-dependency-relationships` for feature IDs 2.07–2.10.
+The bounded implementation uses existing explicit source authorization, validated snapshot entry IDs,
+native source acquisition and parser workers for deterministic import/export, internal/external,
+CommonJS and syntactic call-site evidence. Semantic analysis, runtime graphs and Task #019 remain
+out of scope.
+
 ### DEVATLAS-016 — language and framework adapters (authorized)
 
 - Baseline: Task #015/R4 merged into `origin/dev` at `eb5dc7e2949da1efc8fedc905d527ef0bc8f3b99`; branch `feature/DEVATLAS-016-language-framework-adapters` created from that merge.
