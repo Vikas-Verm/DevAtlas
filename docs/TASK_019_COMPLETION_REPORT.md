@@ -53,9 +53,17 @@ cancellation and stale-result handling remain delegated to the existing source-a
   Express route/middleware/controller/service/TSX evidence and revocation behavior.
 - Targeted desktop tests: **16 passed** across 4 files, including trusted application IPC request
   construction and handler integration.
-- Full `pnpm check`, clean-checkout validation, Linux CI and interactive Electron application-tab
-  acceptance are pending final handoff and will be recorded with actual results; unavailable checks
-  will be marked **NOT VERIFIED**.
+- Full `pnpm check`: **exit 0**, with the preserved suites plus new coverage totaling **129 tests**:
+  Python 26, configuration 2, design tokens 3, contracts 3, module registry 3, Express fixture 11,
+  core engine 65 and desktop 16.
+- Fresh committed worktree at `39a7541`: `pnpm install --frozen-lockfile` exit 0 and `pnpm check`
+  exit 0 with the same 129-test result.
+- Electron smoke: **verified**. A fresh disposable user-data directory launched the app and reported
+  `coreState: "READY"` with `authorizeApplicationAnalysis` and `analyzeApplication` exposed. This
+  was a bridge/readiness smoke, not full interactive Application-tab acceptance.
+- Interactive Electron application-tab acceptance: **NOT VERIFIED** in this environment.
+- Linux native CI: **NOT OBSERVED**; no new CI success is claimed.
+- Node.js 20.19.0 was observed; requested Node.js 24.15.0 was unavailable. pnpm 11.25.0 was used.
 
 ## Owner testing
 
@@ -76,5 +84,5 @@ owner exercises.
 ## Handoff
 
 Task #020, runtime tracing, database discovery, Neo4j, vectors, RAG, AI, Jira and unrelated UI work
-are not included. Final implementation SHA, remote SHA, clean-checkout result and observed CI status
-will be recorded after validation and publication.
+are not included. Implementation commit: `39a7541`; the clean-checkout validation was performed at
+that SHA. Final report/publication SHAs will be appended after branch push.
