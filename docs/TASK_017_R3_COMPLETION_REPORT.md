@@ -56,5 +56,6 @@ Repeat at 1280×800 and 1440×900, and verify only the tree/table body scrolls.
 
 ## Handoff
 
-- R3 code is ready for commit and push on the existing feature branch.
+- R3 implementation commit and remote SHA at implementation push: `b70b6a3`.
+- The branch remains on `feature/DEVATLAS-017-r1-secure-source-symbol-explorer`.
 - No merge into `dev` and no Task #018 work were performed.
