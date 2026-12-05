@@ -85,4 +85,12 @@ owner exercises.
 
 Task #020, runtime tracing, database discovery, Neo4j, vectors, RAG, AI, Jira and unrelated UI work
 are not included. Implementation commit: `39a7541`; the clean-checkout validation was performed at
-that SHA. Final report/publication SHAs will be appended after branch push.
+that SHA.
+
+## Publication
+
+- Implementation SHA: `39a7541`.
+- Push command: `git push origin feature/DEVATLAS-019-application-discovery` — **succeeded**.
+- Remote branch tip accepted by that push: `03749c555ff3f92d8de184a0152ad8cd7d5b1a5a`.
+- GitHub Actions: **NOT OBSERVED**.
+- No merge into `dev` was performed and Task #020 was not started.
