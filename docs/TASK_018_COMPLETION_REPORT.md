@@ -74,3 +74,9 @@ included. Implementation commit: `f41cbd89e857b062176e103c3e7a8027bf2885a`.
 
 Remote branch SHA and push verification are recorded below after publication. Owner review is
 required before marking feature IDs 2.07–2.10 implemented or promoting the branch.
+
+## Publication
+
+- Push command: `git push origin feature/DEVATLAS-018-dependency-relationships` — **succeeded**.
+- Remote branch tip accepted by that push: `581245265803809f590e3b5206064800a2045c1d`.
+- No merge into `dev` was performed. GitHub Actions status: **NOT OBSERVED**.
