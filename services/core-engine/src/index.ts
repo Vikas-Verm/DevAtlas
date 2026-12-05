@@ -26,7 +26,19 @@ export type {
   SourceSpan,
   SymbolEvidence,
   SymbolKind,
+  DependencySyntaxEvidence,
+  DependencySyntaxKind,
 } from './parser-adapters.js';
+export {
+  DEPENDENCY_ANALYSIS_SCHEMA_VERSION,
+  DependencyAnalysisService,
+} from './dependency-analysis.js';
+export type {
+  DependencyAnalysisAuthorization,
+  DependencyAnalysisResult,
+  DependencyRelationship,
+  DependencyResolutionStatus,
+} from './dependency-analysis.js';
 export {
   SOURCE_ANALYSIS_SCHEMA_VERSION,
   SourceAnalysisService,

@@ -48,6 +48,15 @@ declare global {
         grantId: string;
       }) => Promise<unknown>;
       analyzeSymbols: (input: { authorizationId: string; entryIds: string[] }) => Promise<unknown>;
+      authorizeDependencyAnalysis: (input: {
+        workspaceId: string;
+        projectId: string;
+        grantId: string;
+      }) => Promise<unknown>;
+      analyzeDependencies: (input: {
+        authorizationId: string;
+        entryIds: string[];
+      }) => Promise<unknown>;
     };
   }
 }

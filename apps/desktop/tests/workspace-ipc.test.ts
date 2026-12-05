@@ -6,6 +6,7 @@ import {
   ProjectObservationService,
   ProjectStructureService,
   SourceAnalysisService,
+  DependencyAnalysisService,
   WorkspaceSessionManager,
   type DirectoryAdapter,
 } from '@devatlas/core-engine';
@@ -14,6 +15,7 @@ import {
   isTrustedRendererOrigin,
   type WorkspaceIpcEvent,
 } from '../src/main/workspace-ipc.js';
+import { buildDependencyAnalysisRequest } from '../src/renderer/dependency-contract.js';
 
 function event(url = 'file:///apps/desktop/index.html'): WorkspaceIpcEvent {
   const frame = { url };
@@ -191,6 +193,7 @@ describe('workspace IPC boundary', () => {
         undefined,
         structures,
         new SourceAnalysisService(session, structures),
+        new DependencyAnalysisService(new SourceAnalysisService(session, structures)),
       );
       const input = {
         workspaceId: registered.project.workspaceId,
@@ -221,6 +224,27 @@ describe('workspace IPC boundary', () => {
       ).resolves.toMatchObject({
         status: 'FAILED',
         diagnostics: ['SOURCE_ENTRY_NOT_AUTHORIZED'],
+      });
+      const dependencyAuthorization = await handlers.authorizeDependencyAnalysis(event(), input);
+      expect(dependencyAuthorization).toMatchObject({ status: 'AUTHORIZED' });
+      if (
+        typeof dependencyAuthorization !== 'object' ||
+        dependencyAuthorization === null ||
+        !('authorization' in dependencyAuthorization)
+      )
+        throw new Error('expected dependency authorization');
+      const dependencyToken = dependencyAuthorization.authorization as {
+        authorizationId: string;
+        entryIds: string[];
+        sourceAuthorization: { entryIds: string[] };
+      };
+      const rendererRequest = buildDependencyAnalysisRequest(dependencyToken);
+      expect(rendererRequest).toEqual({
+        authorizationId: dependencyToken.authorizationId,
+        entryIds: dependencyToken.entryIds,
+      });
+      await expect(handlers.analyzeDependencies(event(), rendererRequest)).resolves.toMatchObject({
+        status: 'COMPLETED',
       });
     } finally {
       await rm(root, { recursive: true, force: true });

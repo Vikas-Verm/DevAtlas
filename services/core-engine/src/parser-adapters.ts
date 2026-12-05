@@ -59,6 +59,16 @@ export interface SyntaxFacts {
   classMemberCount?: number;
 }
 
+export type DependencySyntaxKind = 'IMPORT' | 'EXPORT' | 'COMMONJS_REQUIRE' | 'CALL_SITE';
+
+export interface DependencySyntaxEvidence {
+  kind: DependencySyntaxKind;
+  target: string;
+  importedNames?: string[];
+  span: SourceSpan;
+  detectionReason: string;
+}
+
 export interface SymbolEvidence {
   projectId: string;
   relativePath: string;
@@ -82,6 +92,7 @@ export interface ParserResult {
   language: ParserLanguage | 'UNKNOWN';
   status: ParserStatus;
   symbols: SymbolEvidence[];
+  dependencies: DependencySyntaxEvidence[];
   diagnostics: string[];
   limitations: string[];
   limits: ParserLimits;
@@ -222,6 +233,128 @@ function syntaxFactsFor(node: ts.Node, sourceFile: ts.SourceFile): SyntaxFacts {
   return facts;
 }
 
+function safeDependencyTarget(value: string): string | undefined {
+  if (
+    value.length === 0 ||
+    value.length > 256 ||
+    /[^A-Za-z0-9@._/~+-]/.test(value) ||
+    value.includes('\\')
+  )
+    return undefined;
+  return value;
+}
+
+function exportModifier(node: ts.Node): boolean {
+  return (
+    ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+  );
+}
+
+function importedNames(declaration: ts.ImportDeclaration): string[] {
+  const clause = declaration.importClause;
+  if (!clause) return [];
+  const names: string[] = [];
+  if (clause.name) names.push('default');
+  if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) names.push('*');
+  if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+    for (const element of clause.namedBindings.elements)
+      names.push(element.propertyName?.text ?? element.name.text);
+  }
+  return names.sort();
+}
+
+function dependencyFactsFor(node: ts.Node, sourceFile: ts.SourceFile): DependencySyntaxEvidence[] {
+  const facts: DependencySyntaxEvidence[] = [];
+  if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+    const target = safeDependencyTarget(node.moduleSpecifier.text);
+    if (target)
+      facts.push({
+        kind: 'IMPORT',
+        target,
+        importedNames: importedNames(node),
+        span: span(sourceFile, node),
+        detectionReason: 'static-import-declaration',
+      });
+  }
+  if (
+    ts.isExportDeclaration(node) &&
+    node.moduleSpecifier &&
+    ts.isStringLiteral(node.moduleSpecifier)
+  ) {
+    const target = safeDependencyTarget(node.moduleSpecifier.text);
+    if (target)
+      facts.push({
+        kind: 'EXPORT',
+        target,
+        span: span(sourceFile, node),
+        detectionReason: 'static-re-export-declaration',
+      });
+  }
+  if (ts.isExportAssignment(node))
+    facts.push({
+      kind: 'EXPORT',
+      target: '<default>',
+      span: span(sourceFile, node),
+      detectionReason: 'default-export-assignment',
+    });
+  if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && exportModifier(node)) {
+    const name = node.name?.text;
+    if (name)
+      facts.push({
+        kind: 'EXPORT',
+        target: name,
+        span: span(sourceFile, node),
+        detectionReason: 'exported-declaration',
+      });
+  }
+  if (ts.isVariableStatement(node) && exportModifier(node)) {
+    for (const declaration of node.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name))
+        facts.push({
+          kind: 'EXPORT',
+          target: declaration.name.text,
+          span: span(sourceFile, node),
+          detectionReason: 'exported-variable',
+        });
+    }
+  }
+  if (ts.isCallExpression(node)) {
+    const firstArgument = node.arguments[0];
+    if (
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments.length === 1 &&
+      firstArgument !== undefined &&
+      ts.isStringLiteral(firstArgument)
+    ) {
+      const target = safeDependencyTarget(firstArgument.text);
+      if (target)
+        facts.push({
+          kind: 'COMMONJS_REQUIRE',
+          target,
+          span: span(sourceFile, node),
+          detectionReason: 'literal-commonjs-require',
+        });
+    } else {
+      const callTarget = ts.isIdentifier(node.expression)
+        ? node.expression.text
+        : ts.isPropertyAccessExpression(node.expression)
+          ? node.expression.getText(sourceFile).replace(/\s+/g, '')
+          : undefined;
+      const target = callTarget ? safeDependencyTarget(callTarget) : undefined;
+      if (target)
+        facts.push({
+          kind: 'CALL_SITE',
+          target,
+          span: span(sourceFile, node),
+          detectionReason: 'syntactic-call-expression',
+        });
+    }
+  }
+  return facts;
+}
+
 function createResult(input: InMemorySourceInput, limits: ParserLimits): ParserResult {
   return {
     schemaVersion: PARSER_SCHEMA_VERSION,
@@ -234,6 +367,7 @@ function createResult(input: InMemorySourceInput, limits: ParserLimits): ParserR
         : 'UNKNOWN',
     status: 'COMPLETED',
     symbols: [],
+    dependencies: [],
     diagnostics: [],
     limitations: [
       'Syntax-only analysis; semantic resolution and runtime behavior are not evaluated.',
@@ -323,6 +457,7 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
           limitations: ['Syntax-only symbol fact; overload and runtime identity are not resolved.'],
         });
       }
+      result.dependencies.push(...dependencyFactsFor(node, sourceFile));
       ts.forEachChild(node, visit);
     };
     if (result.status !== 'PARTIAL') visit(sourceFile);
@@ -335,6 +470,12 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
         left.span.startOffset - right.span.startOffset ||
         left.kind.localeCompare(right.kind) ||
         left.name.localeCompare(right.name),
+    );
+    result.dependencies.sort(
+      (left, right) =>
+        left.span.startOffset - right.span.startOffset ||
+        left.kind.localeCompare(right.kind) ||
+        left.target.localeCompare(right.target),
     );
     return result;
   }
@@ -365,6 +506,7 @@ export class ParserCapabilityRegistry {
         language: 'UNKNOWN',
         status: 'BLOCKED',
         symbols: [],
+        dependencies: [],
         diagnostics: ['UNSUPPORTED_LANGUAGE'],
         limitations: ['No parser adapter is enabled for this language.'],
         limits: effectiveLimits(limits),
