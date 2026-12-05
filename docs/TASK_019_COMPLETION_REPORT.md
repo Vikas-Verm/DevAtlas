@@ -1,0 +1,80 @@
+# Task #019 completion report — Application discovery and contextual engineering help
+
+## Scope and baseline
+
+Task #018 is merged into `origin/dev` at `d684a58` (the merge includes the R1 IPC correction).
+Task #019 is implemented on `feature/DEVATLAS-019-application-discovery` for feature IDs **2.11,
+2.12, 2.13 and 2.14**. The existing feature register entries remain PLANNED until owner desktop
+acceptance is completed; this report does not promote them to VERIFIED.
+
+## Implementation
+
+- `services/core-engine/src/parser-adapters.ts` now emits bounded application syntax facts for
+  Express application/router factories, literal route methods and paths, router mounts, middleware
+  arguments, conservative Controller/Service name heuristics and supported TSX/JSX components.
+- `services/core-engine/src/application-analysis.ts` reuses explicit source authorization, native
+  acquisition and the parser worker. It composes a route prefix only for one static mount and
+  retains project, snapshot, revision, relative path, span, observed/inferred status, detection
+  reason and limitations.
+- `apps/desktop/src/main/workspace-ipc.ts`, `main.ts`, `preload.cts` and `renderer/env.d.ts` add
+  allowlisted application authorization and analysis calls with the existing trusted sender/frame/
+  origin and strict payload checks.
+- `apps/desktop/src/renderer/App.vue` adds an Application tab, explicit Analyze/Reanalyze actions,
+  bounded searchable evidence rows, counts and Inspector metadata without redesigning accepted
+  workspace tabs/layout.
+- `apps/desktop/src/renderer/terminology.ts` adds deterministic local explanations for application,
+  dependency and route terminology.
+
+## Supported and unsupported patterns
+
+Supported: `express()`, `express.Router()`, literal GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS/ALL
+registrations, literal router mounts, identifier middleware references, route middleware arguments,
+inline middleware candidates, Controller/Service suffix heuristics, and uppercase TSX functions or
+classes containing JSX. Route prefixes compose only for an unambiguous static mount.
+
+Unsupported or explicit limitations: dynamic/computed paths and methods, arbitrary `object.get`
+calls, runtime route reachability, middleware effectiveness, semantic controller/service resolution,
+Vue SFC syntax, framework mounting behavior and runtime endpoint verification. No API route is
+presented as operational merely because it is declared.
+
+## Security evidence
+
+Application analysis requires separate explicit authorization and trusted entry IDs. It reuses the
+existing descriptor-relative native source path, hard-link/symlink rejection, root/revision checks,
+worker isolation, 128 KiB/file, 512 KiB aggregate, 32-file, 2-second and concurrency-1 budgets.
+No raw source, absolute paths, credentials or arbitrary filesystem lookups are returned. Revocation,
+cancellation and stale-result handling remain delegated to the existing source-analysis service.
+
+## Verification
+
+- Baseline verified: `origin/dev` at `d684a58`; no merge into `dev` performed on this branch.
+- Environment: Node.js 20.19.0 observed (24.15.0 unavailable), pnpm 11.25.0.
+- Targeted core tests after implementation: **65 passed** across 11 files, including exact synthetic
+  Express route/middleware/controller/service/TSX evidence and revocation behavior.
+- Targeted desktop tests: **16 passed** across 4 files, including trusted application IPC request
+  construction and handler integration.
+- Full `pnpm check`, clean-checkout validation, Linux CI and interactive Electron application-tab
+  acceptance are pending final handoff and will be recorded with actual results; unavailable checks
+  will be marked **NOT VERIFIED**.
+
+## Owner testing
+
+Use a disposable project containing `src/server.ts` with `express()`, `express.Router()`,
+`router.get('/users', auth, listUsers)`, `app.use('/api', router)`, `app.post('/health', health)`,
+one dynamic route, `UserController`, `UserService`, and a `src/view.tsx` component. Connect the
+folder, open Structure, click **Analyze application**, approve authorization, and verify `/api/users`,
+`/health`, middleware order, inferred controller/service rows, and the TSX component. Confirm dynamic
+paths are not fabricated, select a row in Inspector, use Reanalyze, then disconnect and confirm
+results are cleared or unavailable.
+
+## Learning
+
+See [PHASE_2_019_APPLICATION_DISCOVERY.md](/Users/apple/Desktop/DevAtlas/docs/learning/PHASE_2_019_APPLICATION_DISCOVERY.md)
+for route composition, middleware order, static-versus-runtime evidence, component detection and
+owner exercises.
+
+## Handoff
+
+Task #020, runtime tracing, database discovery, Neo4j, vectors, RAG, AI, Jira and unrelated UI work
+are not included. Final implementation SHA, remote SHA, clean-checkout result and observed CI status
+will be recorded after validation and publication.

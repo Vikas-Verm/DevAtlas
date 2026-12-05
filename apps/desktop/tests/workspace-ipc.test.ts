@@ -7,6 +7,7 @@ import {
   ProjectStructureService,
   SourceAnalysisService,
   DependencyAnalysisService,
+  ApplicationAnalysisService,
   WorkspaceSessionManager,
   type DirectoryAdapter,
 } from '@devatlas/core-engine';
@@ -194,6 +195,7 @@ describe('workspace IPC boundary', () => {
         structures,
         new SourceAnalysisService(session, structures),
         new DependencyAnalysisService(new SourceAnalysisService(session, structures)),
+        new ApplicationAnalysisService(new SourceAnalysisService(session, structures)),
       );
       const input = {
         workspaceId: registered.project.workspaceId,
@@ -246,6 +248,24 @@ describe('workspace IPC boundary', () => {
       await expect(handlers.analyzeDependencies(event(), rendererRequest)).resolves.toMatchObject({
         status: 'COMPLETED',
       });
+      const applicationAuthorization = await handlers.authorizeApplicationAnalysis(event(), input);
+      expect(applicationAuthorization).toMatchObject({ status: 'AUTHORIZED' });
+      if (
+        typeof applicationAuthorization !== 'object' ||
+        applicationAuthorization === null ||
+        !('authorization' in applicationAuthorization)
+      )
+        throw new Error('expected application authorization');
+      const applicationToken = applicationAuthorization.authorization as {
+        authorizationId: string;
+        entryIds: string[];
+      };
+      await expect(
+        handlers.analyzeApplication(event(), {
+          authorizationId: applicationToken.authorizationId,
+          entryIds: applicationToken.entryIds,
+        }),
+      ).resolves.toMatchObject({ status: 'COMPLETED' });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

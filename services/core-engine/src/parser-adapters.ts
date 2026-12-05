@@ -69,6 +69,32 @@ export interface DependencySyntaxEvidence {
   detectionReason: string;
 }
 
+export type ApplicationSyntaxKind =
+  | 'APPLICATION'
+  | 'ROUTER'
+  | 'ROUTE'
+  | 'MOUNT'
+  | 'MIDDLEWARE'
+  | 'CONTROLLER'
+  | 'SERVICE'
+  | 'FRONTEND_COMPONENT';
+
+export interface ApplicationSyntaxEvidence {
+  kind: ApplicationSyntaxKind;
+  name?: string;
+  container?: string;
+  method?: string;
+  routePath?: string;
+  mountPath?: string;
+  target?: string;
+  handler?: string;
+  order?: number;
+  span: SourceSpan;
+  detectionReason: string;
+  observation: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+
 export interface SymbolEvidence {
   projectId: string;
   relativePath: string;
@@ -93,6 +119,7 @@ export interface ParserResult {
   status: ParserStatus;
   symbols: SymbolEvidence[];
   dependencies: DependencySyntaxEvidence[];
+  application: ApplicationSyntaxEvidence[];
   diagnostics: string[];
   limitations: string[];
   limits: ParserLimits;
@@ -140,7 +167,9 @@ function byteLength(value: string): number {
   return Buffer.byteLength(value, 'utf8');
 }
 
-function sourceKindFor(language: ParserLanguage): ts.ScriptKind {
+function sourceKindFor(language: ParserLanguage, relativePath: string): ts.ScriptKind {
+  if (relativePath.endsWith('.tsx')) return ts.ScriptKind.TSX;
+  if (relativePath.endsWith('.jsx')) return ts.ScriptKind.JSX;
   return language === 'TypeScript' ? ts.ScriptKind.TS : ts.ScriptKind.JS;
 }
 
@@ -242,6 +271,248 @@ function safeDependencyTarget(value: string): string | undefined {
   )
     return undefined;
   return value;
+}
+
+function safeIdentifier(value: string): string | undefined {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)?$/.test(value)
+    ? value
+    : undefined;
+}
+
+function safeRoutePath(value: string): string | undefined {
+  if (
+    value.length === 0 ||
+    value.length > 200 ||
+    !value.startsWith('/') ||
+    /[\\\r\n]/.test(value) ||
+    value.includes('://')
+  )
+    return undefined;
+  const queryIndex = value.search(/[?#]/);
+  return queryIndex >= 0 ? `${value.slice(0, queryIndex)}?<redacted>` : value;
+}
+
+function expressionName(
+  node: ts.Expression | undefined,
+  sourceFile: ts.SourceFile,
+): string | undefined {
+  if (!node) return undefined;
+  if (ts.isIdentifier(node)) return safeIdentifier(node.text);
+  if (ts.isPropertyAccessExpression(node)) return safeIdentifier(node.getText(sourceFile));
+  return undefined;
+}
+
+function hasJsx(node: ts.Node): boolean {
+  let found = false;
+  const visit = (candidate: ts.Node): void => {
+    if (found) return;
+    if (ts.isJsxElement(candidate) || ts.isJsxSelfClosingElement(candidate)) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(candidate, visit);
+  };
+  visit(node);
+  return found;
+}
+
+function applicationEvidenceFor(
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  knownContainers: ReadonlySet<string>,
+  order: number,
+): ApplicationSyntaxEvidence[] {
+  const facts: ApplicationSyntaxEvidence[] = [];
+  const limitations = ['Static syntax evidence only; runtime execution is not verified.'];
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    const name = safeIdentifier(node.name.text);
+    if (name && ts.isCallExpression(node.initializer)) {
+      const callee = expressionName(node.initializer.expression, sourceFile);
+      if (callee === 'express')
+        facts.push({
+          kind: 'APPLICATION',
+          name,
+          container: name,
+          span: span(sourceFile, node),
+          detectionReason: 'express-application-factory-call',
+          observation: 'OBSERVED',
+          limitations,
+        });
+      if (callee === 'express.Router')
+        facts.push({
+          kind: 'ROUTER',
+          name,
+          container: name,
+          span: span(sourceFile, node),
+          detectionReason: 'express-router-factory-call',
+          observation: 'OBSERVED',
+          limitations,
+        });
+    }
+  }
+  if (ts.isClassDeclaration(node) && node.name) {
+    const name = node.name.text;
+    if (name.endsWith('Controller'))
+      facts.push({
+        kind: 'CONTROLLER',
+        name,
+        span: span(sourceFile, node),
+        detectionReason: 'controller-name-heuristic',
+        observation: 'INFERRED',
+        limitations: [
+          'Classification is inferred from the declaration name; runtime role is not verified.',
+        ],
+      });
+    if (name.endsWith('Service'))
+      facts.push({
+        kind: 'SERVICE',
+        name,
+        span: span(sourceFile, node),
+        detectionReason: 'service-name-heuristic',
+        observation: 'INFERRED',
+        limitations: [
+          'Classification is inferred from the declaration name; runtime role is not verified.',
+        ],
+      });
+    if (sourceFile.fileName.endsWith('.tsx') && hasJsx(node))
+      facts.push({
+        kind: 'FRONTEND_COMPONENT',
+        name,
+        span: span(sourceFile, node),
+        detectionReason: 'tsx-class-with-jsx',
+        observation: 'OBSERVED',
+        limitations: ['JSX syntax is observed; framework rendering behavior is not verified.'],
+      });
+  }
+  if (ts.isFunctionDeclaration(node) && node.name) {
+    const name = node.name.text;
+    if (name.endsWith('Controller'))
+      facts.push({
+        kind: 'CONTROLLER',
+        name,
+        span: span(sourceFile, node),
+        detectionReason: 'controller-name-heuristic',
+        observation: 'INFERRED',
+        limitations: [
+          'Classification is inferred from the declaration name; runtime role is not verified.',
+        ],
+      });
+    if (name.endsWith('Service'))
+      facts.push({
+        kind: 'SERVICE',
+        name,
+        span: span(sourceFile, node),
+        detectionReason: 'service-name-heuristic',
+        observation: 'INFERRED',
+        limitations: [
+          'Classification is inferred from the declaration name; runtime role is not verified.',
+        ],
+      });
+    if (sourceFile.fileName.endsWith('.tsx') && /^[A-Z]/.test(name) && hasJsx(node))
+      facts.push({
+        kind: 'FRONTEND_COMPONENT',
+        name,
+        span: span(sourceFile, node),
+        detectionReason: 'tsx-function-with-jsx',
+        observation: 'OBSERVED',
+        limitations: ['JSX syntax is observed; framework rendering behavior is not verified.'],
+      });
+  }
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    const container = expressionName(node.expression.expression, sourceFile);
+    const method = node.expression.name.text.toLowerCase();
+    const known = Boolean(container && knownContainers.has(container));
+    if (
+      known &&
+      container &&
+      ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all'].includes(method)
+    ) {
+      const firstArgument = node.arguments[0];
+      const routePath =
+        firstArgument && ts.isStringLiteral(firstArgument)
+          ? safeRoutePath(firstArgument.text)
+          : undefined;
+      if (routePath) {
+        const handler = expressionName(node.arguments[node.arguments.length - 1], sourceFile);
+        facts.push({
+          kind: 'ROUTE',
+          container,
+          method: method.toUpperCase(),
+          routePath,
+          ...(handler ? { handler } : {}),
+          order,
+          span: span(sourceFile, node),
+          detectionReason: 'express-literal-route-registration',
+          observation: 'OBSERVED',
+          limitations,
+        });
+        node.arguments.slice(1, -1).forEach((argument) => {
+          const middleware = expressionName(argument, sourceFile);
+          if (middleware)
+            facts.push({
+              kind: 'MIDDLEWARE',
+              container,
+              routePath,
+              handler: middleware,
+              order,
+              span: span(sourceFile, argument),
+              detectionReason: 'express-route-middleware-argument',
+              observation: 'OBSERVED',
+              limitations,
+            });
+        });
+      }
+    }
+    if (known && container && method === 'use') {
+      const first = node.arguments[0];
+      const mountPath = first && ts.isStringLiteral(first) ? safeRoutePath(first.text) : undefined;
+      const targetNode = mountPath ? node.arguments[1] : first;
+      const target = expressionName(targetNode, sourceFile);
+      if (mountPath && target) {
+        facts.push({
+          kind: 'MOUNT',
+          container,
+          mountPath,
+          target,
+          order,
+          span: span(sourceFile, node),
+          detectionReason: 'express-router-mount',
+          observation: 'OBSERVED',
+          limitations,
+        });
+      } else {
+        const middleware = expressionName(targetNode, sourceFile);
+        if (middleware)
+          facts.push({
+            kind: 'MIDDLEWARE',
+            container,
+            handler: middleware,
+            order,
+            span: span(sourceFile, node),
+            detectionReason: 'express-application-middleware-registration',
+            observation: 'OBSERVED',
+            limitations,
+          });
+        if (targetNode && (ts.isFunctionExpression(targetNode) || ts.isArrowFunction(targetNode))) {
+          const parameterCount = targetNode.parameters.length;
+          facts.push({
+            kind: 'MIDDLEWARE',
+            container,
+            handler: '<inline>',
+            order,
+            span: span(sourceFile, targetNode),
+            detectionReason:
+              parameterCount === 4
+                ? 'express-error-middleware-candidate'
+                : 'express-inline-middleware',
+            observation: 'OBSERVED',
+            limitations,
+          });
+        }
+      }
+    }
+  }
+  return facts;
 }
 
 function exportModifier(node: ts.Node): boolean {
@@ -368,6 +639,7 @@ function createResult(input: InMemorySourceInput, limits: ParserLimits): ParserR
     status: 'COMPLETED',
     symbols: [],
     dependencies: [],
+    application: [],
     diagnostics: [],
     limitations: [
       'Syntax-only analysis; semantic resolution and runtime behavior are not evaluated.',
@@ -411,7 +683,7 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
       input.content,
       ts.ScriptTarget.Latest,
       true,
-      sourceKindFor(input.language as ParserLanguage),
+      sourceKindFor(input.language as ParserLanguage, input.relativePath),
     );
     const diagnostics =
       ts.transpileModule(input.content, {
@@ -427,6 +699,7 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
     }
     let nodeCount = 0;
     let cancelled = false;
+    const knownContainers = new Set<string>();
     const visit = (node: ts.Node): void => {
       nodeCount += 1;
       if (nodeCount > limits.maxAstNodes || Date.now() - startedAt > limits.deadlineMs) {
@@ -458,6 +731,12 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
         });
       }
       result.dependencies.push(...dependencyFactsFor(node, sourceFile));
+      const applicationFacts = applicationEvidenceFor(node, sourceFile, knownContainers, nodeCount);
+      result.application.push(...applicationFacts);
+      for (const fact of applicationFacts) {
+        if ((fact.kind === 'APPLICATION' || fact.kind === 'ROUTER') && fact.container)
+          knownContainers.add(fact.container);
+      }
       ts.forEachChild(node, visit);
     };
     if (result.status !== 'PARTIAL') visit(sourceFile);
@@ -476,6 +755,12 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
         left.span.startOffset - right.span.startOffset ||
         left.kind.localeCompare(right.kind) ||
         left.target.localeCompare(right.target),
+    );
+    result.application.sort(
+      (left, right) =>
+        left.span.startOffset - right.span.startOffset ||
+        left.kind.localeCompare(right.kind) ||
+        (left.name ?? left.handler ?? '').localeCompare(right.name ?? right.handler ?? ''),
     );
     return result;
   }
@@ -507,6 +792,7 @@ export class ParserCapabilityRegistry {
         status: 'BLOCKED',
         symbols: [],
         dependencies: [],
+        application: [],
         diagnostics: ['UNSUPPORTED_LANGUAGE'],
         limitations: ['No parser adapter is enabled for this language.'],
         limits: effectiveLimits(limits),
