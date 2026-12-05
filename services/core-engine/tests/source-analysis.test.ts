@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, rename, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, rm, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
@@ -111,6 +111,41 @@ describe('authorized synthetic source analysis', () => {
       expect(JSON.stringify(result)).not.toContain('replacement');
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('returns safe symbols as partial results when an individually selected hard link is rejected', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-source-analysis-partial-'));
+    const outside = await mkdtemp(join(tmpdir(), 'devatlas-source-analysis-outside-'));
+    try {
+      await writeFile(join(root, 'safe.ts'), 'export function safeSymbol() {}\n');
+      await writeFile(join(outside, 'hardlink.ts'), 'export function hardlinkSecret() {}\n');
+      await link(join(outside, 'hardlink.ts'), join(root, 'hardlink.ts'));
+      const { manager, project } = await connectedProject(root);
+      const structures = new ProjectStructureService(manager);
+      const service = new SourceAnalysisService(manager, structures);
+      const authorization = await service.authorize(
+        project.grantId,
+        manager.getSessionId(),
+        project.workspaceId,
+        project.projectId,
+      );
+      expect(authorization.status).toBe('AUTHORIZED');
+      if (authorization.status !== 'AUTHORIZED') return;
+      const selected = authorization.authorization.entryIds;
+      const result = await service.analyze(authorization.authorization.authorizationId, selected);
+      expect(result.status).toBe('PARTIAL');
+      expect(result.files.map((file) => file.relativePath)).toEqual(['safe.ts']);
+      expect(
+        result.files.flatMap((file) => file.parser.symbols).map((symbol) => symbol.name),
+      ).toEqual(['safeSymbol']);
+      expect(result.rejectedEntries).toEqual([
+        expect.objectContaining({ relativePath: 'hardlink.ts', reason: 'HARD_LINK_REJECTED' }),
+      ]);
+      expect(JSON.stringify(result)).not.toContain('hardlinkSecret');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
     }
   });
 });

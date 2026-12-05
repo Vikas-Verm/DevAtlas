@@ -30,3 +30,20 @@ Create a disposable project with `src/server.ts`, a symlink to an outside `.ts` 
 - `services/core-engine/src/parser-worker.js`
 - `services/core-engine/tests/source-analysis.test.ts`
 - `services/core-engine/tests/native-secure-fs.test.ts`
+
+## R2 correction: safe partial analysis
+
+`services/core-engine/src/source-analysis.ts` now distinguishes an individually rejected source
+entry from a batch-integrity failure. The native helper still rejects hard links before reading
+them; the service records only the sanitized relative path and rejection code, continues with
+independently authorized entries, and returns `PARTIAL`. Root identity changes, revoked grants,
+cancellation, malformed protocol and helper failures remain fail-closed and discard files.
+
+The renderer now separates Structure and Symbols into mutually exclusive tabs. Symbol selection
+shows symbol metadata in the existing Inspector, while the Symbols tab provides actual kind
+counts, filters, clear-filter behavior and rejected-entry visibility without exposing source
+bytes or absolute paths.
+
+Exercise: create one normal `.ts` file and one hard link to a `.ts` file in a disposable project.
+Analyze both and verify the normal file's symbols remain while the hard-link file is listed as
+rejected and its function name never appears in serialized results.

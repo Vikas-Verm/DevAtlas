@@ -40,6 +40,8 @@ export interface SourceSymbolAnalysis {
     bytes: number;
     parser: ParserResult;
   }>;
+  analyzedEntryCount: number;
+  rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
 }
@@ -228,6 +230,8 @@ export class SourceAnalysisService {
       snapshotId: authorization?.snapshotId ?? '',
       status: 'FAILED',
       files: [],
+      analyzedEntryCount: 0,
+      rejectedEntries: [],
       diagnostics: [],
       limitations: [
         'Syntax-only analysis; semantic resolution and runtime behavior are not evaluated.',
@@ -319,11 +323,20 @@ export class SourceAnalysisService {
           signal,
         );
       } catch (error) {
+        const reason = error instanceof Error ? error.message : 'SOURCE_ACQUISITION_FAILED';
+        if (reason === 'HARD_LINK_REJECTED' || reason === 'SYMLINK_REJECTED') {
+          result.rejectedEntries.push({
+            entryId: entry.entryId,
+            relativePath: entry.relativePath,
+            reason,
+          });
+          result.diagnostics.push(`${reason}:${entry.relativePath}`);
+          continue;
+        }
         result.status = 'FAILED';
-        result.diagnostics.push(
-          error instanceof Error ? error.message : 'SOURCE_ACQUISITION_FAILED',
-        );
+        result.diagnostics.push(reason);
         result.files = [];
+        result.rejectedEntries = [];
         return result;
       }
       if (
@@ -365,6 +378,7 @@ export class SourceAnalysisService {
         bytes: acquired.bytes,
         parser: parsed,
       });
+      result.analyzedEntryCount += 1;
       if (parsed.status === 'CANCELLED') {
         result.status = 'CANCELLED';
         result.files = [];
@@ -384,7 +398,8 @@ export class SourceAnalysisService {
       result.files = [];
       return result;
     }
-    result.status = result.diagnostics.length > 0 ? 'PARTIAL' : 'COMPLETED';
+    result.status =
+      result.rejectedEntries.length > 0 || result.diagnostics.length > 0 ? 'PARTIAL' : 'COMPLETED';
     return result;
   }
 

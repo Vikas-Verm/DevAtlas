@@ -78,6 +78,8 @@ interface SymbolEvidence {
 interface SourceAnalysisResult {
   status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
   files: Array<{ relativePath: string; parser: { symbols: SymbolEvidence[] } }>;
+  analyzedEntryCount?: number;
+  rejectedEntries?: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
 }
@@ -118,6 +120,8 @@ const structureDepthLimit = ref<4 | 8 | 12>(8);
 const expandedStructurePaths = ref(new Set<string>(['']));
 const symbolAnalysis = ref<SourceAnalysisResult | null>(null);
 const symbolAnalysisAuthorizationId = ref<string | null>(null);
+const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(null);
+const structureTab = ref<'structure' | 'symbols'>('structure');
 const symbolSearch = ref('');
 const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
 const isAnalyzingSymbols = ref(false);
@@ -215,6 +219,15 @@ const visibleSymbols = computed(() => {
         (!query || `${symbol.name} ${symbol.relativePath}`.toLocaleLowerCase().includes(query)),
     );
 });
+const symbolCounts = computed(() => {
+  const symbols = (symbolAnalysis.value?.files ?? []).flatMap((file) => file.parser.symbols);
+  return {
+    functions: symbols.filter((symbol) => symbol.kind === 'FUNCTION').length,
+    classes: symbols.filter((symbol) => symbol.kind === 'CLASS').length,
+    methods: symbols.filter((symbol) => symbol.kind === 'METHOD').length,
+    total: symbols.length,
+  };
+});
 onMounted(async () => {
   const bridge = getDesktopBridge();
   if (!bridge) {
@@ -262,6 +275,7 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
   ) {
     selectedStructure.value = null;
     selectedStructureEntryId.value = null;
+    selectedSymbol.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -374,6 +388,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
   selectedObservation.value = null;
   selectedStructure.value = null;
   selectedStructureEntryId.value = null;
+  selectedSymbol.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -406,6 +421,8 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   selectedObservation.value = null;
   selectedStructure.value = null;
   isObserving.value = true;
+  structureTab.value = 'structure';
+  selectedSymbol.value = null;
   operationMessage.value = '';
   operationError.value = '';
   try {
@@ -418,6 +435,7 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
     selectedStructure.value = result;
     symbolAnalysis.value = null;
     symbolAnalysisAuthorizationId.value = null;
+    selectedSymbol.value = null;
     if (resetTree) {
       const firstLevelDirectories = result.entries
         .filter((entry) => entry.kind === 'DIRECTORY' && !entry.relativePath.includes('/'))
@@ -494,6 +512,7 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
       entryIds: authorized.authorization.entryIds,
     })) as SourceAnalysisResult;
     symbolAnalysis.value = result;
+    structureTab.value = 'symbols';
     operationMessage.value =
       result.status === 'COMPLETED'
         ? `${project.name} symbols analyzed with bounded read-only access.`
@@ -529,6 +548,14 @@ function structureDepth(relativePath: string): number {
 
 function selectStructureEntry(entryId: string): void {
   selectedStructureEntryId.value = entryId;
+  selectedSymbol.value = null;
+}
+
+function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
+  selectedSymbol.value = symbol;
+  selectedStructureEntryId.value =
+    selectedStructure.value?.entries.find((entry) => entry.relativePath === symbol.relativePath)
+      ?.entryId ?? null;
 }
 
 function expandAllStructure(): void {
@@ -546,6 +573,7 @@ function collapseAllStructure(): void {
 function backToWorkspace(): void {
   selectedStructure.value = null;
   selectedStructureEntryId.value = null;
+  selectedSymbol.value = null;
   expandedStructurePaths.value = new Set(['']);
   symbolAnalysis.value = null;
   symbolAnalysisAuthorizationId.value = null;
@@ -767,6 +795,26 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 {{ selectedStructure.limits.maxEntries }}</span
               >
             </div>
+            <div class="structure-tabs" role="tablist" aria-label="Project evidence views">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'structure'"
+                :class="{ active: structureTab === 'structure' }"
+                @click="structureTab = 'structure'"
+              >
+                Structure
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'symbols'"
+                :class="{ active: structureTab === 'symbols' }"
+                @click="structureTab = 'symbols'"
+              >
+                Symbols
+              </button>
+            </div>
             <div
               class="structure-main"
               :class="{ 'has-limitation': selectedStructure.limitReached }"
@@ -783,7 +831,11 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <span v-else>This project is empty or the result was cancelled.</span>
               </div>
               <div v-else class="structure-content">
-                <section class="symbol-panel" aria-label="Symbol explorer">
+                <section
+                  v-if="structureTab === 'symbols'"
+                  class="symbol-panel"
+                  aria-label="Symbol explorer"
+                >
                   <div class="symbol-panel-header">
                     <div>
                       <strong>Symbols</strong>
@@ -802,8 +854,26 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         <option value="CLASS">Classes</option>
                         <option value="METHOD">Methods</option>
                       </select>
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        @click="
+                          symbolSearch = '';
+                          symbolKindFilter = 'ALL';
+                        "
+                      >
+                        Clear filters
+                      </button>
                     </div>
                   </div>
+                  <p class="symbol-description">
+                    Discover functions, classes and methods with their source locations.
+                  </p>
+                  <p v-if="symbolAnalysis" class="symbol-summary">
+                    {{ symbolCounts.functions }} functions · {{ symbolCounts.classes }} classes ·
+                    {{ symbolCounts.methods }} methods · {{ symbolCounts.total }} total ·
+                    {{ symbolAnalysis.rejectedEntries?.length ?? 0 }} rejected
+                  </p>
                   <p v-if="symbolAnalysis?.status === 'BLOCKED'" class="inspector-note">
                     Source analysis is unavailable until a secure native source boundary is
                     available.
@@ -811,18 +881,18 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   <p v-else-if="symbolAnalysis?.diagnostics.length" class="inspector-note">
                     {{ symbolAnalysis.diagnostics.join(', ') }}
                   </p>
-                  <div v-else-if="symbolAnalysis" class="symbol-list">
+                  <ul v-if="symbolAnalysis?.rejectedEntries?.length" class="symbol-rejections">
+                    <li v-for="entry in symbolAnalysis.rejectedEntries" :key="entry.entryId">
+                      Skipped {{ entry.relativePath }} · {{ entry.reason }}
+                    </li>
+                  </ul>
+                  <div v-if="symbolAnalysis" class="symbol-list">
                     <button
                       v-for="symbol in visibleSymbols"
                       :key="symbol.symbolId"
                       type="button"
                       class="symbol-row"
-                      @click="
-                        selectedStructureEntryId =
-                          selectedStructure?.entries.find(
-                            (entry) => entry.relativePath === symbol.relativePath,
-                          )?.entryId ?? null
-                      "
+                      @click="selectSymbol(symbol)"
                     >
                       <strong>{{ symbol.name }}</strong>
                       <span
@@ -834,7 +904,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   </div>
                   <p v-else class="inspector-note">No symbol evidence loaded.</p>
                 </section>
-                <div class="structure-tree-panel" aria-label="Project structure tree">
+                <div v-else class="structure-tree-panel" aria-label="Project structure tree">
                   <div
                     v-for="entry in visibleStructureEntries"
                     :key="entry.entryId"
@@ -1118,6 +1188,30 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               </li>
             </ul>
           </section>
+        </template>
+        <template v-else-if="selectedProject && selectedStructure && selectedSymbol">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">Syntax-only symbol evidence</p>
+          <dl class="observation-details">
+            <dt>Name</dt>
+            <dd>{{ selectedSymbol.name }}</dd>
+            <dt>Kind</dt>
+            <dd>{{ selectedSymbol.kind }}</dd>
+            <dt>Relative source path</dt>
+            <dd>{{ selectedSymbol.relativePath }}</dd>
+            <dt>Start</dt>
+            <dd>{{ selectedSymbol.span.startLine }}:{{ selectedSymbol.span.startColumn }}</dd>
+            <dt>End</dt>
+            <dd>{{ selectedSymbol.span.endLine }}:{{ selectedSymbol.span.endColumn }}</dd>
+            <dt>Parser</dt>
+            <dd>{{ selectedSymbol.parserVersion }}</dd>
+            <dt>Snapshot</dt>
+            <dd>{{ selectedSymbol.snapshotId }}</dd>
+            <dt>Access</dt>
+            <dd>Read-only · source content not exposed</dd>
+          </dl>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedStructureEntry">
           <p>
@@ -1648,6 +1742,29 @@ button {
   color: var(--da-color-text-primary);
   font-size: 14px;
 }
+.structure-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.structure-tabs button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--da-color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.structure-tabs button.active,
+.structure-tabs button:hover,
+.structure-tabs button:focus-visible {
+  border-bottom-color: var(--da-color-primary);
+  color: var(--da-color-text-primary);
+  outline: none;
+}
 .structure-limitation {
   margin: 0;
   flex: 0 0 auto;
@@ -1697,6 +1814,21 @@ button {
 }
 .symbol-panel-header > div:first-child span {
   color: var(--da-color-text-secondary);
+}
+.symbol-description,
+.symbol-summary {
+  margin: 6px 0 0;
+  color: var(--da-color-text-secondary);
+  font-size: 13px;
+}
+.symbol-summary {
+  color: var(--da-color-text-primary);
+}
+.symbol-rejections {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
 }
 .symbol-filters input,
 .symbol-filters select {
