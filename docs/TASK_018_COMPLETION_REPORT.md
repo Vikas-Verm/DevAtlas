@@ -40,12 +40,24 @@ publication. Existing fatal fail-closed behavior is unchanged.
 
 ## Verification
 
-- Core-engine suite: **63 passed** across 10 files.
-- Desktop suite: **16 passed**.
+- Environment observed: Node.js **20.19.0** (the requested 24.15.0 was not installed in this
+  environment) and pnpm **11.25.0**.
+- Full `pnpm check`: **exit 0**. The run completed blueprint/spec validation, formatting, lint,
+  typecheck, builds, and **127 tests**: Python 26, configuration 2, design tokens 3, contracts 3,
+  module registry 3, Express fixture 11, core engine 63 and desktop 16.
+- Core-engine suite: **63 passed** across 10 files; desktop suite: **16 passed**.
 - New coverage asserts exact internal/external/unresolved relationships, source-location ordering,
   no-source leakage, revocation suppression and trusted IPC contracts.
-- Final full `pnpm check`, clean committed checkout, Linux native CI and live Electron interactions
-  remain to be run in the final handoff; unavailable checks will be reported as **NOT VERIFIED**.
+- Clean committed worktree at `f41cbd89e857b062176e103c3e7a8027bf2885a`: `pnpm install
+  --frozen-lockfile` exit 0 and `pnpm check` exit 0 with the same 127-test result.
+- Electron smoke: **verified**. `DEVATLAS_ELECTRON_SMOKE=1` launched Vite/Electron and reported
+  `available:true`, `coreState:"READY"`, and the dependency bridge methods. This was a bridge and
+  readiness smoke, not full interactive GUI acceptance; GUI dependency-tab acceptance is **NOT
+  VERIFIED** in this run.
+- Linux native CI: **NOT OBSERVED** in this environment; prior Task #017-R3 Linux evidence is
+  preserved but is not claimed as new Task #018 CI evidence.
+- No generated reports, runtime logs, local workspace data, credentials or private project files
+  are included in the commit.
 
 ## Owner testing
 
@@ -58,5 +70,7 @@ evidence. Disconnect/revoke and confirm no current dependency result is publishe
 ## Handoff
 
 No Task #019, API discovery, graph persistence, runtime tracing, network access or AI work is
-included. Final commit SHA, remote SHA, clean-checkout and CI status will be recorded after the
-validation commit.
+included. Implementation commit: `f41cbd89e857b062176e103c3e7a8027bf2885a`.
+
+Remote branch SHA and push verification are recorded below after publication. Owner review is
+required before marking feature IDs 2.07–2.10 implemented or promoting the branch.
