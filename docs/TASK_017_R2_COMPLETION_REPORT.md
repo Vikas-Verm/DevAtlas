@@ -54,5 +54,5 @@ absolute paths. Switch back to Structure and confirm the accepted tree remains a
 ## Final handoff
 
 - Implementation commit: `9bbb5e5bfbfabf5e677eb34c7a4812837e986a20`.
-- R2 report and code changes are ready to commit and push on the existing feature branch.
-- Remote SHA and CI status will be recorded after the R2 commit/push.
+- Final R2 commit and remote branch SHA: `f614f0d` (`f614f0d` is the full remote tip verified after push).
+- GitHub Actions, Linux native CI and live Electron visual acceptance remain **NOT VERIFIED**.
