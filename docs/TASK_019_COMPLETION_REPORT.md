@@ -152,3 +152,10 @@ Focused native application tests assert `GET /health`, `GET /api/users`, `POST /
 
 The R1 correction is intentionally limited to evidence projection, table usability, and Inspector
 presentation. No new filesystem access or semantic-analysis capability was introduced.
+
+### R1 publication
+
+- Focused implementation commit: `bd8befc9a34331422959b08add01ca1ece7b9396`.
+- Push verification: `git push origin feature/DEVATLAS-019-application-discovery` succeeded and
+  reported the remote branch advancing to `bd8befc9a34331422959b08add01ca1ece7b9396`.
+- No merge into `dev` and no Task #020 work were performed.
