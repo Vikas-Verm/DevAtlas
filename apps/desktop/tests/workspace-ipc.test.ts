@@ -15,6 +15,7 @@ import {
   isTrustedRendererOrigin,
   type WorkspaceIpcEvent,
 } from '../src/main/workspace-ipc.js';
+import { buildDependencyAnalysisRequest } from '../src/renderer/dependency-contract.js';
 
 function event(url = 'file:///apps/desktop/index.html'): WorkspaceIpcEvent {
   const frame = { url };
@@ -234,14 +235,17 @@ describe('workspace IPC boundary', () => {
         throw new Error('expected dependency authorization');
       const dependencyToken = dependencyAuthorization.authorization as {
         authorizationId: string;
+        entryIds: string[];
         sourceAuthorization: { entryIds: string[] };
       };
-      await expect(
-        handlers.analyzeDependencies(event(), {
-          authorizationId: dependencyToken.authorizationId,
-          entryIds: dependencyToken.sourceAuthorization.entryIds,
-        }),
-      ).resolves.toMatchObject({ status: 'COMPLETED' });
+      const rendererRequest = buildDependencyAnalysisRequest(dependencyToken);
+      expect(rendererRequest).toEqual({
+        authorizationId: dependencyToken.authorizationId,
+        entryIds: dependencyToken.entryIds,
+      });
+      await expect(handlers.analyzeDependencies(event(), rendererRequest)).resolves.toMatchObject({
+        status: 'COMPLETED',
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

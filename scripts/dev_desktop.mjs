@@ -7,6 +7,11 @@ import { findAvailableLoopbackPort } from './dev_desktop_port.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const electron = resolve(root, 'apps/desktop/node_modules/.bin/electron');
+const coreBuild = spawnSync(pnpm, ['--filter', '@devatlas/core-engine', 'build'], {
+  cwd: root,
+  stdio: 'inherit',
+});
+if (coreBuild.status !== 0) process.exit(coreBuild.status ?? 1);
 const mainBuild = spawnSync(
   pnpm,
   ['--filter', '@devatlas/desktop', 'exec', 'tsc', '-p', 'tsconfig.main.json'],

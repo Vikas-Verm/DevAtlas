@@ -35,3 +35,19 @@ specifier and explain why the result becomes `AMBIGUOUS` rather than inventing a
 - `apps/desktop/src/main/workspace-ipc.ts`
 - `apps/desktop/src/renderer/App.vue`
 - `services/core-engine/tests/dependency-analysis.test.ts`
+
+## Runtime contract compatibility
+
+The trusted dependency authorization has an internal source-authorization object, but the renderer
+must receive a small explicit projection containing only `authorizationId` and approved `entryIds`.
+`apps/desktop/src/renderer/dependency-contract.ts` constructs that exact follow-up request; this
+prevents nested internal state from becoming an accidental IPC contract. The desktop development
+launcher also rebuilds `@devatlas/core-engine` before Electron starts, preventing stale compiled
+artifacts from disagreeing with the renderer and main-process TypeScript sources.
+
+## Exercise
+
+Temporarily remove the `entryIds` projection from the dependency authorization and run the desktop
+IPC regression. Explain why strict validation should reject the request rather than infer or accept
+the nested value. Then restore the projection and verify the same request succeeds through the
+trusted handler.

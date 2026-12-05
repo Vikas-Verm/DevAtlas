@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { buildDependencyAnalysisRequest } from './dependency-contract';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   MODULE_REGISTRY,
@@ -655,10 +656,9 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
     dependencyAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
     structureTab.value = 'dependencies';
     dependencyAnalysis.value = null;
-    dependencyAnalysis.value = (await bridge.analyzeDependencies({
-      authorizationId: authorized.authorization.authorizationId,
-      entryIds: authorized.authorization.entryIds,
-    })) as DependencyAnalysisResult;
+    dependencyAnalysis.value = (await bridge.analyzeDependencies(
+      buildDependencyAnalysisRequest(authorized.authorization),
+    )) as DependencyAnalysisResult;
     operationMessage.value = `Dependency evidence ${dependencyAnalysis.value.status.toLocaleLowerCase()}.`;
   } catch (error) {
     dependencyAnalysis.value = {

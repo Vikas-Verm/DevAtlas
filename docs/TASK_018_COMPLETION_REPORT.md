@@ -80,3 +80,40 @@ required before marking feature IDs 2.07–2.10 implemented or promoting the bra
 - Push command: `git push origin feature/DEVATLAS-018-dependency-relationships` — **succeeded**.
 - Remote branch tip accepted by that push: `581245265803809f590e3b5206064800a2045c1d`.
 - No merge into `dev` was performed. GitHub Actions status: **NOT OBSERVED**.
+
+## R1 remediation — dependency IPC and cache paths
+
+The owner-reported `VALIDATION_ERROR` was reproduced at the strict
+`workspace.analyzeDependencies` validator. The renderer used:
+
+```json
+{"authorizationId":"<redacted>","entryIds":undefined}
+```
+
+The dependency service originally exposed approved IDs only under the internal
+`authorization.sourceAuthorization.entryIds` member, while the renderer read
+`authorization.entryIds`. The corrected renderer-safe authorization projection now includes
+`entryIds` directly, and `dependency-contract.ts` constructs and validates the exact two-key IPC
+request. No validation or authorization was weakened.
+
+The regression passed after correction through the shared renderer request builder, preload-shaped
+request and trusted IPC handler, with real native source acquisition and parser-worker execution.
+The pre-correction failure was the desktop test's `DEPENDENCY_AUTHORIZATION_INVALID`/undefined-ID
+request path; after rebuilding the core artifact, the desktop suite passed 16/16.
+
+The Electron cache messages were independent of the IPC rejection. The launcher now rebuilds the
+core-engine artifact before Electron startup. Development user-data and session-data paths are
+configured before `app.whenReady`, and disposable directories are created without touching existing
+workspace data. A fresh smoke run completed with no Chromium cache errors, `coreState: READY`, and
+all dependency bridge methods available.
+
+R1 files: `services/core-engine/src/dependency-analysis.ts`,
+`apps/desktop/src/renderer/dependency-contract.ts`, `apps/desktop/src/renderer/App.vue`,
+`apps/desktop/src/main/main.ts`, `scripts/dev_desktop.mjs`,
+`apps/desktop/tests/workspace-ipc.test.ts` and this learning/report documentation.
+
+R1 validation: `pnpm check` completed with exit 0 and the preserved **127-test** total. Targeted
+desktop tests passed **16/16**, core-engine tests passed **63/63**, and renderer/main typechecking
+passed. The fresh-artifact Electron smoke completed with exit 0. Interactive Dependency-Demo
+button acceptance was not automated in this environment and remains **NOT VERIFIED**; the
+renderer-contract-to-trusted-handler integration path is verified by the targeted test.

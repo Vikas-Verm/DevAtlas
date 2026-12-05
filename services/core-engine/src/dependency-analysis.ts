@@ -28,6 +28,8 @@ export interface DependencyRelationship {
 
 export interface DependencyAnalysisAuthorization {
   authorizationId: string;
+  /** Renderer-safe projection used to construct the follow-up IPC request. */
+  entryIds: string[];
   sourceAuthorization: SourceAnalysisAuthorization;
   snapshot: ProjectStructureSnapshot;
 }
@@ -150,6 +152,7 @@ export class DependencyAnalysisService {
     if (result.status !== 'AUTHORIZED') return result;
     const authorization: DependencyAnalysisAuthorization = {
       authorizationId: result.authorization.authorizationId,
+      entryIds: result.authorization.entryIds,
       sourceAuthorization: result.authorization,
       snapshot: result.snapshot,
     };

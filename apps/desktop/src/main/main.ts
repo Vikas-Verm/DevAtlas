@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import {
   getApprovedDevelopmentRendererUrl,
   isAllowedDevelopmentNavigation,
@@ -30,6 +30,16 @@ let structureService: ProjectStructureService;
 let sourceAnalysisService: SourceAnalysisService;
 let dependencyAnalysisService: DependencyAnalysisService;
 let shuttingDown = false;
+
+function configureDevelopmentUserData(): void {
+  if (app.isPackaged || !process.env.DEVATLAS_USER_DATA_DIR) return;
+  const userDataPath = resolve(process.env.DEVATLAS_USER_DATA_DIR);
+  const sessionDataPath = join(userDataPath, 'session-data');
+  mkdirSync(userDataPath, { recursive: true });
+  mkdirSync(sessionDataPath, { recursive: true });
+  app.setPath('userData', userDataPath);
+  app.setPath('sessionData', sessionDataPath);
+}
 
 function createWindow(): void {
   const brandingAsset = rendererUrl
@@ -85,11 +95,10 @@ function createWindow(): void {
   }
 }
 
+configureDevelopmentUserData();
+
 app.whenReady().then(async () => {
   app.setName('DevAtlas AI');
-  if (!app.isPackaged && process.env.DEVATLAS_USER_DATA_DIR) {
-    app.setPath('userData', resolve(process.env.DEVATLAS_USER_DATA_DIR));
-  }
   workspaceManager = new WorkspaceSessionManager(
     undefined,
     'Local workspace',
