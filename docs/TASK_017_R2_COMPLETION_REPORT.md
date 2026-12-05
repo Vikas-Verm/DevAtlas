@@ -55,5 +55,5 @@ absolute paths. Switch back to Structure and confirm the accepted tree remains a
 
 - Implementation commit: `9bbb5e5bfbfabf5e677eb34c7a4812837e986a20`.
 - R2 implementation commit: `f614f0d`.
-- Final documentation tip and remote branch SHA: `27ab737f08b726ae6726c311133c399bd9723928`.
+- Final documentation tip and remote branch SHA: `f69d6591395ad72162c016a075b8b1fe32afe944`.
 - GitHub Actions, Linux native CI and live Electron visual acceptance remain **NOT VERIFIED**.
