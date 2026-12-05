@@ -94,3 +94,61 @@ that SHA.
 - Remote branch tip accepted by that push: `03749c555ff3f92d8de184a0152ad8cd7d5b1a5a`.
 - GitHub Actions: **NOT OBSERVED**.
 - No merge into `dev` was performed and Task #020 was not started.
+
+## R1 evidence table correction
+
+### Confirmed cause
+
+The application-analysis contract emits `evidenceKind` (`ROUTE`, `MIDDLEWARE`, `CONTROLLER`,
+`SERVICE`, `FRONTEND_COMPONENT`, `APPLICATION`, `ROUTER`, `MOUNT`). The renderer’s
+`ApplicationEvidenceRow` incorrectly read `row.kind`, which is not present in the trusted response.
+This caused blank Kind cells and blank Inspector labels even though parser and service evidence was
+present. No parser or authorization data was lost.
+
+### Correction
+
+- Added exhaustive `evidenceKind` → human-readable mapping with an explicit unknown/missing fallback.
+- Added `MOUNT` records to the application result so router mounts are not silently dropped.
+- Added route-aware middleware method/path fields.
+- Replaced combined columns with **Kind | Function / Name | HTTP Method | Route | Source**.
+- Handler and middleware references now appear in Function / Name; route paths and methods are
+  separate; non-applicable fields display `Not applicable` and unresolved compositions are explicit.
+- Added a real evidence-kind filter, broader search fields, matching counts, tooltips and compact
+  five-column sizing with independent horizontal/result scrolling.
+- Inspector now shows applicable method, declared/composed route, handler, scope/order, full source,
+  observed/inferred classification, readable detection explanation and limitations. Revision hashes
+  remain shortened visually with the full value available by tooltip.
+
+### Counting conventions
+
+Route registrations count recognized literal method/path calls. Unique endpoints deduplicate the
+effective method plus composed-or-declared path. Middleware counts registration occurrences, not
+unique names. Controller, service and component counts count evidence records. Total evidence rows
+include routes, middleware, controller/service/component declarations, applications, routers and
+router mounts. Filtering never changes summary counts.
+
+### R1 verification
+
+Focused native application tests assert `GET /health`, `GET /api/users`, `POST /api/users`,
+`GET /admin/status`, `authenticate`, `validateUser`, handler names, `UserController`,
+`UserService`, `UserCard`, router mount evidence and exclusion of dynamic routes and unrelated
+`cache.get`. Core and desktop suites remain green. Interactive Electron screenshots at 1280×800 and
+1440×900, Linux CI and owner GUI acceptance are **NOT VERIFIED** in this environment.
+
+### R1 final validation
+
+- `pnpm check`: **exit 0**; 129 tests passed across the preserved Python, package, fixture, core and
+  desktop suites (Python 26, configuration 2, design tokens 3, contracts 3, module registry 3,
+  Express fixture 11, core engine 65, desktop 16).
+- Targeted core/desktop validation: **81 tests passed** (65 core, 16 desktop).
+- Electron bridge smoke: **passed** using a fresh disposable user-data directory. The bridge reported
+  `available: true`, `coreState: READY`, and the application-analysis authorization and analysis
+  methods. This does not establish interactive visual acceptance.
+- Clean committed-worktree validation: **NOT VERIFIED after the R1 commit**; the earlier clean-checkout
+  result was at the pre-R1 implementation SHA and is retained as historical evidence only.
+- Interactive Electron screenshots at 1280×800 and 1440×900, Linux CI, and owner GUI acceptance remain
+  **NOT VERIFIED** here. Node.js 20.19.0 was available; Node.js 24.15.0 was unavailable. pnpm 11.25.0
+  was used.
+
+The R1 correction is intentionally limited to evidence projection, table usability, and Inspector
+presentation. No new filesystem access or semantic-analysis capability was introduced.

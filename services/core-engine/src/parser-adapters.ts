@@ -452,6 +452,7 @@ function applicationEvidenceFor(
             facts.push({
               kind: 'MIDDLEWARE',
               container,
+              method: method.toUpperCase(),
               routePath,
               handler: middleware,
               order,

@@ -34,8 +34,17 @@ export interface ApiRouteEvidence extends ApplicationEvidenceBase {
 export interface MiddlewareEvidence extends ApplicationEvidenceBase {
   evidenceKind: 'MIDDLEWARE';
   container?: string;
+  method?: string;
   routePath?: string;
   handler?: string;
+  order?: number;
+}
+
+export interface RouterMountEvidence extends ApplicationEvidenceBase {
+  evidenceKind: 'MOUNT';
+  container?: string;
+  mountPath: string;
+  target: string;
   order?: number;
 }
 
@@ -59,6 +68,7 @@ export interface ApplicationAnalysisResult {
   frontendComponents: ApplicationEntityEvidence[];
   applications: ApplicationEntityEvidence[];
   routers: ApplicationEntityEvidence[];
+  mounts: RouterMountEvidence[];
   routeRegistrationCount: number;
   uniqueEndpointCount: number;
   middlewareCount: number;
@@ -157,6 +167,7 @@ export class ApplicationAnalysisService {
       frontendComponents: [] as ApplicationEntityEvidence[],
       applications: [] as ApplicationEntityEvidence[],
       routers: [] as ApplicationEntityEvidence[],
+      mounts: [] as RouterMountEvidence[],
       routeRegistrationCount: 0,
       uniqueEndpointCount: 0,
       middlewareCount: 0,
@@ -220,10 +231,22 @@ export class ApplicationAnalysisService {
           ...evidence,
           evidenceKind: 'MIDDLEWARE',
           ...(fact.container ? { container: fact.container } : {}),
+          ...(fact.method ? { method: fact.method } : {}),
           ...(fact.routePath ? { routePath: fact.routePath } : {}),
           ...(fact.handler ? { handler: fact.handler } : {}),
           ...(fact.order === undefined ? {} : { order: fact.order }),
         });
+      } else if (fact.kind === 'MOUNT') {
+        if (fact.mountPath && fact.target) {
+          base.mounts.push({
+            ...evidence,
+            evidenceKind: 'MOUNT',
+            mountPath: fact.mountPath,
+            target: fact.target,
+            ...(fact.container ? { container: fact.container } : {}),
+            ...(fact.order === undefined ? {} : { order: fact.order }),
+          });
+        }
       } else if (
         fact.kind === 'APPLICATION' ||
         fact.kind === 'ROUTER' ||

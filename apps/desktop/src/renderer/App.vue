@@ -122,12 +122,18 @@ interface DependencyAnalysisResult {
 }
 interface ApplicationEvidenceRow {
   id: string;
+  evidenceKind: string;
   kind: string;
   name?: string;
   method?: string;
   declaredPath?: string;
   composedPath?: string;
+  mountPath?: string;
+  routePath?: string;
+  target?: string;
   handler?: string;
+  container?: string;
+  order?: number;
   relativeSourcePath: string;
   observation: 'OBSERVED' | 'INFERRED';
   resolutionStatus?: 'RESOLVED' | 'UNRESOLVED' | 'AMBIGUOUS';
@@ -145,6 +151,7 @@ interface ApplicationAnalysisResult {
   frontendComponents: ApplicationEvidenceRow[];
   applications: ApplicationEvidenceRow[];
   routers: ApplicationEvidenceRow[];
+  mounts: ApplicationEvidenceRow[];
   routeRegistrationCount: number;
   uniqueEndpointCount: number;
   middlewareCount: number;
@@ -207,6 +214,7 @@ const isAnalyzingDependencies = ref(false);
 const applicationAnalysis = ref<ApplicationAnalysisResult | null>(null);
 const applicationAnalysisAuthorizationId = ref<string | null>(null);
 const applicationSearch = ref('');
+const applicationKindFilter = ref('ALL');
 const isAnalyzingApplication = ref(false);
 const terminology = TERMINOLOGY;
 const isObserving = ref(false);
@@ -231,8 +239,10 @@ const applicationRows = computed(() => {
     ...result.frontendComponents,
     ...result.applications,
     ...result.routers,
+    ...result.mounts,
   ].map((row, index) => ({
     ...row,
+    kind: applicationKindLabel(row.evidenceKind),
     id: `${row.relativeSourcePath}:${row.sourceLocation.startOffset}:${row.kind}:${index}`,
   }));
 });
@@ -240,12 +250,71 @@ const visibleApplicationRows = computed(() => {
   const query = applicationSearch.value.trim().toLocaleLowerCase();
   return applicationRows.value.filter(
     (row) =>
-      !query ||
-      `${row.kind} ${row.name ?? ''} ${row.relativeSourcePath} ${row.declaredPath ?? ''} ${row.composedPath ?? ''} ${row.handler ?? ''}`
-        .toLocaleLowerCase()
-        .includes(query),
+      (applicationKindFilter.value === 'ALL' || row.evidenceKind === applicationKindFilter.value) &&
+      (!query ||
+        `${row.kind} ${row.name ?? ''} ${row.method ?? ''} ${row.relativeSourcePath} ${row.declaredPath ?? ''} ${row.composedPath ?? ''} ${row.mountPath ?? ''} ${row.routePath ?? ''} ${row.handler ?? ''} ${row.target ?? ''}`
+          .toLocaleLowerCase()
+          .includes(query)),
   );
 });
+const applicationKindLabels: Record<string, string> = {
+  ROUTE: 'API Route',
+  MIDDLEWARE: 'Middleware',
+  CONTROLLER: 'Controller',
+  SERVICE: 'Service',
+  FRONTEND_COMPONENT: 'Frontend Component',
+  APPLICATION: 'Application',
+  ROUTER: 'Router',
+  MOUNT: 'Router Mount',
+};
+function applicationKindLabel(evidenceKind: string): string {
+  return (
+    applicationKindLabels[evidenceKind] ?? `Unknown evidence kind (${evidenceKind || 'missing'})`
+  );
+}
+function applicationName(row: ApplicationEvidenceRow): string {
+  return (
+    row.handler ??
+    row.name ??
+    row.target ??
+    (row.evidenceKind === 'MOUNT' ? 'Router mount' : 'Not established')
+  );
+}
+function applicationMethod(row: ApplicationEvidenceRow): string {
+  return row.method ?? 'Not applicable';
+}
+function applicationRoute(row: ApplicationEvidenceRow): string {
+  if (row.composedPath) return row.composedPath;
+  if (row.declaredPath)
+    return row.resolutionStatus === 'UNRESOLVED'
+      ? `${row.declaredPath} · unresolved composition`
+      : row.declaredPath;
+  return row.mountPath ?? row.routePath ?? 'Not applicable';
+}
+function applicationDetectionExplanation(reason: string): string {
+  const explanations: Record<string, string> = {
+    'tsx-function-with-jsx':
+      'An uppercase function containing JSX syntax was detected as a frontend component candidate.',
+    'tsx-class-with-jsx':
+      'A class containing JSX syntax was detected as a frontend component candidate.',
+    'controller-name-heuristic':
+      'A declaration ending in Controller was classified as an inferred controller candidate.',
+    'service-name-heuristic':
+      'A declaration ending in Service was classified as an inferred service candidate.',
+    'express-literal-route-registration':
+      'A recognized Express app or router registered a literal HTTP method and path.',
+    'express-router-mount': 'A recognized Express container mounted a router at a literal prefix.',
+    'express-route-middleware-argument':
+      'A function reference appeared as middleware in a route registration.',
+    'express-application-middleware-registration':
+      'A function reference appeared in application-level middleware registration.',
+    'express-inline-middleware':
+      'An inline function appeared in application-level middleware registration.',
+    'express-error-middleware-candidate':
+      'An inline four-parameter function was detected as an error-middleware candidate.',
+  };
+  return explanations[reason] ?? `DevAtlas recorded the supported evidence reason ${reason}.`;
+}
 const visibleProjects = computed(() => {
   const start = (currentPage.value - 1) * pageSize;
   return workspaceState.value.projects.slice(start, start + pageSize);
@@ -791,6 +860,7 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
         frontendComponents: [],
         applications: [],
         routers: [],
+        mounts: [],
         routeRegistrationCount: 0,
         uniqueEndpointCount: 0,
         middlewareCount: 0,
@@ -822,6 +892,7 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
       frontendComponents: [],
       applications: [],
       routers: [],
+      mounts: [],
       routeRegistrationCount: 0,
       uniqueEndpointCount: 0,
       middlewareCount: 0,
@@ -1408,6 +1479,30 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         aria-label="Search application evidence"
                         placeholder="Search routes, middleware, symbols"
                       />
+                      <select
+                        v-model="applicationKindFilter"
+                        aria-label="Filter application evidence kind"
+                      >
+                        <option value="ALL">All kinds</option>
+                        <option value="ROUTE">API Route</option>
+                        <option value="MIDDLEWARE">Middleware</option>
+                        <option value="CONTROLLER">Controller</option>
+                        <option value="SERVICE">Service</option>
+                        <option value="FRONTEND_COMPONENT">Frontend Component</option>
+                        <option value="APPLICATION">Application</option>
+                        <option value="ROUTER">Router</option>
+                        <option value="MOUNT">Router Mount</option>
+                      </select>
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        @click="
+                          applicationSearch = '';
+                          applicationKindFilter = 'ALL';
+                        "
+                      >
+                        Clear filters
+                      </button>
                       <button
                         type="button"
                         class="primary-action"
@@ -1451,8 +1546,9 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   >
                     <div class="symbol-table-head application-table-head" role="row">
                       <span role="columnheader">Kind</span>
-                      <span role="columnheader">Name / method</span>
-                      <span role="columnheader">Path or handler</span>
+                      <span role="columnheader">Function / Name</span>
+                      <span role="columnheader">HTTP Method</span>
+                      <span role="columnheader">Route</span>
                       <span role="columnheader">Source</span>
                     </div>
                     <div class="symbol-list">
@@ -1462,16 +1558,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         type="button"
                         class="symbol-row"
                         :class="{ selected: selectedApplication?.id === row.id }"
-                        :title="`${row.kind} · ${row.relativeSourcePath}`"
+                        :title="`${row.kind} · ${applicationName(row)} · ${applicationRoute(row)} · ${row.relativeSourcePath}`"
                         @click="selectApplication(row)"
                       >
                         <span class="symbol-cell">{{ row.kind }}</span>
-                        <strong class="symbol-cell symbol-name">{{
-                          row.name ?? row.method ?? '—'
-                        }}</strong>
-                        <span class="symbol-cell symbol-file">
-                          {{ row.composedPath ?? row.declaredPath ?? row.handler ?? '—' }}
-                        </span>
+                        <strong class="symbol-cell symbol-name">{{ applicationName(row) }}</strong>
+                        <span class="symbol-cell">{{ applicationMethod(row) }}</span>
+                        <span class="symbol-cell symbol-file">{{ applicationRoute(row) }}</span>
                         <span class="symbol-cell symbol-file">{{ row.relativeSourcePath }}</span>
                       </button>
                       <p v-if="!visibleApplicationRows.length" class="inspector-note">
@@ -1809,21 +1902,40 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             {{ selectedApplication.observation.toLowerCase() }} evidence
           </p>
           <dl class="observation-details">
-            <dt>Source</dt>
-            <dd>{{ selectedApplication.relativeSourcePath }}</dd>
             <dt>Kind</dt>
             <dd>{{ selectedApplication.kind }}</dd>
-            <dt>Name / method</dt>
-            <dd>{{ selectedApplication.name ?? selectedApplication.method ?? '—' }}</dd>
-            <dt>Path / handler</dt>
-            <dd>
-              {{
-                selectedApplication.composedPath ??
-                selectedApplication.declaredPath ??
-                selectedApplication.handler ??
-                '—'
-              }}
-            </dd>
+            <dt>Function / name</dt>
+            <dd>{{ applicationName(selectedApplication) }}</dd>
+            <template v-if="selectedApplication.method">
+              <dt>HTTP method</dt>
+              <dd>{{ selectedApplication.method }}</dd>
+            </template>
+            <template v-if="selectedApplication.declaredPath">
+              <dt>Declared route</dt>
+              <dd>{{ selectedApplication.declaredPath }}</dd>
+            </template>
+            <template v-if="selectedApplication.composedPath">
+              <dt>Composed route</dt>
+              <dd>{{ selectedApplication.composedPath }}</dd>
+            </template>
+            <template v-if="selectedApplication.mountPath">
+              <dt>Mount prefix</dt>
+              <dd>{{ selectedApplication.mountPath }}</dd>
+            </template>
+            <template v-if="selectedApplication.handler">
+              <dt>Handler reference</dt>
+              <dd>{{ selectedApplication.handler }}</dd>
+            </template>
+            <template v-if="selectedApplication.container">
+              <dt>Registration scope</dt>
+              <dd>{{ selectedApplication.container }}</dd>
+            </template>
+            <template v-if="selectedApplication.order !== undefined">
+              <dt>Registration order</dt>
+              <dd>{{ selectedApplication.order }}</dd>
+            </template>
+            <dt>Source</dt>
+            <dd>{{ selectedApplication.relativeSourcePath }}</dd>
             <dt>Location</dt>
             <dd>
               {{ selectedApplication.sourceLocation.startLine }}:{{
@@ -1836,6 +1948,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             </dd>
             <dt>Detection</dt>
             <dd>{{ selectedApplication.detectionReason }}</dd>
+            <dt>Meaning</dt>
+            <dd>{{ applicationDetectionExplanation(selectedApplication.detectionReason) }}</dd>
+            <dt>Limitations</dt>
+            <dd>{{ selectedApplication.limitations.join(' ') }}</dd>
           </dl>
           <p class="inspector-note">
             Static evidence only. Runtime execution and endpoint reachability are not established.
@@ -2573,6 +2689,20 @@ button {
   align-content: start;
   gap: 3px;
   flex: 1 1 auto;
+}
+.application-panel .symbol-list {
+  overflow: auto;
+}
+.application-table-head,
+.application-panel .symbol-row {
+  min-width: 760px;
+  grid-template-columns: 110px minmax(180px, 1fr) 90px minmax(180px, 1fr) minmax(150px, 1fr);
+}
+.application-panel .symbol-cell {
+  font-size: 14px;
+}
+.application-panel .symbol-name {
+  font-size: 14px;
 }
 .symbol-row {
   width: 100%;

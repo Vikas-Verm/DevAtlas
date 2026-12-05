@@ -42,3 +42,10 @@ dynamic route is not counted as a verified endpoint.
 - `apps/desktop/src/renderer/App.vue`
 - `apps/desktop/src/renderer/terminology.ts`
 - `services/core-engine/tests/application-analysis.test.ts`
+
+## Evidence presentation exercise
+
+The parser contract calls the category field `evidenceKind`; the renderer may choose a human-readable
+`kind` label, but must retain the original category for filtering and diagnostics. Build a projection
+that maps every contract kind, then test an unknown kind as `Unknown evidence kind (...)` rather than
+allowing an empty cell.

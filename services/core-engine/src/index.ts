@@ -51,6 +51,7 @@ export type {
   ApplicationEntityEvidence,
   ApiRouteEvidence,
   MiddlewareEvidence,
+  RouterMountEvidence,
   ApplicationResolutionStatus,
 } from './application-analysis.js';
 export {
