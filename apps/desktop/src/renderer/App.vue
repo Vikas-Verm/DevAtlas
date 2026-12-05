@@ -65,6 +65,34 @@ interface ProjectStructureSnapshot {
   limitReached?: string;
   errors: string[];
 }
+interface SymbolEvidence {
+  projectId: string;
+  relativePath: string;
+  symbolId: string;
+  name: string;
+  kind: 'FUNCTION' | 'CLASS' | 'METHOD';
+  parserVersion: string;
+  snapshotId: string;
+  span: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  syntaxFacts?: {
+    parameterNames?: string[];
+    parameterCount?: number;
+    explicitModifiers?: string[];
+    hasBody?: boolean;
+    emptyBody?: boolean;
+    returnCategories?: string[];
+    enclosingClass?: string;
+    classMemberCount?: number;
+  };
+}
+interface SourceAnalysisResult {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+  files: Array<{ relativePath: string; parser: { symbols: SymbolEvidence[] } }>;
+  analyzedEntryCount?: number;
+  rejectedEntries?: Array<{ entryId: string; relativePath: string; reason: string }>;
+  diagnostics: string[];
+  limitations: string[];
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -100,6 +128,13 @@ const selectedStructure = ref<ProjectStructureSnapshot | null>(null);
 const selectedStructureEntryId = ref<string | null>(null);
 const structureDepthLimit = ref<4 | 8 | 12>(8);
 const expandedStructurePaths = ref(new Set<string>(['']));
+const symbolAnalysis = ref<SourceAnalysisResult | null>(null);
+const symbolAnalysisAuthorizationId = ref<string | null>(null);
+const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(null);
+const structureTab = ref<'structure' | 'symbols'>('structure');
+const symbolSearch = ref('');
+const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
+const isAnalyzingSymbols = ref(false);
 const isObserving = ref(false);
 const activeModuleId = ref('01');
 const moduleSearch = ref('');
@@ -182,6 +217,44 @@ const selectedStructureEntry = computed(
       (entry) => entry.entryId === selectedStructureEntryId.value,
     ) ?? null,
 );
+const visibleSymbols = computed(() => {
+  const query = symbolSearch.value.trim().toLocaleLowerCase();
+  return (symbolAnalysis.value?.files ?? [])
+    .flatMap((file) =>
+      file.parser.symbols.map((symbol) => ({ ...symbol, relativePath: file.relativePath })),
+    )
+    .filter(
+      (symbol) =>
+        (symbolKindFilter.value === 'ALL' || symbol.kind === symbolKindFilter.value) &&
+        (!query || `${symbol.name} ${symbol.relativePath}`.toLocaleLowerCase().includes(query)),
+    );
+});
+const symbolCounts = computed(() => {
+  const symbols = (symbolAnalysis.value?.files ?? []).flatMap((file) => file.parser.symbols);
+  return {
+    functions: symbols.filter((symbol) => symbol.kind === 'FUNCTION').length,
+    classes: symbols.filter((symbol) => symbol.kind === 'CLASS').length,
+    methods: symbols.filter((symbol) => symbol.kind === 'METHOD').length,
+    total: symbols.length,
+  };
+});
+function symbolExplanation(symbol: SymbolEvidence): string {
+  const facts = symbol.syntaxFacts;
+  if (!facts) return 'Purpose not established by syntax analysis.';
+  const parts: string[] = [];
+  if (facts.explicitModifiers?.length)
+    parts.push(`${facts.explicitModifiers.join(' ')} declaration`);
+  else parts.push('Declaration');
+  if (facts.parameterCount !== undefined)
+    parts.push(`${facts.parameterCount} parameter${facts.parameterCount === 1 ? '' : 's'}`);
+  if (facts.enclosingClass) parts.push(`in ${facts.enclosingClass}`);
+  if (facts.emptyBody === true) parts.push('with an empty body');
+  else if (facts.returnCategories?.length)
+    parts.push(`with ${facts.returnCategories.join(' and ')} return syntax`);
+  else if (facts.hasBody === false) parts.push('without an available body');
+  else parts.push('with no established purpose');
+  return `${parts.join('. ')}.`;
+}
 onMounted(async () => {
   const bridge = getDesktopBridge();
   if (!bridge) {
@@ -229,6 +302,7 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
   ) {
     selectedStructure.value = null;
     selectedStructureEntryId.value = null;
+    selectedSymbol.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -341,6 +415,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
   selectedObservation.value = null;
   selectedStructure.value = null;
   selectedStructureEntryId.value = null;
+  selectedSymbol.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -373,6 +448,8 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   selectedObservation.value = null;
   selectedStructure.value = null;
   isObserving.value = true;
+  structureTab.value = 'structure';
+  selectedSymbol.value = null;
   operationMessage.value = '';
   operationError.value = '';
   try {
@@ -383,6 +460,9 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
       maxDepth: structureDepthLimit.value,
     })) as ProjectStructureSnapshot;
     selectedStructure.value = result;
+    symbolAnalysis.value = null;
+    symbolAnalysisAuthorizationId.value = null;
+    selectedSymbol.value = null;
     if (resetTree) {
       const firstLevelDirectories = result.entries
         .filter((entry) => entry.kind === 'DIRECTORY' && !entry.relativePath.includes('/'))
@@ -415,6 +495,69 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   }
 }
 
+async function analyzeSymbols(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (
+    !bridge ||
+    typeof bridge.authorizeSourceAnalysis !== 'function' ||
+    typeof bridge.analyzeSymbols !== 'function' ||
+    project.sessionState !== 'ACTIVE' ||
+    isAnalyzingSymbols.value
+  ) {
+    operationMessage.value = 'Symbol analysis is unavailable in this desktop build.';
+    return;
+  }
+  isAnalyzingSymbols.value = true;
+  operationError.value = '';
+  operationMessage.value = 'Requesting explicit source-analysis authorization…';
+  try {
+    const authorized = (await bridge.authorizeSourceAnalysis({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as {
+      status: string;
+      authorization?: { authorizationId: string; entryIds: string[] };
+      snapshot?: ProjectStructureSnapshot;
+      errors?: string[];
+    };
+    if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
+      symbolAnalysis.value = {
+        status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
+        files: [],
+        diagnostics: authorized.errors ?? ['SOURCE_ANALYSIS_UNAVAILABLE'],
+        limitations: [
+          'Source analysis requires explicit authorization and a validated structure snapshot.',
+        ],
+      };
+      operationMessage.value = 'Symbol analysis is unavailable for this project.';
+      return;
+    }
+    symbolAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
+    structureTab.value = 'symbols';
+    const result = (await bridge.analyzeSymbols({
+      authorizationId: authorized.authorization.authorizationId,
+      entryIds: authorized.authorization.entryIds,
+    })) as SourceAnalysisResult;
+    symbolAnalysis.value = result;
+    structureTab.value = 'symbols';
+    operationMessage.value =
+      result.status === 'COMPLETED'
+        ? `${project.name} symbols analyzed with bounded read-only access.`
+        : `Symbol analysis ${result.status.toLocaleLowerCase()}.`;
+  } catch (error) {
+    symbolAnalysis.value = {
+      status: 'FAILED',
+      files: [],
+      diagnostics: [sanitizedFailureCode(error)],
+      limitations: [],
+    };
+    operationError.value = `Symbol analysis failed (${sanitizedFailureCode(error)}).`;
+  } finally {
+    isAnalyzingSymbols.value = false;
+  }
+}
+
 function toggleStructurePath(relativePath: string): void {
   const next = new Set(expandedStructurePaths.value);
   if (next.has(relativePath)) next.delete(relativePath);
@@ -433,6 +576,14 @@ function structureDepth(relativePath: string): number {
 
 function selectStructureEntry(entryId: string): void {
   selectedStructureEntryId.value = entryId;
+  selectedSymbol.value = null;
+}
+
+function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
+  selectedSymbol.value = symbol;
+  selectedStructureEntryId.value =
+    selectedStructure.value?.entries.find((entry) => entry.relativePath === symbol.relativePath)
+      ?.entryId ?? null;
 }
 
 function expandAllStructure(): void {
@@ -450,7 +601,10 @@ function collapseAllStructure(): void {
 function backToWorkspace(): void {
   selectedStructure.value = null;
   selectedStructureEntryId.value = null;
+  selectedSymbol.value = null;
   expandedStructurePaths.value = new Set(['']);
+  symbolAnalysis.value = null;
+  symbolAnalysisAuthorizationId.value = null;
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -644,6 +798,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >
                   {{ isObserving ? 'Refreshing…' : 'Refresh structure' }}
                 </button>
+                <button
+                  type="button"
+                  class="secondary-action"
+                  :disabled="isAnalyzingSymbols"
+                  @click="analyzeSymbols(selectedProject)"
+                >
+                  {{ isAnalyzingSymbols ? 'Analyzing…' : 'Analyze symbols' }}
+                </button>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -661,6 +823,27 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 {{ selectedStructure.limits.maxEntries }}</span
               >
             </div>
+            <div class="structure-tabs" role="tablist" aria-label="Project evidence views">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'structure'"
+                :class="{ active: structureTab === 'structure' }"
+                @click="structureTab = 'structure'"
+              >
+                Structure
+              </button>
+              <button
+                v-if="symbolAnalysis || symbolAnalysisAuthorizationId || isAnalyzingSymbols"
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'symbols'"
+                :class="{ active: structureTab === 'symbols' }"
+                @click="structureTab = 'symbols'"
+              >
+                Symbols
+              </button>
+            </div>
             <div
               class="structure-main"
               :class="{ 'has-limitation': selectedStructure.limitReached }"
@@ -677,7 +860,108 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <span v-else>This project is empty or the result was cancelled.</span>
               </div>
               <div v-else class="structure-content">
-                <div class="structure-tree-panel" aria-label="Project structure tree">
+                <section
+                  v-if="structureTab === 'symbols'"
+                  class="symbol-panel"
+                  aria-label="Symbol explorer"
+                >
+                  <div class="symbol-panel-header">
+                    <div>
+                      <strong>Symbols</strong>
+                      <span v-if="symbolAnalysis"> · {{ symbolAnalysis.status }}</span>
+                      <span v-else> · explicit source-analysis authorization required</span>
+                    </div>
+                    <div class="symbol-filters">
+                      <input
+                        v-model="symbolSearch"
+                        aria-label="Search symbols"
+                        placeholder="Search symbols"
+                      />
+                      <select v-model="symbolKindFilter" aria-label="Filter symbol kind">
+                        <option value="ALL">All kinds</option>
+                        <option value="FUNCTION">Functions</option>
+                        <option value="CLASS">Classes</option>
+                        <option value="METHOD">Methods</option>
+                      </select>
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        @click="
+                          symbolSearch = '';
+                          symbolKindFilter = 'ALL';
+                        "
+                      >
+                        Clear filters
+                      </button>
+                      <button
+                        type="button"
+                        class="primary-action"
+                        :disabled="isAnalyzingSymbols"
+                        @click="analyzeSymbols(selectedProject)"
+                      >
+                        {{ isAnalyzingSymbols ? 'Analyzing…' : 'Reanalyze' }}
+                      </button>
+                    </div>
+                  </div>
+                  <p class="symbol-description">
+                    Discover functions, classes and methods with their source locations.
+                  </p>
+                  <p v-if="symbolAnalysis" class="symbol-summary">
+                    {{ symbolCounts.functions }} functions · {{ symbolCounts.classes }} classes ·
+                    {{ symbolCounts.methods }} methods · {{ symbolCounts.total }} total ·
+                    {{ symbolAnalysis.analyzedEntryCount ?? symbolAnalysis.files.length }} analyzed
+                    · {{ symbolAnalysis.rejectedEntries?.length ?? 0 }} rejected
+                  </p>
+                  <p v-if="isAnalyzingSymbols" class="inspector-note" role="status">
+                    Acquiring authorized source bytes and parsing syntax…
+                  </p>
+                  <p v-if="symbolAnalysis?.status === 'BLOCKED'" class="inspector-note">
+                    Source analysis is unavailable until a secure native source boundary is
+                    available.
+                  </p>
+                  <p v-else-if="symbolAnalysis?.diagnostics.length" class="inspector-note">
+                    {{ symbolAnalysis.diagnostics.join(', ') }}
+                  </p>
+                  <ul v-if="symbolAnalysis?.rejectedEntries?.length" class="symbol-rejections">
+                    <li v-for="entry in symbolAnalysis.rejectedEntries" :key="entry.entryId">
+                      Skipped {{ entry.relativePath }} · {{ entry.reason }}
+                    </li>
+                  </ul>
+                  <div v-if="symbolAnalysis" class="symbol-table" role="table" aria-label="Symbols">
+                    <div class="symbol-table-head" role="row">
+                      <span role="columnheader">Name</span>
+                      <span role="columnheader">Kind</span>
+                      <span role="columnheader">Relative file</span>
+                      <span role="columnheader">Location</span>
+                    </div>
+                    <div class="symbol-list">
+                      <button
+                        v-for="symbol in visibleSymbols"
+                        :key="symbol.symbolId"
+                        type="button"
+                        class="symbol-row"
+                        :class="{ selected: selectedSymbol?.symbolId === symbol.symbolId }"
+                        :title="`${symbol.name} · ${symbol.relativePath}`"
+                        @click="selectSymbol(symbol)"
+                      >
+                        <strong class="symbol-cell symbol-name">{{ symbol.name }}</strong>
+                        <span class="symbol-cell">{{ symbol.kind }}</span>
+                        <span class="symbol-cell symbol-file">{{ symbol.relativePath }}</span>
+                        <span class="symbol-cell"
+                          >{{ symbol.span.startLine }}:{{ symbol.span.startColumn }}</span
+                        >
+                      </button>
+                      <p v-if="!visibleSymbols.length" class="inspector-note">
+                        No matching symbols.
+                      </p>
+                    </div>
+                    <p class="symbol-match-count" role="status">
+                      Showing {{ visibleSymbols.length }} of {{ symbolCounts.total }} symbols
+                    </p>
+                  </div>
+                  <p v-else class="inspector-note">No symbol evidence loaded.</p>
+                </section>
+                <div v-else class="structure-tree-panel" aria-label="Project structure tree">
                   <div
                     v-for="entry in visibleStructureEntries"
                     :key="entry.entryId"
@@ -960,6 +1244,37 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <strong>{{ entry.value }}</strong> · {{ entry.status }} · {{ entry.evidencePath }}
               </li>
             </ul>
+          </section>
+        </template>
+        <template v-else-if="selectedProject && selectedStructure && selectedSymbol">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">Syntax-only symbol evidence</p>
+          <dl class="observation-details">
+            <dt>Name</dt>
+            <dd>{{ selectedSymbol.name }}</dd>
+            <dt>Kind</dt>
+            <dd>{{ selectedSymbol.kind }}</dd>
+            <dt>Relative source path</dt>
+            <dd>{{ selectedSymbol.relativePath }}</dd>
+            <dt>Start</dt>
+            <dd>{{ selectedSymbol.span.startLine }}:{{ selectedSymbol.span.startColumn }}</dd>
+            <dt>End</dt>
+            <dd>{{ selectedSymbol.span.endLine }}:{{ selectedSymbol.span.endColumn }}</dd>
+            <dt>Parser</dt>
+            <dd>{{ selectedSymbol.parserVersion }}</dd>
+            <dt>Snapshot</dt>
+            <dd>{{ selectedSymbol.snapshotId }}</dd>
+            <dt>Access</dt>
+            <dd>Read-only · source content not exposed</dd>
+          </dl>
+          <section class="symbol-explanation">
+            <h3>What this declaration does — syntax evidence</h3>
+            <p>{{ symbolExplanation(selectedSymbol) }}</p>
+            <p class="inspector-note">
+              Syntax facts do not establish runtime behavior, business purpose or external effects.
+            </p>
           </section>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedStructureEntry">
@@ -1419,8 +1734,8 @@ button {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 10px;
+  grid-template-rows: auto auto 40px minmax(0, 1fr);
+  gap: 6px;
   overflow: hidden;
 }
 .structure-header {
@@ -1429,7 +1744,7 @@ button {
   justify-content: space-between;
   gap: 18px;
   min-width: 0;
-  padding: 2px 4px 10px;
+  padding: 0 4px 6px;
   border-bottom: 1px solid var(--da-color-border);
 }
 .structure-header-copy {
@@ -1491,6 +1806,33 @@ button {
   color: var(--da-color-text-primary);
   font-size: 14px;
 }
+.structure-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+  min-height: 36px;
+  max-height: 44px;
+  align-items: stretch;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--da-color-border);
+}
+.structure-tabs button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--da-color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.structure-tabs button.active,
+.structure-tabs button:hover,
+.structure-tabs button:focus-visible {
+  border-bottom-color: var(--da-color-primary);
+  color: var(--da-color-text-primary);
+  outline: none;
+}
 .structure-limitation {
   margin: 0;
   flex: 0 0 auto;
@@ -1514,10 +1856,162 @@ button {
   grid-template-rows: minmax(0, 1fr);
 }
 .structure-content {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.symbol-panel {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+}
+.symbol-panel-header,
+.symbol-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.symbol-panel-header {
+  flex: 0 0 auto;
+}
+.symbol-panel-header > div:first-child {
+  color: var(--da-color-text-primary);
+  font-size: 13px;
+}
+.symbol-panel-header > div:first-child span {
+  color: var(--da-color-text-secondary);
+}
+.symbol-description,
+.symbol-summary {
+  margin: 6px 0 0;
+  color: var(--da-color-text-secondary);
+  font-size: 13px;
+}
+.symbol-summary {
+  color: var(--da-color-text-primary);
+}
+.symbol-rejections {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.symbol-filters input,
+.symbol-filters select {
+  min-height: 28px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: #101010;
+  color: var(--da-color-text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.symbol-filters input {
+  width: 150px;
+  padding: 0 8px;
+}
+.symbol-filters select {
+  padding: 0 6px;
+  color-scheme: dark;
+}
+.symbol-filters input:focus-visible,
+.symbol-filters select:focus-visible {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 1px;
+}
+.symbol-table {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  margin-top: 8px;
+}
+.symbol-table-head,
+.symbol-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
+  align-items: center;
+  column-gap: 10px;
+}
+.symbol-table-head {
+  flex: 0 0 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--da-color-border);
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.symbol-list {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  flex: 1 1 auto;
+}
+.symbol-row {
+  width: 100%;
+  min-height: 34px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--da-radius-sm);
+  background: transparent;
+  color: var(--da-color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.symbol-row:hover,
+.symbol-row:focus-visible,
+.symbol-row.selected {
+  border-color: var(--da-color-border);
+  background: var(--da-color-hover);
+  outline: none;
+}
+.symbol-cell {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.symbol-name {
+  color: var(--da-color-text-primary);
+  font-size: 14px;
+}
+.symbol-match-count {
+  flex: 0 0 auto;
+  margin: 6px 0 0;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.symbol-explanation {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--da-color-border);
+}
+.symbol-explanation h3 {
+  margin: 0 0 6px;
+  color: var(--da-color-text-primary);
+  font-size: 12px;
+}
+.symbol-explanation p {
+  margin: 0 0 6px;
 }
 .structure-tree-panel {
   min-width: 0;

@@ -33,6 +33,16 @@ describe('syntax-only parser adapters', () => {
     expect(result.symbols[1]?.span.startLine).toBe(1);
     expect(result.symbols[2]?.span.startLine).toBe(2);
     expect(result.symbols.every((symbol) => symbol.projectId === 'project-synthetic')).toBe(true);
+    expect(result.symbols[0]?.syntaxFacts).toMatchObject({
+      classMemberCount: 1,
+    });
+    expect(result.symbols[1]?.syntaxFacts).toMatchObject({
+      parameterNames: ['value'],
+      parameterCount: 1,
+      emptyBody: false,
+      returnCategories: ['identifier'],
+      enclosingClass: 'Service',
+    });
     expect(JSON.stringify(result)).not.toContain('return value');
   });
 

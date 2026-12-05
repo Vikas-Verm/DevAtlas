@@ -48,6 +48,17 @@ export interface SourceSpan {
   endColumn: number;
 }
 
+export interface SyntaxFacts {
+  parameterNames?: string[];
+  parameterCount?: number;
+  explicitModifiers?: string[];
+  hasBody?: boolean;
+  emptyBody?: boolean;
+  returnCategories?: string[];
+  enclosingClass?: string;
+  classMemberCount?: number;
+}
+
 export interface SymbolEvidence {
   projectId: string;
   relativePath: string;
@@ -57,6 +68,7 @@ export interface SymbolEvidence {
   parserVersion: string;
   snapshotId: string;
   span: SourceSpan;
+  syntaxFacts?: SyntaxFacts;
   status: 'OBSERVED';
   diagnostics: string[];
   limitations: string[];
@@ -155,6 +167,61 @@ function symbolKind(node: ts.Node): SymbolKind | undefined {
   return undefined;
 }
 
+function returnCategory(expression: ts.Expression | undefined): string {
+  if (!expression) return 'empty';
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression))
+    return 'string-literal';
+  if (ts.isNumericLiteral(expression)) return 'numeric-literal';
+  if (ts.isObjectLiteralExpression(expression)) return 'object-literal';
+  if (ts.isArrayLiteralExpression(expression)) return 'array-literal';
+  if (ts.isCallExpression(expression)) return 'call-expression';
+  if (ts.isIdentifier(expression)) return 'identifier';
+  return 'expression';
+}
+
+function syntaxFactsFor(node: ts.Node, sourceFile: ts.SourceFile): SyntaxFacts {
+  const facts: SyntaxFacts = {};
+  if (ts.canHaveModifiers(node)) {
+    const modifiers = ts.getModifiers(node) ?? [];
+    if (modifiers.length > 0)
+      facts.explicitModifiers = modifiers
+        .map((modifier) => ts.tokenToString(modifier.kind))
+        .filter((value): value is string => Boolean(value));
+  }
+  let parent = node.parent;
+  while (parent) {
+    if (ts.isClassDeclaration(parent) || ts.isClassExpression(parent)) {
+      if (parent.name) facts.enclosingClass = parent.name.text;
+      break;
+    }
+    parent = parent.parent;
+  }
+  if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) {
+    facts.classMemberCount = node.members.length;
+  }
+  if (ts.isFunctionLike(node)) {
+    const functionNode = node as ts.FunctionLikeDeclaration;
+    facts.parameterNames = functionNode.parameters.map((parameter) =>
+      ts.isIdentifier(parameter.name) ? parameter.name.text : '<pattern>',
+    );
+    facts.parameterCount = functionNode.parameters.length;
+    facts.hasBody = Boolean(functionNode.body);
+    if (functionNode.body && ts.isBlock(functionNode.body)) {
+      facts.emptyBody = functionNode.body.statements.length === 0;
+      const categories = new Set<string>();
+      const visit = (candidate: ts.Node): void => {
+        if (candidate !== node && ts.isFunctionLike(candidate)) return;
+        if (ts.isReturnStatement(candidate)) categories.add(returnCategory(candidate.expression));
+        ts.forEachChild(candidate, visit);
+      };
+      visit(functionNode.body);
+      if (categories.size > 0) facts.returnCategories = [...categories].sort();
+    }
+  }
+  void sourceFile;
+  return facts;
+}
+
 function createResult(input: InMemorySourceInput, limits: ParserLimits): ParserResult {
   return {
     schemaVersion: PARSER_SCHEMA_VERSION,
@@ -250,6 +317,7 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
           parserVersion: PARSER_VERSION,
           snapshotId: input.snapshotId,
           span: itemSpan,
+          syntaxFacts: syntaxFactsFor(node, sourceFile),
           status: 'OBSERVED',
           diagnostics: [],
           limitations: ['Syntax-only symbol fact; overload and runtime identity are not resolved.'],

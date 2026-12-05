@@ -46,6 +46,13 @@ Next approved implementation step: Task #017 parser and symbol extraction on a n
 - Security gate: connected arbitrary source-byte acquisition is `BLOCKED` because ADR-0045 does not authorize a generic descriptor-backed source read. No unsafe pathname fallback, renderer source API, execution, module resolution or semantic analysis was added.
 - Evidence: `services/core-engine/src/parser-adapters.ts`, `services/core-engine/tests/parser-adapters.test.ts`, `docs/TASK_017_COMPLETION_REPORT.md` and `docs/learning/PHASE_2_017_PARSER_SYMBOL_EXTRACTION.md`.
 
+### DEVATLAS-017-R1 — secure source acquisition and symbol explorer (authorized)
+
+- Baseline: Task #017 merged into `origin/dev` at `f456407c1b43b9461899479dc98295fdd8d83594`; branch `feature/DEVATLAS-017-r1-secure-source-symbol-explorer` is based on that merge.
+- Scope: separate session-scoped source-analysis authorization, validated structure entry IDs, bounded native `.js/.jsx/.ts/.tsx` reads, SHA-256 byte evidence, bounded parser worker and compact Symbols panel. Feature 2.05 semantic analysis remains unsupported.
+- Security: native helper, root anchoring, descriptor-relative components, no-follow, identity/device/regular-file/hard-link checks, cancellation and revocation checks remain fail-closed. Residual TOCTOU and packaging limitations are not waived.
+- Evidence: `services/core-engine/src/source-analysis.ts`, `services/core-engine/native/secure_fs_helper.c`, `apps/desktop/src/renderer/App.vue`, `docs/TASK_017_R1_COMPLETION_REPORT.md` and `docs/learning/PHASE_2_017_R1_SECURE_SOURCE_SYMBOLS.md`.
+
 ### DEVATLAS-014 — secure filesystem access gate (2026-12-04)
 
 - Owner authorization: received for this gate only; Tasks #015 onward remain unauthorized.

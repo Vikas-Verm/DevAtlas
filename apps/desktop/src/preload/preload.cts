@@ -19,7 +19,15 @@ contextBridge.exposeInMainWorld('devatlas', {
     grantId: string;
     maxDepth?: 4 | 8 | 12;
   }) => ipcRenderer.invoke('workspace.observe', input),
-  discoverStructure: (input: { workspaceId: string; projectId: string; grantId: string }) =>
-    ipcRenderer.invoke('workspace.discoverStructure', input),
+  discoverStructure: (input: {
+    workspaceId: string;
+    projectId: string;
+    grantId: string;
+    maxDepth: 4 | 8 | 12;
+  }) => ipcRenderer.invoke('workspace.discoverStructure', input),
+  authorizeSourceAnalysis: (input: { workspaceId: string; projectId: string; grantId: string }) =>
+    ipcRenderer.invoke('workspace.authorizeSourceAnalysis', input),
+  analyzeSymbols: (input: { authorizationId: string; entryIds: string[] }) =>
+    ipcRenderer.invoke('workspace.analyzeSymbols', input),
   getCoreStatus: () => ipcRenderer.invoke('core.status'),
 });

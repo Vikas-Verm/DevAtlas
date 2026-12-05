@@ -25,6 +25,8 @@ export interface StructureEntry {
   kind: 'DIRECTORY' | 'FILE';
   parentEntryId?: string;
   extension?: string;
+  device?: number;
+  inode?: number;
 }
 
 export interface ProjectStructureSnapshot {
@@ -221,6 +223,8 @@ export class ProjectStructureService {
           kind: record.kind,
           parentEntryId: entryId(projectId, parent),
           ...(record.kind === 'FILE' && record.extension ? { extension: record.extension } : {}),
+          ...(record.device !== undefined ? { device: record.device } : {}),
+          ...(record.inode !== undefined ? { inode: record.inode } : {}),
         });
         snapshot.evidence.push({
           evidenceId: entryId(projectId, relativePath),

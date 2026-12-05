@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ProjectObservationService,
   ProjectStructureService,
+  SourceAnalysisService,
   WorkspaceSessionManager,
   type DirectoryAdapter,
 } from '@devatlas/core-engine';
@@ -168,6 +169,59 @@ describe('workspace IPC boundary', () => {
         ).length,
       );
       await expect(handlers.discoverStructure(event(), input)).rejects.toThrow('VALIDATION_ERROR');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('requires explicit source authorization and accepts only trusted entry IDs', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-ipc-source-'));
+    try {
+      await writeFile(join(root, 'main.ts'), 'function main() {}');
+      const session = new WorkspaceSessionManager({ realpath, stat });
+      const registered = await session.registerSelectedFolder(root, { projectName: 'IPC source' });
+      if (registered.status !== 'REGISTERED') throw new Error('expected registration');
+      const structures = new ProjectStructureService(session);
+      const handlers = createWorkspaceIpcHandlers(
+        session,
+        { showOpenDialog: vi.fn() },
+        { fromWebContents: () => ({}) },
+        (url) => isTrustedRendererOrigin(url, undefined, 'file:///apps/desktop/index.html'),
+        undefined,
+        undefined,
+        structures,
+        new SourceAnalysisService(session, structures),
+      );
+      const input = {
+        workspaceId: registered.project.workspaceId,
+        projectId: registered.project.projectId,
+        grantId: registered.project.grantId,
+      };
+      const authorization = await handlers.authorizeSourceAnalysis(event(), input);
+      expect(authorization).toMatchObject({ status: 'AUTHORIZED' });
+      if (
+        typeof authorization !== 'object' ||
+        authorization === null ||
+        !('authorization' in authorization) ||
+        typeof authorization.authorization !== 'object' ||
+        authorization.authorization === null
+      )
+        throw new Error('expected source authorization');
+      const token = authorization.authorization as { authorizationId: string; entryIds: string[] };
+      const analysis = await handlers.analyzeSymbols(event(), {
+        authorizationId: token.authorizationId,
+        entryIds: token.entryIds,
+      });
+      expect(analysis).toMatchObject({ status: 'COMPLETED' });
+      await expect(
+        handlers.analyzeSymbols(event(), {
+          authorizationId: token.authorizationId,
+          entryIds: [`${registered.project.projectId}:outside.ts`],
+        }),
+      ).resolves.toMatchObject({
+        status: 'FAILED',
+        diagnostics: ['SOURCE_ENTRY_NOT_AUTHORIZED'],
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }
