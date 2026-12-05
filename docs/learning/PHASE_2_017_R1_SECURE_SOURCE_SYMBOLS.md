@@ -47,3 +47,27 @@ bytes or absolute paths.
 Exercise: create one normal `.ts` file and one hard link to a `.ts` file in a disposable project.
 Analyze both and verify the normal file's symbols remain while the hard-link file is listed as
 rejected and its function name never appears in serialized results.
+
+## R3 correction: layout state and syntax facts
+
+The Structure view is an explicit CSS grid in `apps/desktop/src/renderer/App.vue`: header,
+summary, fixed tab strip and remaining content. `minmax(0, 1fr)` belongs only to the content row;
+the tree or symbol table owns its own overflow. This prevents an implicit grid row from becoming
+uncontrolled whitespace and models the UI state machine: Structure before authorization, then
+Symbols only after explicit authorization, with loading and reanalysis states.
+
+`services/core-engine/src/parser-adapters.ts` adds optional, additive `syntaxFacts` to symbol
+evidence. Parameter names/counts, explicit modifiers, body presence, empty-body state, return
+syntax categories, enclosing class and class member counts are direct AST facts. They are not
+business-purpose claims. `symbolExplanation` turns only those facts into deterministic text and
+falls back to “Purpose not established by syntax analysis.”
+
+Exercise: add a class with an empty method and an exported function returning a string literal.
+Predict the Inspector explanation without using the symbol names as evidence, then verify that no
+literal value or source snippet is serialized.
+
+Revision questions:
+
+1. Why does an implicit CSS grid row create misleading whitespace when a fourth child is added?
+2. Which syntax facts can be shown without claiming runtime behavior?
+3. Why must the Symbols tab remain hidden until explicit source authorization succeeds?

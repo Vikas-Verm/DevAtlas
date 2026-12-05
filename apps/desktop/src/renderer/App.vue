@@ -74,6 +74,16 @@ interface SymbolEvidence {
   parserVersion: string;
   snapshotId: string;
   span: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  syntaxFacts?: {
+    parameterNames?: string[];
+    parameterCount?: number;
+    explicitModifiers?: string[];
+    hasBody?: boolean;
+    emptyBody?: boolean;
+    returnCategories?: string[];
+    enclosingClass?: string;
+    classMemberCount?: number;
+  };
 }
 interface SourceAnalysisResult {
   status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
@@ -228,6 +238,23 @@ const symbolCounts = computed(() => {
     total: symbols.length,
   };
 });
+function symbolExplanation(symbol: SymbolEvidence): string {
+  const facts = symbol.syntaxFacts;
+  if (!facts) return 'Purpose not established by syntax analysis.';
+  const parts: string[] = [];
+  if (facts.explicitModifiers?.length)
+    parts.push(`${facts.explicitModifiers.join(' ')} declaration`);
+  else parts.push('Declaration');
+  if (facts.parameterCount !== undefined)
+    parts.push(`${facts.parameterCount} parameter${facts.parameterCount === 1 ? '' : 's'}`);
+  if (facts.enclosingClass) parts.push(`in ${facts.enclosingClass}`);
+  if (facts.emptyBody === true) parts.push('with an empty body');
+  else if (facts.returnCategories?.length)
+    parts.push(`with ${facts.returnCategories.join(' and ')} return syntax`);
+  else if (facts.hasBody === false) parts.push('without an available body');
+  else parts.push('with no established purpose');
+  return `${parts.join('. ')}.`;
+}
 onMounted(async () => {
   const bridge = getDesktopBridge();
   if (!bridge) {
@@ -507,6 +534,7 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
       return;
     }
     symbolAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
+    structureTab.value = 'symbols';
     const result = (await bridge.analyzeSymbols({
       authorizationId: authorized.authorization.authorizationId,
       entryIds: authorized.authorization.entryIds,
@@ -806,6 +834,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 Structure
               </button>
               <button
+                v-if="symbolAnalysis || symbolAnalysisAuthorizationId || isAnalyzingSymbols"
                 type="button"
                 role="tab"
                 :aria-selected="structureTab === 'symbols'"
@@ -864,6 +893,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       >
                         Clear filters
                       </button>
+                      <button
+                        type="button"
+                        class="primary-action"
+                        :disabled="isAnalyzingSymbols"
+                        @click="analyzeSymbols(selectedProject)"
+                      >
+                        {{ isAnalyzingSymbols ? 'Analyzing…' : 'Reanalyze' }}
+                      </button>
                     </div>
                   </div>
                   <p class="symbol-description">
@@ -872,7 +909,11 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   <p v-if="symbolAnalysis" class="symbol-summary">
                     {{ symbolCounts.functions }} functions · {{ symbolCounts.classes }} classes ·
                     {{ symbolCounts.methods }} methods · {{ symbolCounts.total }} total ·
-                    {{ symbolAnalysis.rejectedEntries?.length ?? 0 }} rejected
+                    {{ symbolAnalysis.analyzedEntryCount ?? symbolAnalysis.files.length }} analyzed
+                    · {{ symbolAnalysis.rejectedEntries?.length ?? 0 }} rejected
+                  </p>
+                  <p v-if="isAnalyzingSymbols" class="inspector-note" role="status">
+                    Acquiring authorized source bytes and parsing syntax…
                   </p>
                   <p v-if="symbolAnalysis?.status === 'BLOCKED'" class="inspector-note">
                     Source analysis is unavailable until a secure native source boundary is
@@ -886,21 +927,37 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       Skipped {{ entry.relativePath }} · {{ entry.reason }}
                     </li>
                   </ul>
-                  <div v-if="symbolAnalysis" class="symbol-list">
-                    <button
-                      v-for="symbol in visibleSymbols"
-                      :key="symbol.symbolId"
-                      type="button"
-                      class="symbol-row"
-                      @click="selectSymbol(symbol)"
-                    >
-                      <strong>{{ symbol.name }}</strong>
-                      <span
-                        >{{ symbol.kind }} · {{ symbol.relativePath }} ·
-                        {{ symbol.span.startLine }}:{{ symbol.span.startColumn }}</span
+                  <div v-if="symbolAnalysis" class="symbol-table" role="table" aria-label="Symbols">
+                    <div class="symbol-table-head" role="row">
+                      <span role="columnheader">Name</span>
+                      <span role="columnheader">Kind</span>
+                      <span role="columnheader">Relative file</span>
+                      <span role="columnheader">Location</span>
+                    </div>
+                    <div class="symbol-list">
+                      <button
+                        v-for="symbol in visibleSymbols"
+                        :key="symbol.symbolId"
+                        type="button"
+                        class="symbol-row"
+                        :class="{ selected: selectedSymbol?.symbolId === symbol.symbolId }"
+                        :title="`${symbol.name} · ${symbol.relativePath}`"
+                        @click="selectSymbol(symbol)"
                       >
-                    </button>
-                    <p v-if="!visibleSymbols.length" class="inspector-note">No matching symbols.</p>
+                        <strong class="symbol-cell symbol-name">{{ symbol.name }}</strong>
+                        <span class="symbol-cell">{{ symbol.kind }}</span>
+                        <span class="symbol-cell symbol-file">{{ symbol.relativePath }}</span>
+                        <span class="symbol-cell"
+                          >{{ symbol.span.startLine }}:{{ symbol.span.startColumn }}</span
+                        >
+                      </button>
+                      <p v-if="!visibleSymbols.length" class="inspector-note">
+                        No matching symbols.
+                      </p>
+                    </div>
+                    <p class="symbol-match-count" role="status">
+                      Showing {{ visibleSymbols.length }} of {{ symbolCounts.total }} symbols
+                    </p>
                   </div>
                   <p v-else class="inspector-note">No symbol evidence loaded.</p>
                 </section>
@@ -1212,6 +1269,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <dt>Access</dt>
             <dd>Read-only · source content not exposed</dd>
           </dl>
+          <section class="symbol-explanation">
+            <h3>What this declaration does — syntax evidence</h3>
+            <p>{{ symbolExplanation(selectedSymbol) }}</p>
+            <p class="inspector-note">
+              Syntax facts do not establish runtime behavior, business purpose or external effects.
+            </p>
+          </section>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedStructureEntry">
           <p>
@@ -1670,8 +1734,8 @@ button {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 10px;
+  grid-template-rows: auto auto 40px minmax(0, 1fr);
+  gap: 6px;
   overflow: hidden;
 }
 .structure-header {
@@ -1680,7 +1744,7 @@ button {
   justify-content: space-between;
   gap: 18px;
   min-width: 0;
-  padding: 2px 4px 10px;
+  padding: 0 4px 6px;
   border-bottom: 1px solid var(--da-color-border);
 }
 .structure-header-copy {
@@ -1746,10 +1810,14 @@ button {
   display: flex;
   gap: 4px;
   flex: 0 0 auto;
+  min-height: 36px;
+  max-height: 44px;
+  align-items: stretch;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--da-color-border);
 }
 .structure-tabs button {
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 12px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -1788,14 +1856,21 @@ button {
   grid-template-rows: minmax(0, 1fr);
 }
 .structure-content {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
 .symbol-panel {
-  width: min(100%, 900px);
-  margin-bottom: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
   padding: 10px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
@@ -1807,6 +1882,9 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.symbol-panel-header {
+  flex: 0 0 auto;
 }
 .symbol-panel-header > div:first-child {
   color: var(--da-color-text-primary);
@@ -1853,15 +1931,41 @@ button {
   outline: 2px solid var(--da-color-primary);
   outline-offset: 1px;
 }
-.symbol-list {
-  display: grid;
-  gap: 3px;
+.symbol-table {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   margin-top: 8px;
 }
+.symbol-table-head,
 .symbol-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
+  align-items: center;
+  column-gap: 10px;
+}
+.symbol-table-head {
+  flex: 0 0 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--da-color-border);
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.symbol-list {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  flex: 1 1 auto;
+}
+.symbol-row {
+  width: 100%;
+  min-height: 34px;
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid transparent;
@@ -1872,18 +1976,42 @@ button {
   cursor: pointer;
 }
 .symbol-row:hover,
-.symbol-row:focus-visible {
+.symbol-row:focus-visible,
+.symbol-row.selected {
   border-color: var(--da-color-border);
   background: var(--da-color-hover);
   outline: none;
 }
-.symbol-row span {
+.symbol-cell {
   min-width: 0;
   overflow: hidden;
   color: var(--da-color-text-secondary);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.symbol-name {
+  color: var(--da-color-text-primary);
+  font-size: 14px;
+}
+.symbol-match-count {
+  flex: 0 0 auto;
+  margin: 6px 0 0;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.symbol-explanation {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--da-color-border);
+}
+.symbol-explanation h3 {
+  margin: 0 0 6px;
+  color: var(--da-color-text-primary);
+  font-size: 12px;
+}
+.symbol-explanation p {
+  margin: 0 0 6px;
 }
 .structure-tree-panel {
   min-width: 0;
