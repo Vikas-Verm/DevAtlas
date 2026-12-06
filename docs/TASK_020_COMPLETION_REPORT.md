@@ -155,5 +155,5 @@ R2 verification:
   two-second parser, bounded job and concurrency-one limits, revision validation and stale-result
   suppression. No new filesystem access was introduced.
 
-Final R2 commit and remote SHA are recorded after the commit below; GitHub CI status remains not
-observed from this environment.
+Final R2 implementation commit: `f41ddd3` (pending push verification); GitHub CI status remains
+not observed from this environment.
