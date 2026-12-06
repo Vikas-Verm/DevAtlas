@@ -53,6 +53,7 @@ interface ProjectObservation {
 interface ProjectStructureSnapshot {
   schemaVersion: string;
   projectId: string;
+  snapshotId: string;
   observationId: string;
   observedAt: string;
   root: 'PROJECT_ROOT';
@@ -407,6 +408,9 @@ function dataBoundaryDisplayName(item: DataBoundaryEvidence): string {
   }
   return item.operation ?? item.name ?? item.target ?? '—';
 }
+function observationLabel(observation: 'OBSERVED' | 'INFERRED'): string {
+  return observation === 'OBSERVED' ? 'Detected in source' : 'Inferred from code patterns';
+}
 function applicationDetectionExplanation(reason: string): string {
   const explanations: Record<string, string> = {
     'tsx-function-with-jsx':
@@ -696,6 +700,26 @@ function clearInspectorSelection(): void {
   selectedDataBoundary.value = null;
 }
 
+function resetAnalysisFilters(): void {
+  symbolSearch.value = '';
+  symbolKindFilter.value = 'ALL';
+  symbolGroupByFile.value = false;
+  symbolGroupPages.value = {};
+  dependencySearch.value = '';
+  applicationSearch.value = '';
+  applicationKindFilter.value = 'ALL';
+  applicationSourceFilter.value = 'ALL';
+  applicationMethodFilter.value = 'ALL';
+  applicationSort.value = 'SOURCE';
+  dataBoundariesSearch.value = '';
+  dataBoundariesKindFilter.value = 'ALL';
+  symbolPage.value = 1;
+  dependencyPage.value = 1;
+  applicationPage.value = 1;
+  dataBoundariesPage.value = 1;
+  resetEvidenceScroll();
+}
+
 function invalidateInspectorContext(): number {
   inspectorGeneration.value += 1;
   clearInspectorSelection();
@@ -867,6 +891,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
   const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
   selectedProject.value = project;
   selectedObservation.value = null;
   selectedStructure.value = null;
@@ -913,6 +938,7 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   const bridge = getDesktopBridge();
   if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
   const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
   selectedProject.value = project;
   selectedObservation.value = null;
   selectedStructure.value = null;
@@ -993,6 +1019,7 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
     return;
   }
   const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
   isAnalyzingSymbols.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit source-analysis authorization…';
@@ -1072,6 +1099,7 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
     return;
   }
   const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
   isAnalyzingDependencies.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit dependency-analysis authorization…';
@@ -1154,6 +1182,7 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
     return;
   }
   const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
   isAnalyzingApplication.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit application-analysis authorization…';
@@ -1256,6 +1285,7 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
     return;
   }
   const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
   isAnalyzingDataBoundaries.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit data-analysis authorization…';
@@ -1431,6 +1461,7 @@ function collapseAllStructure(): void {
 
 function backToWorkspace(): void {
   invalidateInspectorContext();
+  resetAnalysisFilters();
   selectedStructure.value = null;
   expandedStructurePaths.value = new Set(['']);
   symbolAnalysis.value = null;
@@ -2092,7 +2123,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >
                   <div class="symbol-panel-header">
                     <div>
-                      <strong>Application evidence</strong>
+                      <strong>Application Discovery</strong>
                       <span v-if="applicationAnalysis"> · {{ applicationAnalysis.status }}</span>
                       <span v-else> · explicit source-analysis authorization required</span>
                     </div>
@@ -2172,7 +2203,8 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </div>
                   </div>
                   <p class="symbol-description">
-                    Static Express route, middleware, controller, service and component evidence.
+                    Discovered items are based on supported source-code patterns; they do not prove
+                    that the code has executed successfully.
                     <button
                       type="button"
                       class="help-icon"
@@ -2341,7 +2373,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     {{ dataBoundariesAnalysis.counts.externalIntegrationLibraryReferences ?? 0 }}
                     external libraries ·
                     {{ dataBoundariesAnalysis.counts.externalIntegrations ?? 0 }} integrations ·
-                    {{ visibleDataBoundaries.length }} matching
+                    {{ visibleDataBoundaries.length }} discovered
                   </p>
                   <p v-if="isAnalyzingDataBoundaries" class="inspector-note" role="status">
                     Acquiring authorized source bytes and classifying bounded static evidence…
@@ -2748,7 +2780,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </p>
           <p class="inspector-status">
             {{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }} ·
-            {{ selectedDataBoundary.observation.toLowerCase() }} evidence
+            {{ observationLabel(selectedDataBoundary.observation) }}
           </p>
           <dl class="observation-details">
             <dt>Evidence kind</dt>
@@ -2785,7 +2817,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 selectedDataBoundary.sourceLocation.startColumn
               }}
             </dd>
-            <dt>Detection</dt>
+            <dt>Why was this detected?</dt>
             <dd>{{ selectedDataBoundary.detectionReason }}</dd>
             <dt>Meaning</dt>
             <dd>{{ dataBoundaryDetectionExplanation(selectedDataBoundary.detectionReason) }}</dd>
@@ -2801,7 +2833,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </p>
           <p class="inspector-status">
             {{ selectedApplication.kind }} ·
-            {{ selectedApplication.observation.toLowerCase() }} evidence
+            {{ observationLabel(selectedApplication.observation) }}
           </p>
           <dl class="observation-details">
             <dt>Kind</dt>
@@ -2848,7 +2880,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <dd :title="selectedApplication.sourceRevision">
               {{ selectedApplication.sourceRevision.slice(0, 12) }}…
             </dd>
-            <dt>Detection</dt>
+            <dt>Why was this detected?</dt>
             <dd>{{ selectedApplication.detectionReason }}</dd>
             <dt>Meaning</dt>
             <dd>{{ applicationDetectionExplanation(selectedApplication.detectionReason) }}</dd>

@@ -191,3 +191,36 @@ Regression evidence:
 
 Final R3 implementation commit: `7a00c23` (push verification pending); the final report will record
 the verified remote SHA.
+
+## R4 Inspector and filter-lifecycle correction
+
+The R3 selection guard was rejecting valid rows because the renderer's
+`ProjectStructureSnapshot` interface omitted the actual `snapshotId` carried by the trusted
+structure response. Every compatibility comparison therefore failed before Inspector details could
+render. The fix restores that field in the renderer contract while retaining project, snapshot,
+analysis-kind and source-revision checks.
+
+Fresh analysis now resets search, category/kind, source-file and HTTP-method filters, sorting,
+grouped mode, page numbers, child group pages and Inspector selection. Project observation,
+structure discovery and returning to Workspace apply the same reset. Generation guards continue to
+discard late results and late failures from obsolete project contexts.
+
+User-facing terminology now uses Application Discovery, Discovered items, Detected in source and
+Inferred from code patterns, while technical detection identifiers remain available as diagnostic
+details. The relationship Inspector retains schema, reference field, source model, target model,
+resolution, location, explanation and limitations, including `orderSchema.userId → User` and
+`Order.userId → User` where model association is established.
+
+R4 verification:
+
+- `pnpm check`: **exit 0**.
+- Actual suite output: 26 Python tests, 22 package/fixture tests, 67 core-engine tests and 18
+  desktop tests = **133 aggregate tests passed**.
+- Desktop regression suite: **18 passed across 5 files**, including the two-project selection
+  identity tests in `apps/desktop/tests/inspector-selection.test.ts`.
+- Renderer and core typechecks, native helper build, lint and desktop build passed.
+- Fresh committed checkout and owner fixture playback in Electron: **NOT VERIFIED** in this
+  environment. Linux CI and latest remote CI status: **NOT OBSERVED**.
+- Security remains unchanged and conditional: explicit synthetic-project authorization, native
+  descriptor-relative source acquisition, worker timeout/cancellation, 512 KiB aggregate and
+  32-file limits, bounded overall deadlines, revision checks and no raw-source publication.
