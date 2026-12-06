@@ -53,7 +53,8 @@ credentials, query values, arbitrary `.find()` calls, network access and runtime
 - Electron bridge smoke: **passed** with a fresh disposable user-data directory. The bridge reported
   `coreState: READY` and exposed `authorizeDataBoundaries` and `analyzeDataBoundaries`. This is not
   interactive Data & Boundaries acceptance.
-- Fresh frozen-lockfile worktree validation: **PENDING**.
+- Fresh frozen-lockfile worktree validation: **passed** at committed SHA `35b2adc` (install and
+  `pnpm check` both exited 0; 131 aggregate tests).
 - Actual Electron Data & Boundaries interaction and 1280×800/1440×900 screenshots: **NOT VERIFIED**.
 - Linux native CI: **NOT OBSERVED**.
 
