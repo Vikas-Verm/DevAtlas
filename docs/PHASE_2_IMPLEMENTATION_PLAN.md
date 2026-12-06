@@ -57,3 +57,15 @@ native acquisition and parser worker. Route prefixes are composed only for unamb
 mounts; dynamic paths, runtime reachability, semantic analysis and unsupported component syntax
 remain explicit limitations. No new filesystem capability, project execution, network, AI, runtime
 tracing or Task #020 work is authorized.
+
+### Task #020 authorization and stop boundary
+
+Task #020 is owner-authorized on `feature/DEVATLAS-020-data-execution-boundaries` for catalogue
+feature IDs **2.15–2.20**: Database models, Database relationships, Authentication/authorization,
+Background jobs, Events/queues and External integrations. This increment adds bounded static evidence
+over the existing explicitly authorized JavaScript/TypeScript source path, a compact Data & Boundaries
+view, evidence pagination and symbol grouping presentation. It does not connect to databases or
+external services, execute projects, expose secrets, add filesystem capabilities, or implement runtime
+tracing, persistent indexing, Task #021 or later work. Existing source authorization, native helper,
+worker budgets, revocation and fail-closed restrictions remain prerequisites; missing or unverified
+security evidence must remain an explicit blocker.

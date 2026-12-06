@@ -9,6 +9,7 @@ import {
   type SourceAnalysisService,
   type DependencyAnalysisService,
   type ApplicationAnalysisService,
+  type DataBoundariesAnalysisService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -40,6 +41,8 @@ export interface WorkspaceIpcHandlers {
   analyzeDependencies(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   authorizeApplicationAnalysis(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   analyzeApplication(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  authorizeDataBoundaries(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  analyzeDataBoundaries(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
 
@@ -148,6 +151,7 @@ export function createWorkspaceIpcHandlers(
   sourceAnalysis?: SourceAnalysisService,
   dependencies?: DependencyAnalysisService,
   applications?: ApplicationAnalysisService,
+  dataBoundaries?: DataBoundariesAnalysisService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -272,6 +276,25 @@ export function createWorkspaceIpcHandlers(
       if (!validSourceAnalysisInput(input))
         throw new Error('VALIDATION_ERROR: invalid application analysis request');
       return applications.analyze(input.authorizationId, input.entryIds);
+    },
+    async authorizeDataBoundaries(event, input) {
+      assertTrusted(event);
+      if (!dataBoundaries) throw new Error('NOT_CONFIGURED: data boundaries analysis unavailable');
+      if (!validSourceAuthorizationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid data boundaries authorization request');
+      return dataBoundaries.authorize(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
+    },
+    async analyzeDataBoundaries(event, input) {
+      assertTrusted(event);
+      if (!dataBoundaries) throw new Error('NOT_CONFIGURED: data boundaries analysis unavailable');
+      if (!validSourceAnalysisInput(input))
+        throw new Error('VALIDATION_ERROR: invalid data boundaries analysis request');
+      return dataBoundaries.analyze(input.authorizationId, input.entryIds);
     },
     coreStatus(event) {
       assertTrusted(event);

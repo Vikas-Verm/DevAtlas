@@ -95,6 +95,34 @@ export interface ApplicationSyntaxEvidence {
   limitations: string[];
 }
 
+export type BoundarySyntaxKind =
+  | 'DATABASE_SCHEMA'
+  | 'DATABASE_MODEL'
+  | 'DATABASE_RELATIONSHIP'
+  | 'DATABASE_OPERATION'
+  | 'AUTHENTICATION'
+  | 'AUTHORIZATION'
+  | 'JOB'
+  | 'ASYNC_BOUNDARY'
+  | 'EVENT_REGISTRATION'
+  | 'EVENT_EMISSION'
+  | 'EVENT_HANDLER'
+  | 'EXTERNAL_INTEGRATION';
+
+export interface BoundarySyntaxEvidence {
+  kind: BoundarySyntaxKind;
+  name?: string;
+  target?: string;
+  operation?: string;
+  classification?:
+    'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'AGGREGATION' | 'OBSERVED' | 'INFERRED';
+  scope?: 'APPLICATION' | 'ROUTE' | 'MODEL' | 'MODULE' | 'UNKNOWN';
+  span: SourceSpan;
+  detectionReason: string;
+  observation: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+
 export interface SymbolEvidence {
   projectId: string;
   relativePath: string;
@@ -120,6 +148,7 @@ export interface ParserResult {
   symbols: SymbolEvidence[];
   dependencies: DependencySyntaxEvidence[];
   application: ApplicationSyntaxEvidence[];
+  boundaries: BoundarySyntaxEvidence[];
   diagnostics: string[];
   limitations: string[];
   limits: ParserLimits;
@@ -516,6 +545,232 @@ function applicationEvidenceFor(
   return facts;
 }
 
+function boundaryEvidenceFor(
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  knownModels: ReadonlySet<string>,
+  knownMongoose: boolean,
+): BoundarySyntaxEvidence[] {
+  const facts: BoundarySyntaxEvidence[] = [];
+  const limitations = [
+    'Static syntax evidence only; runtime behavior and database state are not verified.',
+  ];
+  if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+    const moduleName = node.moduleSpecifier.text;
+    if (moduleName === 'mongoose' || moduleName === 'mongodb') {
+      facts.push({
+        kind: 'DATABASE_MODEL',
+        target: moduleName,
+        scope: 'MODULE',
+        span: span(sourceFile, node),
+        detectionReason: 'supported-database-library-import',
+        observation: 'OBSERVED',
+        limitations,
+      });
+    }
+    if (/^(passport|jsonwebtoken|bcrypt|argon2)$/.test(moduleName)) {
+      facts.push({
+        kind: 'AUTHENTICATION',
+        target: moduleName,
+        scope: 'MODULE',
+        span: span(sourceFile, node),
+        detectionReason: 'supported-authentication-library-import',
+        observation: 'OBSERVED',
+        limitations: ['A library reference does not establish effective authentication.'],
+      });
+    }
+    if (/^(axios|node-fetch|got|undici)$/.test(moduleName)) {
+      facts.push({
+        kind: 'EXTERNAL_INTEGRATION',
+        target: moduleName,
+        scope: 'MODULE',
+        span: span(sourceFile, node),
+        detectionReason: 'supported-http-client-import',
+        observation: 'OBSERVED',
+        limitations: ['A client reference does not establish a successful external request.'],
+      });
+    }
+  }
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    const name = safeIdentifier(node.name.text);
+    if (name && ts.isCallExpression(node.initializer)) {
+      const callee = expressionName(node.initializer.expression, sourceFile);
+      if (knownMongoose || callee === 'mongoose.Schema') {
+        if (callee === 'mongoose.Schema' || callee === 'Schema') {
+          facts.push({
+            kind: 'DATABASE_SCHEMA',
+            name,
+            scope: 'MODEL',
+            span: span(sourceFile, node),
+            detectionReason: 'mongoose-schema-declaration',
+            observation: 'OBSERVED',
+            limitations,
+          });
+        }
+        if (callee === 'mongoose.model' || callee === 'model') {
+          facts.push({
+            kind: 'DATABASE_MODEL',
+            name,
+            scope: 'MODEL',
+            span: span(sourceFile, node),
+            detectionReason: 'mongoose-model-declaration',
+            observation: 'OBSERVED',
+            limitations,
+          });
+        }
+      }
+    }
+    if (name && ts.isNewExpression(node.initializer)) {
+      const callee = expressionName(node.initializer.expression, sourceFile);
+      if (knownMongoose && (callee === 'mongoose.Schema' || callee === 'Schema')) {
+        facts.push({
+          kind: 'DATABASE_SCHEMA',
+          name,
+          scope: 'MODEL',
+          span: span(sourceFile, node),
+          detectionReason: 'mongoose-schema-declaration',
+          observation: 'OBSERVED',
+          limitations,
+        });
+      }
+    }
+  }
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    const container = expressionName(node.expression.expression, sourceFile);
+    const method = node.expression.name.text;
+    const lowerMethod = method.toLowerCase();
+    if (container && knownModels.has(container)) {
+      const classifications: Record<string, BoundarySyntaxEvidence['classification']> = {
+        find: 'READ',
+        findone: 'READ',
+        findbyid: 'READ',
+        create: 'CREATE',
+        insertmany: 'CREATE',
+        updateone: 'UPDATE',
+        updatemany: 'UPDATE',
+        findbyidandupdate: 'UPDATE',
+        deleteone: 'DELETE',
+        deletemany: 'DELETE',
+        aggregate: 'AGGREGATION',
+      };
+      const classification = classifications[lowerMethod];
+      if (classification) {
+        facts.push({
+          kind: 'DATABASE_OPERATION',
+          name: container,
+          target: container,
+          operation: method,
+          classification,
+          scope: 'MODEL',
+          span: span(sourceFile, node),
+          detectionReason: 'mongoose-model-operation',
+          observation: 'OBSERVED',
+          limitations,
+        });
+      }
+    }
+    if (
+      container &&
+      ['authenticate', 'isAuthenticated', 'authorize', 'requireAuth'].includes(method)
+    ) {
+      facts.push({
+        kind: method.toLowerCase().includes('author') ? 'AUTHORIZATION' : 'AUTHENTICATION',
+        name: method,
+        scope: 'ROUTE',
+        span: span(sourceFile, node),
+        detectionReason: 'authentication-or-authorization-call-reference',
+        observation: 'INFERRED',
+        limitations: ['The registration or call does not prove security effectiveness.'],
+      });
+    }
+    if (container && ['on', 'once', 'addListener'].includes(lowerMethod)) {
+      facts.push({
+        kind: 'EVENT_REGISTRATION',
+        name: container,
+        target: safeIdentifier(expressionName(node.arguments[0], sourceFile) ?? '') ?? '<event>',
+        scope: 'MODULE',
+        span: span(sourceFile, node),
+        detectionReason: 'event-listener-registration',
+        observation: 'INFERRED',
+        limitations: [
+          'Static registration evidence; runtime emission and delivery are not verified.',
+        ],
+      });
+    }
+    if (container && ['emit', 'dispatchEvent'].includes(lowerMethod)) {
+      facts.push({
+        kind: 'EVENT_EMISSION',
+        name: container,
+        target: safeIdentifier(expressionName(node.arguments[0], sourceFile) ?? '') ?? '<event>',
+        scope: 'MODULE',
+        span: span(sourceFile, node),
+        detectionReason: 'event-emission-call',
+        observation: 'OBSERVED',
+        limitations: ['Static emission evidence; runtime delivery is not verified.'],
+      });
+    }
+    if (
+      container &&
+      ['get', 'post', 'put', 'patch', 'delete', 'request'].includes(lowerMethod) &&
+      ['axios', 'http', 'https', 'fetch'].includes(container)
+    ) {
+      facts.push({
+        kind: 'EXTERNAL_INTEGRATION',
+        name: container,
+        operation: method,
+        scope: 'MODULE',
+        span: span(sourceFile, node),
+        detectionReason: 'supported-http-client-call',
+        observation: 'OBSERVED',
+        limitations: ['Destination and request success are not verified.'],
+      });
+    }
+  }
+  if (
+    ts.isFunctionDeclaration(node) &&
+    node.name &&
+    node.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+  ) {
+    facts.push({
+      kind: 'ASYNC_BOUNDARY',
+      name: node.name.text,
+      scope: 'MODULE',
+      span: span(sourceFile, node),
+      detectionReason: 'async-function-declaration',
+      observation: 'OBSERVED',
+      limitations: ['Async syntax does not establish scheduling or completion.'],
+    });
+  }
+  if (ts.isAwaitExpression(node)) {
+    facts.push({
+      kind: 'ASYNC_BOUNDARY',
+      name: 'await',
+      scope: 'MODULE',
+      span: span(sourceFile, node),
+      detectionReason: 'await-expression',
+      observation: 'OBSERVED',
+      limitations: ['Await syntax does not establish runtime ordering beyond the declaration.'],
+    });
+  }
+  if (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    ['setTimeout', 'setInterval', 'queueMicrotask'].includes(node.expression.text)
+  ) {
+    facts.push({
+      kind: 'JOB',
+      name: node.expression.text,
+      operation: node.expression.text,
+      scope: 'MODULE',
+      span: span(sourceFile, node),
+      detectionReason: 'timer-or-microtask-registration',
+      observation: 'OBSERVED',
+      limitations: ['Registration is observed; execution timing and completion are not verified.'],
+    });
+  }
+  return facts;
+}
+
 function exportModifier(node: ts.Node): boolean {
   return (
     ts.canHaveModifiers(node) &&
@@ -641,6 +896,7 @@ function createResult(input: InMemorySourceInput, limits: ParserLimits): ParserR
     symbols: [],
     dependencies: [],
     application: [],
+    boundaries: [],
     diagnostics: [],
     limitations: [
       'Syntax-only analysis; semantic resolution and runtime behavior are not evaluated.',
@@ -701,6 +957,8 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
     let nodeCount = 0;
     let cancelled = false;
     const knownContainers = new Set<string>();
+    const knownModels = new Set<string>();
+    const knownMongoose = input.content.includes('mongoose');
     const visit = (node: ts.Node): void => {
       nodeCount += 1;
       if (nodeCount > limits.maxAstNodes || Date.now() - startedAt > limits.deadlineMs) {
@@ -734,6 +992,11 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
       result.dependencies.push(...dependencyFactsFor(node, sourceFile));
       const applicationFacts = applicationEvidenceFor(node, sourceFile, knownContainers, nodeCount);
       result.application.push(...applicationFacts);
+      const boundaryFacts = boundaryEvidenceFor(node, sourceFile, knownModels, knownMongoose);
+      result.boundaries.push(...boundaryFacts);
+      for (const fact of boundaryFacts) {
+        if (fact.kind === 'DATABASE_MODEL' && fact.name) knownModels.add(fact.name);
+      }
       for (const fact of applicationFacts) {
         if ((fact.kind === 'APPLICATION' || fact.kind === 'ROUTER') && fact.container)
           knownContainers.add(fact.container);
@@ -762,6 +1025,12 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
         left.span.startOffset - right.span.startOffset ||
         left.kind.localeCompare(right.kind) ||
         (left.name ?? left.handler ?? '').localeCompare(right.name ?? right.handler ?? ''),
+    );
+    result.boundaries.sort(
+      (left, right) =>
+        left.span.startOffset - right.span.startOffset ||
+        left.kind.localeCompare(right.kind) ||
+        (left.name ?? '').localeCompare(right.name ?? ''),
     );
     return result;
   }
@@ -794,6 +1063,7 @@ export class ParserCapabilityRegistry {
         symbols: [],
         dependencies: [],
         application: [],
+        boundaries: [],
         diagnostics: ['UNSUPPORTED_LANGUAGE'],
         limitations: ['No parser adapter is enabled for this language.'],
         limits: effectiveLimits(limits),

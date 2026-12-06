@@ -14,6 +14,7 @@ import {
   SourceAnalysisService,
   DependencyAnalysisService,
   ApplicationAnalysisService,
+  DataBoundariesAnalysisService,
   WorkspaceSessionManager,
 } from '@devatlas/core-engine';
 import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
@@ -31,6 +32,7 @@ let structureService: ProjectStructureService;
 let sourceAnalysisService: SourceAnalysisService;
 let dependencyAnalysisService: DependencyAnalysisService;
 let applicationAnalysisService: ApplicationAnalysisService;
+let dataBoundariesAnalysisService: DataBoundariesAnalysisService;
 let shuttingDown = false;
 
 function configureDevelopmentUserData(): void {
@@ -78,7 +80,7 @@ function createWindow(): void {
             const metadata = await bridge?.getMetadata?.();
             return {
               available: Boolean(bridge),
-        methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject', 'discoverStructure', 'authorizeSourceAnalysis', 'analyzeSymbols', 'authorizeDependencyAnalysis', 'analyzeDependencies', 'authorizeApplicationAnalysis', 'analyzeApplication']
+        methods: ['getMetadata', 'getCoreStatus', 'selectFolder', 'listWorkspace', 'disconnectProject', 'reconnectProject', 'observeProject', 'discoverStructure', 'authorizeSourceAnalysis', 'analyzeSymbols', 'authorizeDependencyAnalysis', 'analyzeDependencies', 'authorizeApplicationAnalysis', 'analyzeApplication', 'authorizeDataBoundaries', 'analyzeDataBoundaries']
                 .filter((method) => typeof bridge?.[method] === 'function'),
               coreState: metadata?.coreEngine?.state,
             };
@@ -127,6 +129,7 @@ app.whenReady().then(async () => {
       sourceAnalysisService = new SourceAnalysisService(workspaceManager, structureService);
       dependencyAnalysisService = new DependencyAnalysisService(sourceAnalysisService);
       applicationAnalysisService = new ApplicationAnalysisService(sourceAnalysisService);
+      dataBoundariesAnalysisService = new DataBoundariesAnalysisService(sourceAnalysisService);
       const handlers = createWorkspaceIpcHandlers(
         workspaceManager,
         dialog,
@@ -138,6 +141,7 @@ app.whenReady().then(async () => {
         sourceAnalysisService,
         dependencyAnalysisService,
         applicationAnalysisService,
+        dataBoundariesAnalysisService,
       );
       ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
       ipcMain.handle('workspace.list', handlers.list);
@@ -154,6 +158,8 @@ app.whenReady().then(async () => {
         handlers.authorizeApplicationAnalysis,
       );
       ipcMain.handle('workspace.analyzeApplication', handlers.analyzeApplication);
+      ipcMain.handle('workspace.authorizeDataBoundaries', handlers.authorizeDataBoundaries);
+      ipcMain.handle('workspace.analyzeDataBoundaries', handlers.analyzeDataBoundaries);
       ipcMain.handle('core.status', handlers.coreStatus);
       workspaceIpcRegistered = true;
     }

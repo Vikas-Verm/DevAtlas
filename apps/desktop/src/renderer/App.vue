@@ -163,6 +163,32 @@ interface ApplicationAnalysisResult {
   diagnostics: string[];
   limitations: string[];
 }
+interface DataBoundaryEvidence {
+  id: string;
+  evidenceKind: string;
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  name?: string;
+  target?: string;
+  operation?: string;
+  classification?: string;
+  scope?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  detectionReason: string;
+  observation: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+interface DataBoundariesAnalysisResult {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+  evidence: DataBoundaryEvidence[];
+  counts: Record<string, number>;
+  analyzedFileCount: number;
+  rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
+  diagnostics: string[];
+  limitations: string[];
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -203,7 +229,10 @@ const symbolAnalysisAuthorizationId = ref<string | null>(null);
 const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(null);
 const selectedDependency = ref<DependencyRelationship | null>(null);
 const selectedApplication = ref<ApplicationEvidenceRow | null>(null);
-const structureTab = ref<'structure' | 'symbols' | 'dependencies' | 'application'>('structure');
+const selectedDataBoundary = ref<DataBoundaryEvidence | null>(null);
+const structureTab = ref<'structure' | 'symbols' | 'dependencies' | 'application' | 'data'>(
+  'structure',
+);
 const symbolSearch = ref('');
 const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
 const isAnalyzingSymbols = ref(false);
@@ -216,6 +245,11 @@ const applicationAnalysisAuthorizationId = ref<string | null>(null);
 const applicationSearch = ref('');
 const applicationKindFilter = ref('ALL');
 const isAnalyzingApplication = ref(false);
+const dataBoundariesAnalysis = ref<DataBoundariesAnalysisResult | null>(null);
+const dataBoundariesAuthorizationId = ref<string | null>(null);
+const dataBoundariesSearch = ref('');
+const dataBoundariesKindFilter = ref('ALL');
+const isAnalyzingDataBoundaries = ref(false);
 const terminology = TERMINOLOGY;
 const isObserving = ref(false);
 const activeModuleId = ref('01');
@@ -224,6 +258,11 @@ const expandedGroups = ref(new Set<NavigationGroup>(NAVIGATION_GROUPS));
 let lastFocusedElement: HTMLElement | null = null;
 const activeProjectCount = computed(() => workspaceState.value.activeProjectCount);
 const pageSize = 5;
+const evidencePageSize = ref<25 | 50 | 100>(25);
+const symbolPage = ref(1);
+const dependencyPage = ref(1);
+const applicationPage = ref(1);
+const dataBoundariesPage = ref(1);
 const currentPage = ref(1);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
@@ -267,6 +306,23 @@ const applicationKindLabels: Record<string, string> = {
   ROUTER: 'Router',
   MOUNT: 'Router Mount',
 };
+const dataBoundaryKindLabels: Record<string, string> = {
+  DATABASE_SCHEMA: 'Database schema',
+  DATABASE_MODEL: 'Database model',
+  DATABASE_RELATIONSHIP: 'Database relationship',
+  DATABASE_OPERATION: 'Data-access operation',
+  AUTHENTICATION: 'Authentication',
+  AUTHORIZATION: 'Authorization',
+  JOB: 'Job',
+  ASYNC_BOUNDARY: 'Asynchronous boundary',
+  EVENT_REGISTRATION: 'Event registration',
+  EVENT_EMISSION: 'Event emission',
+  EVENT_HANDLER: 'Event handler',
+  EXTERNAL_INTEGRATION: 'External integration',
+};
+function dataBoundaryKindLabel(kind: string): string {
+  return dataBoundaryKindLabels[kind] ?? `Unknown evidence kind (${kind || 'missing'})`;
+}
 function applicationKindLabel(evidenceKind: string): string {
   return (
     applicationKindLabels[evidenceKind] ?? `Unknown evidence kind (${evidenceKind || 'missing'})`
@@ -408,6 +464,54 @@ const visibleDependencies = computed(() => {
           .includes(query),
   );
 });
+const visibleDataBoundaries = computed(() => {
+  const query = dataBoundariesSearch.value.trim().toLocaleLowerCase();
+  return (dataBoundariesAnalysis.value?.evidence ?? []).filter((item) => {
+    const categoryMatches =
+      dataBoundariesKindFilter.value === 'ALL' ||
+      item.evidenceKind === dataBoundariesKindFilter.value;
+    const text =
+      `${dataBoundaryKindLabel(item.evidenceKind)} ${item.name ?? ''} ${item.target ?? ''} ${item.operation ?? ''} ${item.relativeSourcePath}`.toLocaleLowerCase();
+    return categoryMatches && (!query || text.includes(query));
+  });
+});
+function pageItems<T>(items: T[], page: number): T[] {
+  const size = evidencePageSize.value;
+  const safePage = Math.max(1, Math.min(page, Math.max(1, Math.ceil(items.length / size))));
+  const start = (safePage - 1) * size;
+  return items.slice(start, start + size);
+}
+const pagedSymbols = computed(() => pageItems(visibleSymbols.value, symbolPage.value));
+const pagedDependencies = computed(() =>
+  pageItems(visibleDependencies.value, dependencyPage.value),
+);
+const pagedApplicationRows = computed(() =>
+  pageItems(visibleApplicationRows.value, applicationPage.value),
+);
+const pagedDataBoundaries = computed(() =>
+  pageItems(visibleDataBoundaries.value, dataBoundariesPage.value),
+);
+function totalEvidencePages(count: number): number {
+  return Math.max(1, Math.ceil(count / evidencePageSize.value));
+}
+function selectEvidencePage(
+  kind: 'symbols' | 'dependencies' | 'application' | 'data',
+  page: number,
+): void {
+  const count =
+    kind === 'symbols'
+      ? visibleSymbols.value.length
+      : kind === 'dependencies'
+        ? visibleDependencies.value.length
+        : kind === 'application'
+          ? visibleApplicationRows.value.length
+          : visibleDataBoundaries.value.length;
+  const next = Math.max(1, Math.min(page, totalEvidencePages(count)));
+  if (kind === 'symbols') symbolPage.value = next;
+  else if (kind === 'dependencies') dependencyPage.value = next;
+  else if (kind === 'application') applicationPage.value = next;
+  else dataBoundariesPage.value = next;
+}
 const symbolCounts = computed(() => {
   const symbols = (symbolAnalysis.value?.files ?? []).flatMap((file) => file.parser.symbols);
   return {
@@ -490,8 +594,11 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
     selectedSymbol.value = null;
     selectedDependency.value = null;
     selectedApplication.value = null;
+    selectedDataBoundary.value = null;
     applicationAnalysis.value = null;
     applicationAnalysisAuthorizationId.value = null;
+    dataBoundariesAnalysis.value = null;
+    dataBoundariesAuthorizationId.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -607,8 +714,11 @@ async function observeProject(project: ProjectSession): Promise<void> {
   selectedSymbol.value = null;
   selectedDependency.value = null;
   selectedApplication.value = null;
+  selectedDataBoundary.value = null;
   applicationAnalysis.value = null;
   applicationAnalysisAuthorizationId.value = null;
+  dataBoundariesAnalysis.value = null;
+  dataBoundariesAuthorizationId.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -648,6 +758,8 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   dependencyAnalysisAuthorizationId.value = null;
   applicationAnalysis.value = null;
   applicationAnalysisAuthorizationId.value = null;
+  dataBoundariesAnalysis.value = null;
+  dataBoundariesAuthorizationId.value = null;
   operationMessage.value = '';
   operationError.value = '';
   try {
@@ -910,6 +1022,67 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
   }
 }
 
+async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (
+    !bridge ||
+    typeof bridge.authorizeDataBoundaries !== 'function' ||
+    typeof bridge.analyzeDataBoundaries !== 'function' ||
+    project.sessionState !== 'ACTIVE' ||
+    isAnalyzingDataBoundaries.value
+  ) {
+    operationMessage.value = 'Data and Boundaries analysis is unavailable in this desktop build.';
+    return;
+  }
+  isAnalyzingDataBoundaries.value = true;
+  operationError.value = '';
+  operationMessage.value = 'Requesting explicit data-analysis authorization…';
+  try {
+    const authorized = (await bridge.authorizeDataBoundaries({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as {
+      status: string;
+      authorization?: { authorizationId: string; entryIds: string[] };
+      errors?: string[];
+    };
+    if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
+      dataBoundariesAnalysis.value = {
+        status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
+        evidence: [],
+        counts: {},
+        analyzedFileCount: 0,
+        rejectedEntries: [],
+        diagnostics: authorized.errors ?? ['DATA_BOUNDARIES_ANALYSIS_UNAVAILABLE'],
+        limitations: ['Data and Boundaries analysis requires explicit source authorization.'],
+      };
+      operationMessage.value = 'Data and Boundaries analysis is unavailable for this project.';
+      return;
+    }
+    dataBoundariesAuthorizationId.value = authorized.authorization.authorizationId;
+    structureTab.value = 'data';
+    dataBoundariesAnalysis.value = (await bridge.analyzeDataBoundaries({
+      authorizationId: authorized.authorization.authorizationId,
+      entryIds: authorized.authorization.entryIds,
+    })) as DataBoundariesAnalysisResult;
+    operationMessage.value = `Data and Boundaries evidence ${dataBoundariesAnalysis.value.status.toLocaleLowerCase()}.`;
+  } catch (error) {
+    dataBoundariesAnalysis.value = {
+      status: 'FAILED',
+      evidence: [],
+      counts: {},
+      analyzedFileCount: 0,
+      rejectedEntries: [],
+      diagnostics: [sanitizedFailureCode(error)],
+      limitations: [],
+    };
+    operationError.value = `Data and Boundaries analysis failed (${sanitizedFailureCode(error)}).`;
+  } finally {
+    isAnalyzingDataBoundaries.value = false;
+  }
+}
+
 function toggleStructurePath(relativePath: string): void {
   const next = new Set(expandedStructurePaths.value);
   if (next.has(relativePath)) next.delete(relativePath);
@@ -931,25 +1104,31 @@ function selectStructureEntry(entryId: string): void {
   selectedSymbol.value = null;
   selectedDependency.value = null;
   selectedApplication.value = null;
+  selectedDataBoundary.value = null;
+  selectedDataBoundary.value = null;
 }
 
 function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
   selectedSymbol.value = symbol;
+  selectedDataBoundary.value = null;
   selectedStructureEntryId.value =
     selectedStructure.value?.entries.find((entry) => entry.relativePath === symbol.relativePath)
       ?.entryId ?? null;
   selectedDependency.value = null;
   selectedApplication.value = null;
+  selectedDataBoundary.value = null;
 }
 
 function selectDependency(relationship: DependencyRelationship): void {
   selectedDependency.value = relationship;
+  selectedDataBoundary.value = null;
   selectedSymbol.value = null;
   selectedApplication.value = null;
 }
 
 function selectApplication(row: ApplicationEvidenceRow): void {
   selectedApplication.value = row;
+  selectedDataBoundary.value = null;
   selectedSymbol.value = null;
   selectedDependency.value = null;
   selectedStructureEntryId.value =
@@ -980,6 +1159,8 @@ function backToWorkspace(): void {
   symbolAnalysisAuthorizationId.value = null;
   applicationAnalysis.value = null;
   applicationAnalysisAuthorizationId.value = null;
+  dataBoundariesAnalysis.value = null;
+  dataBoundariesAuthorizationId.value = null;
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -1197,6 +1378,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >
                   {{ isAnalyzingApplication ? 'Analyzing…' : 'Analyze application' }}
                 </button>
+                <button
+                  type="button"
+                  class="secondary-action"
+                  :disabled="isAnalyzingDataBoundaries"
+                  @click="analyzeDataBoundaries(selectedProject)"
+                >
+                  {{ isAnalyzingDataBoundaries ? 'Analyzing…' : 'Analyze data & boundaries' }}
+                </button>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -1259,6 +1448,20 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 @click="structureTab = 'application'"
               >
                 Application
+              </button>
+              <button
+                v-if="
+                  dataBoundariesAnalysis ||
+                  dataBoundariesAuthorizationId ||
+                  isAnalyzingDataBoundaries
+                "
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'data'"
+                :class="{ active: structureTab === 'data' }"
+                @click="structureTab = 'data'"
+              >
+                Data &amp; Boundaries
               </button>
             </div>
             <div
@@ -1353,7 +1556,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </div>
                     <div class="symbol-list">
                       <button
-                        v-for="symbol in visibleSymbols"
+                        v-for="symbol in pagedSymbols"
                         :key="symbol.symbolId"
                         type="button"
                         class="symbol-row"
@@ -1375,6 +1578,36 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     <p class="symbol-match-count" role="status">
                       Showing {{ visibleSymbols.length }} of {{ symbolCounts.total }} symbols
                     </p>
+                    <div class="evidence-pagination" aria-label="Symbol pagination">
+                      <label
+                        >Rows
+                        <select v-model.number="evidencePageSize">
+                          <option :value="25">25</option>
+                          <option :value="50">50</option>
+                          <option :value="100">100</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="symbolPage <= 1"
+                        @click="selectEvidencePage('symbols', symbolPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <span
+                        >Page {{ symbolPage }} of
+                        {{ totalEvidencePages(visibleSymbols.length) }}</span
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="symbolPage >= totalEvidencePages(visibleSymbols.length)"
+                        @click="selectEvidencePage('symbols', symbolPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
                   <p v-else class="inspector-note">No symbol evidence loaded.</p>
                 </section>
@@ -1434,7 +1667,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </div>
                     <div class="symbol-list">
                       <button
-                        v-for="relationship in visibleDependencies"
+                        v-for="relationship in pagedDependencies"
                         :key="`${relationship.relativeSourcePath}:${relationship.sourceLocation.startOffset}:${relationship.relationshipType}:${relationship.dependencyTarget}`"
                         type="button"
                         class="symbol-row"
@@ -1459,6 +1692,36 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       Showing {{ visibleDependencies.length }} of
                       {{ dependencyAnalysis.relationships.length }} relationships
                     </p>
+                    <div class="evidence-pagination" aria-label="Dependency pagination">
+                      <label
+                        >Rows
+                        <select v-model.number="evidencePageSize">
+                          <option :value="25">25</option>
+                          <option :value="50">50</option>
+                          <option :value="100">100</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="dependencyPage <= 1"
+                        @click="selectEvidencePage('dependencies', dependencyPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <span
+                        >Page {{ dependencyPage }} of
+                        {{ totalEvidencePages(visibleDependencies.length) }}</span
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="dependencyPage >= totalEvidencePages(visibleDependencies.length)"
+                        @click="selectEvidencePage('dependencies', dependencyPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
                   <p v-else class="inspector-note">No dependency evidence loaded.</p>
                 </section>
@@ -1553,7 +1816,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </div>
                     <div class="symbol-list">
                       <button
-                        v-for="row in visibleApplicationRows"
+                        v-for="row in pagedApplicationRows"
                         :key="row.id"
                         type="button"
                         class="symbol-row"
@@ -1575,8 +1838,190 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       Showing {{ visibleApplicationRows.length }} of
                       {{ applicationRows.length }} evidence items
                     </p>
+                    <div class="evidence-pagination" aria-label="Application evidence pagination">
+                      <label
+                        >Rows
+                        <select v-model.number="evidencePageSize">
+                          <option :value="25">25</option>
+                          <option :value="50">50</option>
+                          <option :value="100">100</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="applicationPage <= 1"
+                        @click="selectEvidencePage('application', applicationPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <span
+                        >Page {{ applicationPage }} of
+                        {{ totalEvidencePages(visibleApplicationRows.length) }}</span
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="
+                          applicationPage >= totalEvidencePages(visibleApplicationRows.length)
+                        "
+                        @click="selectEvidencePage('application', applicationPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
                   <p v-else class="inspector-note">No application evidence loaded.</p>
+                </section>
+                <section
+                  v-else-if="structureTab === 'data'"
+                  class="symbol-panel application-panel"
+                  aria-label="Data and boundaries explorer"
+                >
+                  <div class="symbol-panel-header">
+                    <div>
+                      <strong>Data &amp; Boundaries</strong>
+                      <span v-if="dataBoundariesAnalysis">
+                        · {{ dataBoundariesAnalysis.status }}</span
+                      >
+                      <span v-else> · explicit source-analysis authorization required</span>
+                    </div>
+                    <div class="symbol-filters">
+                      <input
+                        v-model="dataBoundariesSearch"
+                        aria-label="Search data and boundaries evidence"
+                        placeholder="Search evidence"
+                      />
+                      <select
+                        v-model="dataBoundariesKindFilter"
+                        aria-label="Filter boundary evidence kind"
+                      >
+                        <option value="ALL">All categories</option>
+                        <option
+                          v-for="(label, kind) in dataBoundaryKindLabels"
+                          :key="kind"
+                          :value="kind"
+                        >
+                          {{ label }}
+                        </option>
+                      </select>
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        @click="
+                          dataBoundariesSearch = '';
+                          dataBoundariesKindFilter = 'ALL';
+                        "
+                      >
+                        Clear filters
+                      </button>
+                      <button
+                        type="button"
+                        class="primary-action"
+                        :disabled="isAnalyzingDataBoundaries"
+                        @click="analyzeDataBoundaries(selectedProject)"
+                      >
+                        {{ isAnalyzingDataBoundaries ? 'Analyzing…' : 'Reanalyze' }}
+                      </button>
+                    </div>
+                  </div>
+                  <p class="symbol-description">
+                    Static evidence for data access, security boundaries, jobs, events and external
+                    integrations.
+                  </p>
+                  <p v-if="dataBoundariesAnalysis" class="symbol-summary">
+                    {{ dataBoundariesAnalysis.counts.databaseModels ?? 0 }} models ·
+                    {{ dataBoundariesAnalysis.counts.databaseOperations ?? 0 }} data operations ·
+                    {{ dataBoundariesAnalysis.counts.authentication ?? 0 }} authentication ·
+                    {{ dataBoundariesAnalysis.counts.authorization ?? 0 }} authorization ·
+                    {{ dataBoundariesAnalysis.counts.jobs ?? 0 }} jobs ·
+                    {{ dataBoundariesAnalysis.counts.events ?? 0 }} events ·
+                    {{ dataBoundariesAnalysis.counts.externalIntegrations ?? 0 }} integrations ·
+                    {{ visibleDataBoundaries.length }} matching
+                  </p>
+                  <p v-if="isAnalyzingDataBoundaries" class="inspector-note" role="status">
+                    Acquiring authorized source bytes and classifying bounded static evidence…
+                  </p>
+                  <p v-if="dataBoundariesAnalysis?.diagnostics.length" class="inspector-note">
+                    {{ dataBoundariesAnalysis.diagnostics.join(', ') }}
+                  </p>
+                  <div
+                    v-if="dataBoundariesAnalysis"
+                    class="symbol-table"
+                    role="table"
+                    aria-label="Data and boundaries evidence"
+                  >
+                    <div class="symbol-table-head" role="row">
+                      <span role="columnheader">Kind</span>
+                      <span role="columnheader">Name / Operation</span>
+                      <span role="columnheader">Source</span>
+                      <span role="columnheader">Location</span>
+                    </div>
+                    <div class="symbol-list">
+                      <button
+                        v-for="item in pagedDataBoundaries"
+                        :key="item.id"
+                        type="button"
+                        class="symbol-row"
+                        :class="{ selected: selectedApplication?.id === item.id }"
+                        :title="`${dataBoundaryKindLabel(item.evidenceKind)} · ${item.relativeSourcePath}`"
+                        @click="selectedDataBoundary = item"
+                      >
+                        <span class="symbol-cell">{{
+                          dataBoundaryKindLabel(item.evidenceKind)
+                        }}</span>
+                        <strong class="symbol-cell symbol-name">{{
+                          item.operation ?? item.name ?? item.target ?? '—'
+                        }}</strong>
+                        <span class="symbol-cell symbol-file">{{ item.relativeSourcePath }}</span>
+                        <span class="symbol-cell"
+                          >{{ item.sourceLocation.startLine }}:{{
+                            item.sourceLocation.startColumn
+                          }}</span
+                        >
+                      </button>
+                      <p v-if="!visibleDataBoundaries.length" class="inspector-note">
+                        No matching boundary evidence.
+                      </p>
+                    </div>
+                    <p class="symbol-match-count" role="status">
+                      Showing {{ visibleDataBoundaries.length }} of
+                      {{ dataBoundariesAnalysis.evidence.length }} evidence items
+                    </p>
+                    <div class="evidence-pagination" aria-label="Data and boundaries pagination">
+                      <label
+                        >Rows
+                        <select v-model.number="evidencePageSize">
+                          <option :value="25">25</option>
+                          <option :value="50">50</option>
+                          <option :value="100">100</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="dataBoundariesPage <= 1"
+                        @click="selectEvidencePage('data', dataBoundariesPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <span
+                        >Page {{ dataBoundariesPage }} of
+                        {{ totalEvidencePages(visibleDataBoundaries.length) }}</span
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="
+                          dataBoundariesPage >= totalEvidencePages(visibleDataBoundaries.length)
+                        "
+                        @click="selectEvidencePage('data', dataBoundariesPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                  <p v-else class="inspector-note">No data and boundaries evidence loaded.</p>
                 </section>
                 <div v-else class="structure-tree-panel" aria-label="Project structure tree">
                   <div
@@ -1891,6 +2336,41 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <dd>{{ selectedDependency.detectionReason }}</dd>
             <dt>Access</dt>
             <dd>Read-only · source content not exposed</dd>
+          </dl>
+        </template>
+        <template v-else-if="selectedProject && selectedStructure && selectedDataBoundary">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">
+            {{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }} ·
+            {{ selectedDataBoundary.observation.toLowerCase() }} evidence
+          </p>
+          <dl class="observation-details">
+            <dt>Evidence kind</dt>
+            <dd>{{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }}</dd>
+            <dt v-if="selectedDataBoundary.name">Name</dt>
+            <dd v-if="selectedDataBoundary.name">{{ selectedDataBoundary.name }}</dd>
+            <dt v-if="selectedDataBoundary.operation">Operation</dt>
+            <dd v-if="selectedDataBoundary.operation">{{ selectedDataBoundary.operation }}</dd>
+            <dt v-if="selectedDataBoundary.classification">Classification</dt>
+            <dd v-if="selectedDataBoundary.classification">
+              {{ selectedDataBoundary.classification }}
+            </dd>
+            <dt>Source</dt>
+            <dd>{{ selectedDataBoundary.relativeSourcePath }}</dd>
+            <dt>Location</dt>
+            <dd>
+              {{ selectedDataBoundary.sourceLocation.startLine }}:{{
+                selectedDataBoundary.sourceLocation.startColumn
+              }}
+            </dd>
+            <dt>Detection</dt>
+            <dd>{{ selectedDataBoundary.detectionReason }}</dd>
+            <dt>Access</dt>
+            <dd>Read-only · raw source and sensitive values are not exposed</dd>
+            <dt>Limitations</dt>
+            <dd>{{ selectedDataBoundary.limitations.join(' ') }}</dd>
           </dl>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedApplication">
@@ -2740,6 +3220,29 @@ button {
   margin: 6px 0 0;
   color: var(--da-color-text-secondary);
   font-size: 12px;
+}
+.evidence-pagination {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.evidence-pagination label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.evidence-pagination select {
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-primary);
 }
 .symbol-explanation {
   margin-top: 14px;

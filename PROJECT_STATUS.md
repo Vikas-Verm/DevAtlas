@@ -129,3 +129,12 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Security: reuses explicit source authorization, native descriptor-relative acquisition, parser worker budgets, cancellation and revocation; no new filesystem access.
 - Planned files: core application-analysis service/parser facts, trusted IPC/preload, renderer Application tab, tests, learning and completion report.
 - Stop boundary: no runtime endpoint verification, project execution, network, AI, Task #020 or unrelated UI redesign.
+
+### DEVATLAS-020 — data and execution boundaries (authorized, in progress)
+
+- Baseline: origin/dev contains merged Task #019 at `ab5fc8b`; branch `feature/DEVATLAS-020-data-execution-boundaries` was created from that baseline.
+- Scope: feature IDs 2.15–2.20; bounded static database/model, authentication/authorization, job, event and external-integration evidence plus scalable evidence presentation.
+- Implementation: parser boundary facts, `DataBoundariesAnalysisService`, trusted IPC/preload methods, Data & Boundaries tab, local terminology additions and reusable evidence pagination.
+- Security: reuses explicit source-analysis authorization and existing native descriptor-relative acquisition; no database or network connection, project execution, arbitrary filesystem access, raw source or secret output.
+- Validation pending: full `pnpm check`, fresh-checkout validation, Electron interaction and Linux CI observation. Feature register statuses remain PLANNED until owner acceptance.
+- Stop boundary: no Task #021, runtime tracing, persistent indexing, database connections, Neo4j, vectors, AI, Jira or unrelated UI redesign.

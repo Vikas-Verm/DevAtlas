@@ -30,6 +30,8 @@ export type {
   DependencySyntaxKind,
   ApplicationSyntaxEvidence,
   ApplicationSyntaxKind,
+  BoundarySyntaxEvidence,
+  BoundarySyntaxKind,
 } from './parser-adapters.js';
 export {
   DEPENDENCY_ANALYSIS_SCHEMA_VERSION,
@@ -54,6 +56,15 @@ export type {
   RouterMountEvidence,
   ApplicationResolutionStatus,
 } from './application-analysis.js';
+export {
+  DATA_BOUNDARIES_ANALYSIS_SCHEMA_VERSION,
+  DataBoundariesAnalysisService,
+} from './data-boundaries.js';
+export type {
+  DataBoundariesAnalysisAuthorization,
+  DataBoundariesAnalysisResult,
+  DataBoundaryEvidence,
+} from './data-boundaries.js';
 export {
   SOURCE_ANALYSIS_SCHEMA_VERSION,
   SourceAnalysisService,
