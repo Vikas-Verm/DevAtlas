@@ -226,4 +226,5 @@ R4 verification:
   32-file limits, bounded overall deadlines, revision checks and no raw-source publication.
 
 R4 implementation commit: `bb16aca`; the final documentation commit and remote branch SHA are
-recorded after push verification.
+followed by documentation commit `73942d1`, verified at
+`origin/feature/DEVATLAS-020-data-execution-boundaries`. GitHub CI status was not observed.
