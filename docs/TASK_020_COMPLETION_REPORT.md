@@ -118,3 +118,7 @@ model/relationship/operation rows, `Order.userId → User` relationship evidence
 `cache.find()`, distinct async/await/timer counts and direct route paths. Use the 201-record fixture
 to verify `Showing 176–200 of 201`, page 8 of 9 at 25 rows, page-size changes, full-set search and
 scroll reset. Do not treat these instructions as GUI evidence until run in Electron.
+
+Final R1 implementation commit: `82a8656` (pushed successfully to
+`origin/feature/DEVATLAS-020-data-execution-boundaries` at the same SHA). GitHub CI status was not
+observed from this environment.
