@@ -282,3 +282,6 @@ older displayed snapshot, so `isInspectorEvidenceCompatible` correctly rejected 
   executed. No fixture source was installed or executed.
 - Fresh committed-checkout verification and remote CI status are recorded after the final commit;
   Linux CI remains **NOT OBSERVED**.
+- Implementation commit and remote SHA at code push: `bbc5a94dc340ddf9ca84b7daff4f91517cdb25d3`.
+- A documentation-only follow-up records this verification; GitHub CI status was **NOT OBSERVED**
+  from this environment.

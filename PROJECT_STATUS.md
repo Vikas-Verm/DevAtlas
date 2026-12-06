@@ -164,3 +164,5 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   revision validation and stale-result suppression remain covered by existing core tests.
 - Next: owner review of the fresh committed checkout and remaining project-switch/revocation/
   delayed-result Electron scenarios; do not merge into `dev` or start Task #021.
+- Implementation commit and remote SHA at code push: `bbc5a94dc340ddf9ca84b7daff4f91517cdb25d3`;
+  this follow-up is documentation-only. GitHub CI was not observed.
