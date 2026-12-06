@@ -119,6 +119,6 @@ model/relationship/operation rows, `Order.userId → User` relationship evidence
 to verify `Showing 176–200 of 201`, page 8 of 9 at 25 rows, page-size changes, full-set search and
 scroll reset. Do not treat these instructions as GUI evidence until run in Electron.
 
-Final R1 implementation commit: `82a8656` (pushed successfully to
+Final R1 implementation commit: `64eac118e4667fa762f4d3832628069b0fcb0455` (pushed successfully to
 `origin/feature/DEVATLAS-020-data-execution-boundaries` at the same SHA). GitHub CI status was not
 observed from this environment.
