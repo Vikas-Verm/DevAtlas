@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { buildDependencyAnalysisRequest } from './dependency-contract';
+import { isInspectorEvidenceCompatible, type InspectorAnalysisKind } from './inspector-selection';
 import { TERMINOLOGY } from './terminology';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
@@ -235,6 +236,7 @@ const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(n
 const selectedDependency = ref<DependencyRelationship | null>(null);
 const selectedApplication = ref<ApplicationEvidenceRow | null>(null);
 const selectedDataBoundary = ref<DataBoundaryEvidence | null>(null);
+const inspectorGeneration = ref(0);
 const structureTab = ref<'structure' | 'symbols' | 'dependencies' | 'application' | 'data'>(
   'structure',
 );
@@ -686,6 +688,51 @@ function sanitizedFailureCode(error: unknown): string {
   return match?.[0] ?? 'UNKNOWN_ERROR';
 }
 
+function clearInspectorSelection(): void {
+  selectedStructureEntryId.value = null;
+  selectedSymbol.value = null;
+  selectedDependency.value = null;
+  selectedApplication.value = null;
+  selectedDataBoundary.value = null;
+}
+
+function invalidateInspectorContext(): number {
+  inspectorGeneration.value += 1;
+  clearInspectorSelection();
+  return inspectorGeneration.value;
+}
+
+function setStructureTab(tab: typeof structureTab.value): void {
+  if (structureTab.value !== tab) invalidateInspectorContext();
+  structureTab.value = tab;
+}
+
+function evidenceMatchesCurrentContext(
+  evidence: {
+    id: string;
+    projectId: string;
+    snapshotId: string;
+    sourceRevision?: string;
+  },
+  kind: InspectorAnalysisKind,
+): boolean {
+  const project = selectedProject.value;
+  const snapshot = selectedStructure.value;
+  return Boolean(
+    project &&
+    snapshot &&
+    isInspectorEvidenceCompatible(
+      evidence,
+      {
+        projectId: project.projectId,
+        snapshotId: snapshot.snapshotId,
+        analysisKind: kind,
+      },
+      kind,
+    ),
+  );
+}
+
 async function refreshWorkspace(): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge) return;
@@ -705,12 +752,8 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
         project.projectId === selectedProject.value?.projectId && project.sessionState === 'ACTIVE',
     )
   ) {
+    invalidateInspectorContext();
     selectedStructure.value = null;
-    selectedStructureEntryId.value = null;
-    selectedSymbol.value = null;
-    selectedDependency.value = null;
-    selectedApplication.value = null;
-    selectedDataBoundary.value = null;
     applicationAnalysis.value = null;
     applicationAnalysisAuthorizationId.value = null;
     dataBoundariesAnalysis.value = null;
@@ -823,6 +866,7 @@ function trapDialogFocus(event: KeyboardEvent): void {
 async function observeProject(project: ProjectSession): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
+  const requestGeneration = invalidateInspectorContext();
   selectedProject.value = project;
   selectedObservation.value = null;
   selectedStructure.value = null;
@@ -845,6 +889,11 @@ async function observeProject(project: ProjectSession): Promise<void> {
       grantId: project.grantId,
       maxDepth: structureDepthLimit.value,
     })) as ProjectObservation;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     selectedObservation.value = result;
     if (result.status === 'FAILED')
       operationError.value = `Observation failed: ${result.errors[0] ?? 'unknown error'}.`;
@@ -863,6 +912,7 @@ async function observeProject(project: ProjectSession): Promise<void> {
 async function discoverStructure(project: ProjectSession, resetTree = true): Promise<void> {
   const bridge = getDesktopBridge();
   if (!bridge || project.sessionState !== 'ACTIVE' || isObserving.value) return;
+  const requestGeneration = invalidateInspectorContext();
   selectedProject.value = project;
   selectedObservation.value = null;
   selectedStructure.value = null;
@@ -885,6 +935,11 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
       grantId: project.grantId,
       maxDepth: structureDepthLimit.value,
     })) as ProjectStructureSnapshot;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     selectedStructure.value = result;
     symbolAnalysis.value = null;
     symbolAnalysisAuthorizationId.value = null;
@@ -937,6 +992,7 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
     operationMessage.value = 'Symbol analysis is unavailable in this desktop build.';
     return;
   }
+  const requestGeneration = invalidateInspectorContext();
   isAnalyzingSymbols.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit source-analysis authorization…';
@@ -951,6 +1007,11 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
       snapshot?: ProjectStructureSnapshot;
       errors?: string[];
     };
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
       symbolAnalysis.value = {
         status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
@@ -969,6 +1030,11 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
       authorizationId: authorized.authorization.authorizationId,
       entryIds: authorized.authorization.entryIds,
     })) as SourceAnalysisResult;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     symbolAnalysis.value = result;
     structureTab.value = 'symbols';
     operationMessage.value =
@@ -976,6 +1042,11 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
         ? `${project.name} symbols analyzed with bounded read-only access.`
         : `Symbol analysis ${result.status.toLocaleLowerCase()}.`;
   } catch (error) {
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     symbolAnalysis.value = {
       status: 'FAILED',
       files: [],
@@ -1000,6 +1071,7 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
     operationMessage.value = 'Dependency analysis is unavailable in this desktop build.';
     return;
   }
+  const requestGeneration = invalidateInspectorContext();
   isAnalyzingDependencies.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit dependency-analysis authorization…';
@@ -1013,6 +1085,11 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
       authorization?: { authorizationId: string; entryIds: string[] };
       errors?: string[];
     };
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
       dependencyAnalysis.value = {
         status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
@@ -1031,11 +1108,22 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
     dependencyAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
     structureTab.value = 'dependencies';
     dependencyAnalysis.value = null;
-    dependencyAnalysis.value = (await bridge.analyzeDependencies(
+    const result = (await bridge.analyzeDependencies(
       buildDependencyAnalysisRequest(authorized.authorization),
     )) as DependencyAnalysisResult;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    dependencyAnalysis.value = result;
     operationMessage.value = `Dependency evidence ${dependencyAnalysis.value.status.toLocaleLowerCase()}.`;
   } catch (error) {
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     dependencyAnalysis.value = {
       status: 'FAILED',
       relationships: [],
@@ -1065,6 +1153,7 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
     operationMessage.value = 'Application analysis is unavailable in this desktop build.';
     return;
   }
+  const requestGeneration = invalidateInspectorContext();
   isAnalyzingApplication.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit application-analysis authorization…';
@@ -1078,6 +1167,11 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
       authorization?: { authorizationId: string; entryIds: string[] };
       errors?: string[];
     };
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
       applicationAnalysis.value = {
         status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
@@ -1105,12 +1199,23 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
     }
     applicationAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
     structureTab.value = 'application';
-    applicationAnalysis.value = (await bridge.analyzeApplication({
+    const result = (await bridge.analyzeApplication({
       authorizationId: authorized.authorization.authorizationId,
       entryIds: authorized.authorization.entryIds,
     })) as ApplicationAnalysisResult;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    applicationAnalysis.value = result;
     operationMessage.value = `Application evidence ${applicationAnalysis.value.status.toLocaleLowerCase()}.`;
   } catch (error) {
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     applicationAnalysis.value = {
       status: 'FAILED',
       routes: [],
@@ -1150,6 +1255,7 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
     operationMessage.value = 'Data and Boundaries analysis is unavailable in this desktop build.';
     return;
   }
+  const requestGeneration = invalidateInspectorContext();
   isAnalyzingDataBoundaries.value = true;
   operationError.value = '';
   operationMessage.value = 'Requesting explicit data-analysis authorization…';
@@ -1163,6 +1269,11 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
       authorization?: { authorizationId: string; entryIds: string[] };
       errors?: string[];
     };
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
       dataBoundariesAnalysis.value = {
         status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
@@ -1178,12 +1289,23 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
     }
     dataBoundariesAuthorizationId.value = authorized.authorization.authorizationId;
     structureTab.value = 'data';
-    dataBoundariesAnalysis.value = (await bridge.analyzeDataBoundaries({
+    const result = (await bridge.analyzeDataBoundaries({
       authorizationId: authorized.authorization.authorizationId,
       entryIds: authorized.authorization.entryIds,
     })) as DataBoundariesAnalysisResult;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    dataBoundariesAnalysis.value = result;
     operationMessage.value = `Data and Boundaries evidence ${dataBoundariesAnalysis.value.status.toLocaleLowerCase()}.`;
   } catch (error) {
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
     dataBoundariesAnalysis.value = {
       status: 'FAILED',
       evidence: [],
@@ -1216,6 +1338,7 @@ function structureDepth(relativePath: string): number {
 }
 
 function selectStructureEntry(entryId: string): void {
+  invalidateInspectorContext();
   selectedStructureEntryId.value = entryId;
   selectedSymbol.value = null;
   selectedDependency.value = null;
@@ -1225,6 +1348,19 @@ function selectStructureEntry(entryId: string): void {
 }
 
 function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
+  if (
+    !evidenceMatchesCurrentContext(
+      {
+        id: symbol.symbolId,
+        projectId: symbol.projectId,
+        snapshotId: symbol.snapshotId,
+      },
+      'symbols',
+    )
+  ) {
+    clearInspectorSelection();
+    return;
+  }
   selectedSymbol.value = symbol;
   selectedDataBoundary.value = null;
   selectedStructureEntryId.value =
@@ -1236,6 +1372,20 @@ function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
 }
 
 function selectDependency(relationship: DependencyRelationship): void {
+  if (
+    !evidenceMatchesCurrentContext(
+      {
+        id: `${relationship.relativeSourcePath}:${relationship.sourceLocation.startOffset}:${relationship.relationshipType}:${relationship.dependencyTarget}`,
+        projectId: relationship.projectId,
+        snapshotId: relationship.snapshotId,
+        sourceRevision: relationship.sourceRevision,
+      },
+      'dependencies',
+    )
+  ) {
+    clearInspectorSelection();
+    return;
+  }
   selectedDependency.value = relationship;
   selectedDataBoundary.value = null;
   selectedSymbol.value = null;
@@ -1243,6 +1393,10 @@ function selectDependency(relationship: DependencyRelationship): void {
 }
 
 function selectApplication(row: ApplicationEvidenceRow): void {
+  if (!evidenceMatchesCurrentContext(row, 'application')) {
+    clearInspectorSelection();
+    return;
+  }
   selectedApplication.value = row;
   selectedDataBoundary.value = null;
   selectedSymbol.value = null;
@@ -1250,6 +1404,17 @@ function selectApplication(row: ApplicationEvidenceRow): void {
   selectedStructureEntryId.value =
     selectedStructure.value?.entries.find((entry) => entry.relativePath === row.relativeSourcePath)
       ?.entryId ?? null;
+}
+
+function selectDataBoundary(item: DataBoundaryEvidence): void {
+  if (!evidenceMatchesCurrentContext(item, 'data')) {
+    clearInspectorSelection();
+    return;
+  }
+  selectedApplication.value = null;
+  selectedDataBoundary.value = item;
+  selectedSymbol.value = null;
+  selectedDependency.value = null;
 }
 
 function expandAllStructure(): void {
@@ -1265,11 +1430,8 @@ function collapseAllStructure(): void {
 }
 
 function backToWorkspace(): void {
+  invalidateInspectorContext();
   selectedStructure.value = null;
-  selectedStructureEntryId.value = null;
-  selectedSymbol.value = null;
-  selectedDependency.value = null;
-  selectedApplication.value = null;
   expandedStructurePaths.value = new Set(['']);
   symbolAnalysis.value = null;
   symbolAnalysisAuthorizationId.value = null;
@@ -1525,7 +1687,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 role="tab"
                 :aria-selected="structureTab === 'structure'"
                 :class="{ active: structureTab === 'structure' }"
-                @click="structureTab = 'structure'"
+                @click="setStructureTab('structure')"
               >
                 Structure
               </button>
@@ -1535,7 +1697,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 role="tab"
                 :aria-selected="structureTab === 'symbols'"
                 :class="{ active: structureTab === 'symbols' }"
-                @click="structureTab = 'symbols'"
+                @click="setStructureTab('symbols')"
               >
                 Symbols
               </button>
@@ -1547,7 +1709,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 role="tab"
                 :aria-selected="structureTab === 'dependencies'"
                 :class="{ active: structureTab === 'dependencies' }"
-                @click="structureTab = 'dependencies'"
+                @click="setStructureTab('dependencies')"
               >
                 Dependencies
               </button>
@@ -1561,7 +1723,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 role="tab"
                 :aria-selected="structureTab === 'application'"
                 :class="{ active: structureTab === 'application' }"
-                @click="structureTab = 'application'"
+                @click="setStructureTab('application')"
               >
                 Application
               </button>
@@ -1575,7 +1737,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 role="tab"
                 :aria-selected="structureTab === 'data'"
                 :class="{ active: structureTab === 'data' }"
-                @click="structureTab = 'data'"
+                @click="setStructureTab('data')"
               >
                 Data &amp; Boundaries
               </button>
@@ -2207,10 +2369,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         class="symbol-row"
                         :class="{ selected: selectedDataBoundary?.id === item.id }"
                         :title="`${dataBoundaryKindLabel(item.evidenceKind)} · ${item.relativeSourcePath}`"
-                        @click="
-                          selectedApplication = null;
-                          selectedDataBoundary = item;
-                        "
+                        @click="selectDataBoundary(item)"
                       >
                         <span class="symbol-cell">{{
                           dataBoundaryKindLabel(item.evidenceKind)

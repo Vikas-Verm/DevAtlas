@@ -157,3 +157,31 @@ R2 verification:
 
 Final R2 implementation commit: `777a52a00263656a4ff6590ec257843f81c20ef1`, pushed to
 `origin/feature/DEVATLAS-020-data-execution-boundaries`; GitHub CI status remains not observed.
+
+## R3 Inspector project-isolation correction
+
+The owner-reported stale Inspector evidence was a renderer lifecycle defect. `backToWorkspace()`
+cleared structure, symbol, dependency and application selections but omitted the Data & Boundaries
+selection. In addition, tab buttons assigned `structureTab` directly, so a selection from one
+analysis kind could remain while another tab became active. Analysis requests also had no renderer
+generation guard, allowing a late result from an obsolete project context to publish.
+
+The correction adds `inspector-selection.ts`, which requires project ID, snapshot ID, analysis kind
+and, when present, source revision compatibility. Project switching, tab switching, structure
+refresh, reanalysis, disconnection and revocation now invalidate scoped selections. Async Observe,
+Structure and analysis results carry a generation token and are discarded when the project or
+context is no longer current. Pagination does not invalidate legitimate selections. Invalid
+selection attempts fall back to the existing project-level Inspector placeholder.
+
+Regression evidence:
+
+- `apps/desktop/tests/inspector-selection.test.ts` verifies Project A evidence is rejected in
+  Project B, analysis-kind mismatch is rejected, and late source revisions are rejected.
+- Desktop suite: **18 passed across 5 files** (up from 16); renderer typecheck passed.
+- The two-project identity workflow is covered at the selection-boundary level using isolated
+  synthetic project/snapshot/revision identities. Actual owner recording playback in Electron is
+  **NOT VERIFIED** in this environment.
+- Full `pnpm check`, fresh committed checkout, Linux CI and GUI screenshot verification remain to
+  be recorded after the R3 commit. Existing source-analysis security controls remain unchanged:
+  explicit authorization, native descriptor-relative acquisition, worker cancellation/termination,
+  bounded source budgets, overall job deadlines, revision validation and stale-result suppression.
