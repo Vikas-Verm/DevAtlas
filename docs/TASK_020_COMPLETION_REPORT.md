@@ -181,8 +181,11 @@ Regression evidence:
 - The two-project identity workflow is covered at the selection-boundary level using isolated
   synthetic project/snapshot/revision identities. Actual owner recording playback in Electron is
   **NOT VERIFIED** in this environment.
-- Full `pnpm check`, fresh committed checkout, Linux CI and GUI screenshot verification remain to
-  be recorded after the R3 commit. Existing source-analysis security controls remain unchanged:
+- Full `pnpm check` passed after the R3 source changes: 26 Python tests, 22 package/fixture tests
+  (configuration 2, contracts 3, design tokens 3, module registry 3, Express fixture 11), 67
+  core-engine tests and 18 desktop tests, for **133 aggregate tests**. A fresh committed
+  checkout was not rerun for R3; Linux CI and GUI screenshot verification remain **NOT OBSERVED**.
+  Existing source-analysis security controls remain unchanged:
   explicit authorization, native descriptor-relative acquisition, worker cancellation/termination,
   bounded source budgets, overall job deadlines, revision validation and stale-result suppression.
 
