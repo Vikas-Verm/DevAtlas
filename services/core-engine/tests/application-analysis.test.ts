@@ -66,8 +66,8 @@ describe('bounded application analysis', () => {
       ).toEqual([
         ['GET', '/users', '/api/users', 'getUsersController'],
         ['POST', '/users', '/api/users', 'createUserController'],
-        ['POST', '/health', undefined, 'health'],
-        ['GET', '/admin/status', undefined, 'getUsersController'],
+        ['POST', '/health', '/health', 'health'],
+        ['GET', '/admin/status', '/admin/status', 'getUsersController'],
       ]);
       expect(result.middleware.map((item) => [item.handler, item.method, item.routePath])).toEqual([
         ['authenticate', 'GET', '/users'],

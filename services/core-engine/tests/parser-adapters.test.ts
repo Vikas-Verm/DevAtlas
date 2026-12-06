@@ -99,4 +99,54 @@ describe('syntax-only parser adapters', () => {
     expect(cancelled.status).toBe('CANCELLED');
     expect(cancelled.diagnostics).toContain('CANCELLED');
   });
+
+  it('detects bounded data and execution boundaries only with supporting context', () => {
+    const result = new ParserCapabilityRegistry().parse(
+      source({
+        relativePath: 'src/data.ts',
+        content: [
+          "import mongoose from 'mongoose';",
+          "import axios from 'axios';",
+          "import jwt from 'jsonwebtoken';",
+          'const UserSchema = new mongoose.Schema({});',
+          "const User = mongoose.model('User', UserSchema);",
+          'async function refresh() { await User.findOne({}); }',
+          'User.updateOne({});',
+          "axios.get('/health');",
+          'setTimeout(() => User.deleteMany({}), 10);',
+          "events.on('ready', onReady);",
+          'jwt.verify(token, secret);',
+        ].join('\n'),
+      }),
+    );
+    expect(result.boundaries.map((fact) => fact.kind)).toEqual(
+      expect.arrayContaining([
+        'DATABASE_LIBRARY',
+        'DATABASE_MODEL',
+        'DATABASE_SCHEMA',
+        'ASYNC_FUNCTION',
+        'AWAIT_EXPRESSION',
+        'DATABASE_OPERATION',
+        'EXTERNAL_INTEGRATION',
+        'JOB',
+        'EVENT_REGISTRATION',
+      ]),
+    );
+    expect(
+      result.boundaries.find(
+        (fact) => fact.kind === 'DATABASE_OPERATION' && fact.operation === 'findOne',
+      ),
+    ).toMatchObject({ classification: 'READ', name: 'User' });
+    expect(
+      result.boundaries.find(
+        (fact) => fact.kind === 'DATABASE_OPERATION' && fact.operation === 'updateOne',
+      ),
+    ).toMatchObject({ classification: 'UPDATE', name: 'User' });
+    expect(JSON.stringify(result)).not.toContain('/health');
+    expect(
+      result.boundaries.some(
+        (fact) => fact.kind === 'AUTHENTICATION' && fact.name === 'jwt.verify',
+      ),
+    ).toBe(true);
+  });
 });

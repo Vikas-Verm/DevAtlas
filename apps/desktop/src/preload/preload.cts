@@ -43,5 +43,9 @@ contextBridge.exposeInMainWorld('devatlas', {
   }) => ipcRenderer.invoke('workspace.authorizeApplicationAnalysis', input),
   analyzeApplication: (input: { authorizationId: string; entryIds: string[] }) =>
     ipcRenderer.invoke('workspace.analyzeApplication', input),
+  authorizeDataBoundaries: (input: { workspaceId: string; projectId: string; grantId: string }) =>
+    ipcRenderer.invoke('workspace.authorizeDataBoundaries', input),
+  analyzeDataBoundaries: (input: { authorizationId: string; entryIds: string[] }) =>
+    ipcRenderer.invoke('workspace.analyzeDataBoundaries', input),
   getCoreStatus: () => ipcRenderer.invoke('core.status'),
 });

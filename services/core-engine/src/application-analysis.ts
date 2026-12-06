@@ -201,20 +201,32 @@ export class ApplicationAnalysisService {
       for (const fact of file.parser.application)
         allFacts.push({ path: file.relativePath, revision: file.sha256, fact });
     const mounts = allFacts.filter(({ fact }) => fact.kind === 'MOUNT');
+    const applications = new Set(
+      allFacts
+        .filter(({ fact }) => fact.kind === 'APPLICATION' && fact.name)
+        .map(({ fact }) => fact.name as string),
+    );
     const endpointKeys = new Set<string>();
     for (const { path, revision, fact } of allFacts) {
       const evidence = baseEvidence(source.projectId, source.snapshotId, revision, path, fact);
       if (fact.kind === 'ROUTE' && fact.method && fact.routePath && fact.container) {
+        const directApplicationRoute = applications.has(fact.container);
         const matches = mounts.filter(
           ({ fact: mount }) => mount.kind === 'MOUNT' && mount.target === fact.container,
         );
         const mount = matches[0]?.fact;
-        const composed =
-          matches.length === 1 && mount?.kind === 'MOUNT' && mount.mountPath
+        const composed = directApplicationRoute
+          ? fact.routePath
+          : matches.length === 1 && mount?.kind === 'MOUNT' && mount.mountPath
             ? appendPrefix(mount.mountPath, fact.routePath)
             : undefined;
-        const resolutionStatus: ApplicationResolutionStatus =
-          matches.length > 1 ? 'AMBIGUOUS' : matches.length === 1 ? 'RESOLVED' : 'UNRESOLVED';
+        const resolutionStatus: ApplicationResolutionStatus = directApplicationRoute
+          ? 'RESOLVED'
+          : matches.length > 1
+            ? 'AMBIGUOUS'
+            : matches.length === 1
+              ? 'RESOLVED'
+              : 'UNRESOLVED';
         const route: ApiRouteEvidence = {
           ...evidence,
           evidenceKind: 'ROUTE',

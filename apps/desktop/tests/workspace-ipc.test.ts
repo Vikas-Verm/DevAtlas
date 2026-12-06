@@ -8,6 +8,7 @@ import {
   SourceAnalysisService,
   DependencyAnalysisService,
   ApplicationAnalysisService,
+  DataBoundariesAnalysisService,
   WorkspaceSessionManager,
   type DirectoryAdapter,
 } from '@devatlas/core-engine';
@@ -196,6 +197,7 @@ describe('workspace IPC boundary', () => {
         new SourceAnalysisService(session, structures),
         new DependencyAnalysisService(new SourceAnalysisService(session, structures)),
         new ApplicationAnalysisService(new SourceAnalysisService(session, structures)),
+        new DataBoundariesAnalysisService(new SourceAnalysisService(session, structures)),
       );
       const input = {
         workspaceId: registered.project.workspaceId,
@@ -264,6 +266,24 @@ describe('workspace IPC boundary', () => {
         handlers.analyzeApplication(event(), {
           authorizationId: applicationToken.authorizationId,
           entryIds: applicationToken.entryIds,
+        }),
+      ).resolves.toMatchObject({ status: 'COMPLETED' });
+      const dataAuthorization = await handlers.authorizeDataBoundaries(event(), input);
+      expect(dataAuthorization).toMatchObject({ status: 'AUTHORIZED' });
+      if (
+        typeof dataAuthorization !== 'object' ||
+        dataAuthorization === null ||
+        !('authorization' in dataAuthorization)
+      )
+        throw new Error('expected data boundaries authorization');
+      const dataToken = dataAuthorization.authorization as {
+        authorizationId: string;
+        entryIds: string[];
+      };
+      await expect(
+        handlers.analyzeDataBoundaries(event(), {
+          authorizationId: dataToken.authorizationId,
+          entryIds: dataToken.entryIds,
         }),
       ).resolves.toMatchObject({ status: 'COMPLETED' });
     } finally {

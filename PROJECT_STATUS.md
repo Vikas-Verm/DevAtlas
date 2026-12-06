@@ -129,3 +129,40 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Security: reuses explicit source authorization, native descriptor-relative acquisition, parser worker budgets, cancellation and revocation; no new filesystem access.
 - Planned files: core application-analysis service/parser facts, trusted IPC/preload, renderer Application tab, tests, learning and completion report.
 - Stop boundary: no runtime endpoint verification, project execution, network, AI, Task #020 or unrelated UI redesign.
+
+### DEVATLAS-020 — data and execution boundaries (authorized, in progress)
+
+- Baseline: origin/dev contains merged Task #019 at `ab5fc8b`; branch `feature/DEVATLAS-020-data-execution-boundaries` was created from that baseline.
+- Scope: feature IDs 2.15–2.20; bounded static database/model, authentication/authorization, job, event and external-integration evidence plus scalable evidence presentation.
+- Implementation: parser boundary facts, `DataBoundariesAnalysisService`, trusted IPC/preload methods, Data & Boundaries tab, local terminology additions and reusable evidence pagination.
+- Security: reuses explicit source-analysis authorization and existing native descriptor-relative acquisition; no database or network connection, project execution, arbitrary filesystem access, raw source or secret output.
+- Validation pending: full `pnpm check`, fresh-checkout validation, Electron interaction and Linux CI observation. Feature register statuses remain PLANNED until owner acceptance.
+- Stop boundary: no Task #021, runtime tracing, persistent indexing, database connections, Neo4j, vectors, AI, Jira or unrelated UI redesign.
+
+### DEVATLAS-020-R1 — evidence accuracy and scalable navigation (2026-12-06)
+
+- Scope: focused correction on the existing Task #020 branch; no new filesystem capability, database connection, network access, project execution or Task #021 work.
+- Changes: separated database library/schema/model/relationship/operation evidence; separated async, await and timer evidence; added bounded Mongoose `ref` facts and enclosing-function metadata; resolved direct application routes; added full-set filters, sorting, actual pagination ranges, scroll reset, Data & Boundaries alignment and symbol grouping.
+- Verification: core targeted suites passed (67 tests); full `pnpm check` passed with 131 aggregate tests. Electron interactive acceptance and Linux CI remain NOT VERIFIED/NOT OBSERVED; Node 24.15.0 was unavailable.
+- Report: `docs/TASK_020_COMPLETION_REPORT.md`; learning notes updated in `docs/learning/PHASE_2_020_DATA_EXECUTION_BOUNDARIES.md`.
+- Next: owner review of Boundaries-Demo and Large-Project-Demo in actual Electron; do not merge into `dev` or start Task #021.
+
+### DEVATLAS-020-R5 — Inspector runtime regression correction (2026-12-06)
+
+- Confirmed runtime defect: analysis authorization creates a fresh structure snapshot, but the
+  renderer continued validating rows against the older displayed structure snapshot. R4 also
+  exposed the missing runtime `snapshotId` field because only the renderer interface declared it.
+- Changed: `services/core-engine/src/project-structure.ts`, `apps/desktop/src/renderer/App.vue`,
+  and focused core/desktop regression tests. Analysis authorization snapshots are adopted before
+  row selection; project/snapshot/kind/revision/generation validation remains fail-closed.
+- Evidence: pre-fix targeted test failed on undefined `snapshotId`; post-fix core 67/67 and desktop
+  19/19 passed. Actual Electron selection verified Structure, Symbols, Dependencies, Application
+  and Data & Boundaries with two changing rows per view, including `Order.userId → User`.
+- Checks: `pnpm check` exit 0 with 134 aggregate tests. Node 20.19.0 was available; Node 24.15.0
+  was unavailable. Linux CI and remote CI status were not observed.
+- Security references: worker termination/cancellation, aggregate source limits, overall deadline,
+  revision validation and stale-result suppression remain covered by existing core tests.
+- Next: owner review of the fresh committed checkout and remaining project-switch/revocation/
+  delayed-result Electron scenarios; do not merge into `dev` or start Task #021.
+- Implementation commit and remote SHA at code push: `bbc5a94dc340ddf9ca84b7daff4f91517cdb25d3`;
+  this follow-up is documentation-only. GitHub CI was not observed.
