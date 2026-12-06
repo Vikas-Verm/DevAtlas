@@ -19,6 +19,10 @@ export interface DataBoundaryEvidence {
   name?: string;
   target?: string;
   operation?: string;
+  schemaName?: string;
+  fieldPath?: string;
+  sourceModel?: string;
+  resolutionStatus?: 'RESOLVED' | 'UNRESOLVED';
   classification?: BoundarySyntaxEvidence['classification'];
   scope?: BoundarySyntaxEvidence['scope'];
   enclosingFunction?: string;
@@ -161,6 +165,10 @@ export class DataBoundariesAnalysisService {
           ...(fact.name ? { name: fact.name } : {}),
           ...(fact.target ? { target: fact.target } : {}),
           ...(fact.operation ? { operation: fact.operation } : {}),
+          ...(fact.schemaName ? { schemaName: fact.schemaName } : {}),
+          ...(fact.fieldPath ? { fieldPath: fact.fieldPath } : {}),
+          ...(fact.sourceModel ? { sourceModel: fact.sourceModel } : {}),
+          ...(fact.resolutionStatus ? { resolutionStatus: fact.resolutionStatus } : {}),
           ...(fact.classification ? { classification: fact.classification } : {}),
           ...(fact.scope ? { scope: fact.scope } : {}),
           ...(fact.enclosingFunction ? { enclosingFunction: fact.enclosingFunction } : {}),

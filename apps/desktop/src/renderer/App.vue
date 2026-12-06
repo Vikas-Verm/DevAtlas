@@ -173,6 +173,10 @@ interface DataBoundaryEvidence {
   name?: string;
   target?: string;
   operation?: string;
+  schemaName?: string;
+  fieldPath?: string;
+  sourceModel?: string;
+  resolutionStatus?: 'RESOLVED' | 'UNRESOLVED';
   classification?: string;
   scope?: string;
   enclosingFunction?: string;
@@ -393,6 +397,14 @@ function dataBoundaryDetectionExplanation(reason: string): string {
   };
   return explanations[reason] ?? `DevAtlas recorded the supported evidence reason ${reason}.`;
 }
+function dataBoundaryDisplayName(item: DataBoundaryEvidence): string {
+  if (item.evidenceKind === 'DATABASE_RELATIONSHIP') {
+    const source = item.sourceModel ?? item.schemaName ?? 'Unknown schema';
+    const field = item.fieldPath ?? 'Unknown field';
+    return `${source}.${field} → ${item.target ?? 'Unresolved target'}`;
+  }
+  return item.operation ?? item.name ?? item.target ?? '—';
+}
 function applicationDetectionExplanation(reason: string): string {
   const explanations: Record<string, string> = {
     'tsx-function-with-jsx':
@@ -612,6 +624,7 @@ watch(
     dependencyPage.value = 1;
     applicationPage.value = 1;
     dataBoundariesPage.value = 1;
+    symbolGroupPages.value = {};
     resetEvidenceScroll();
   },
 );
@@ -1723,10 +1736,11 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                             >
                               Previous
                             </button>
-                            <span
-                              >Page {{ groupPage(group.path) }} of
-                              {{ totalEvidencePages(group.symbols.length) }}</span
-                            >
+                            <span>
+                              {{ evidenceRangeLabel(group.symbols.length, groupPage(group.path)) }}
+                              · Page {{ groupPage(group.path) }} of
+                              {{ totalEvidencePages(group.symbols.length) }}
+                            </span>
                             <button
                               type="button"
                               class="secondary-action"
@@ -1750,9 +1764,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         No matching symbols.
                       </p>
                     </div>
-                    <p class="symbol-match-count" role="status">
+                    <p v-if="!symbolGroupByFile" class="symbol-match-count" role="status">
                       {{ evidenceRangeLabel(visibleSymbols.length, symbolPage) }} ·
                       {{ symbolCounts.total }} total analyzed symbols
+                    </p>
+                    <p v-else class="symbol-match-count" role="status">
+                      {{ symbolGroups.length }} file groups · {{ visibleSymbols.length }} total
+                      analyzed symbols
                     </p>
                     <div
                       v-if="!symbolGroupByFile"
@@ -2198,7 +2216,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                           dataBoundaryKindLabel(item.evidenceKind)
                         }}</span>
                         <strong class="symbol-cell symbol-name">{{
-                          item.operation ?? item.name ?? item.target ?? '—'
+                          dataBoundaryDisplayName(item)
                         }}</strong>
                         <span class="symbol-cell symbol-file">{{ item.relativeSourcePath }}</span>
                         <span class="symbol-cell"
@@ -2578,6 +2596,18 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <dd>{{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }}</dd>
             <dt v-if="selectedDataBoundary.name">Name</dt>
             <dd v-if="selectedDataBoundary.name">{{ selectedDataBoundary.name }}</dd>
+            <dt v-if="selectedDataBoundary.schemaName">Schema</dt>
+            <dd v-if="selectedDataBoundary.schemaName">{{ selectedDataBoundary.schemaName }}</dd>
+            <dt v-if="selectedDataBoundary.fieldPath">Reference field</dt>
+            <dd v-if="selectedDataBoundary.fieldPath">{{ selectedDataBoundary.fieldPath }}</dd>
+            <dt v-if="selectedDataBoundary.sourceModel">Source model</dt>
+            <dd v-if="selectedDataBoundary.sourceModel">{{ selectedDataBoundary.sourceModel }}</dd>
+            <dt v-if="selectedDataBoundary.target">Target model</dt>
+            <dd v-if="selectedDataBoundary.target">{{ selectedDataBoundary.target }}</dd>
+            <dt v-if="selectedDataBoundary.resolutionStatus">Resolution</dt>
+            <dd v-if="selectedDataBoundary.resolutionStatus">
+              {{ selectedDataBoundary.resolutionStatus }}
+            </dd>
             <dt v-if="selectedDataBoundary.operation">Operation</dt>
             <dd v-if="selectedDataBoundary.operation">{{ selectedDataBoundary.operation }}</dd>
             <dt v-if="selectedDataBoundary.classification">Classification</dt>
@@ -3322,6 +3352,18 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.application-panel .symbol-panel-header {
+  flex-wrap: wrap;
+}
+.application-panel .symbol-panel-header > div:first-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.application-panel .symbol-filters {
+  flex: 1 1 520px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .symbol-panel-header {
   flex: 0 0 auto;

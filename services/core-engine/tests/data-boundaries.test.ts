@@ -20,6 +20,8 @@ describe('bounded data and execution analysis', () => {
           "import axios from 'axios';",
           "const UserSchema = new mongoose.Schema({ owner: { type: String, ref: 'Account' } });",
           "const User = mongoose.model('User', UserSchema);",
+          "const orderSchema = new mongoose.Schema({ userId: { type: String, ref: 'User' } });",
+          "const Order = mongoose.model('Order', orderSchema);",
           'async function refresh() { await User.findOne({}); }',
           'User.updateOne({});',
           "axios.get('/health');",
@@ -47,12 +49,18 @@ describe('bounded data and execution analysis', () => {
       );
       expect(result.status).toBe('COMPLETED');
       expect(result.counts.databaseLibraryReferences).toBe(1);
-      expect(result.counts.databaseSchemas).toBe(1);
-      expect(result.counts.databaseModels).toBe(1);
+      expect(result.counts.databaseSchemas).toBe(2);
+      expect(result.counts.databaseModels).toBe(2);
       expect(result.counts.databaseOperations).toBeGreaterThanOrEqual(2);
       expect(
         result.evidence.some(
-          (item) => item.evidenceKind === 'DATABASE_RELATIONSHIP' && item.target === 'Account',
+          (item) =>
+            item.evidenceKind === 'DATABASE_RELATIONSHIP' &&
+            item.schemaName === 'orderSchema' &&
+            item.fieldPath === 'userId' &&
+            item.sourceModel === 'Order' &&
+            item.target === 'User' &&
+            item.resolutionStatus === 'RESOLVED',
         ),
       ).toBe(true);
       expect(result.counts.externalIntegrations).toBeGreaterThanOrEqual(1);

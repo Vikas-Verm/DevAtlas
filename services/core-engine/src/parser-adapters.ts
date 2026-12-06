@@ -118,6 +118,10 @@ export interface BoundarySyntaxEvidence {
   name?: string;
   target?: string;
   operation?: string;
+  schemaName?: string;
+  fieldPath?: string;
+  sourceModel?: string;
+  resolutionStatus?: 'RESOLVED' | 'UNRESOLVED';
   classification?:
     'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'AGGREGATION' | 'OBSERVED' | 'INFERRED';
   scope?: 'APPLICATION' | 'ROUTE' | 'MODEL' | 'MODULE' | 'UNKNOWN';
@@ -625,6 +629,9 @@ function boundaryEvidenceFor(
           facts.push({
             kind: 'DATABASE_MODEL',
             name,
+            ...(node.initializer.arguments[1] && ts.isIdentifier(node.initializer.arguments[1])
+              ? { schemaName: node.initializer.arguments[1].text }
+              : {}),
             scope: 'MODEL',
             span: span(sourceFile, node),
             detectionReason: 'mongoose-model-declaration',
@@ -654,10 +661,25 @@ function boundaryEvidenceFor(
       ? safeIdentifier(node.initializer.text)
       : undefined;
     if (target) {
+      let schemaName: string | undefined;
+      let fieldPath: string | undefined;
+      let parent: ts.Node | undefined = node.parent;
+      while (parent) {
+        if (ts.isPropertyAssignment(parent) && ts.isIdentifier(parent.name)) {
+          fieldPath = parent.name.text;
+        }
+        if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
+          schemaName = parent.name.text;
+          break;
+        }
+        parent = parent.parent;
+      }
       facts.push({
         kind: 'DATABASE_RELATIONSHIP',
         name: 'ref',
         target,
+        ...(schemaName ? { schemaName } : {}),
+        ...(fieldPath ? { fieldPath } : {}),
         scope: 'MODEL',
         span: span(sourceFile, node),
         detectionReason: 'mongoose-schema-ref-metadata',
@@ -705,18 +727,25 @@ function boundaryEvidenceFor(
         facts.push(operationFact);
       }
     }
+    const isSupportedJwtVerify =
+      method === 'verify' && ['jwt', 'jsonwebtoken'].includes(container ?? '');
     if (
       container &&
-      ['authenticate', 'isAuthenticated', 'authorize', 'requireAuth'].includes(method)
+      (['authenticate', 'isAuthenticated', 'authorize', 'requireAuth'].includes(method) ||
+        isSupportedJwtVerify)
     ) {
       facts.push({
         kind: method.toLowerCase().includes('author') ? 'AUTHORIZATION' : 'AUTHENTICATION',
-        name: method,
+        name: isSupportedJwtVerify ? `${container}.${method}` : method,
         scope: 'ROUTE',
         span: span(sourceFile, node),
-        detectionReason: 'authentication-or-authorization-call-reference',
-        observation: 'INFERRED',
-        limitations: ['The registration or call does not prove security effectiveness.'],
+        detectionReason: isSupportedJwtVerify
+          ? 'supported-jwt-verify-call'
+          : 'authentication-or-authorization-call-reference',
+        observation: isSupportedJwtVerify ? 'OBSERVED' : 'INFERRED',
+        limitations: [
+          'The registration or call does not prove security effectiveness or token validity.',
+        ],
       });
     }
     if (container && ['on', 'once', 'addListener'].includes(lowerMethod)) {
@@ -1040,6 +1069,18 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
       ts.forEachChild(node, visit);
     };
     if (result.status !== 'PARTIAL') visit(sourceFile);
+    const modelBySchema = new Map(
+      result.boundaries
+        .filter((fact) => fact.kind === 'DATABASE_MODEL' && fact.name && fact.schemaName)
+        .map((fact) => [fact.schemaName as string, fact.name as string]),
+    );
+    for (const fact of result.boundaries) {
+      if (fact.kind !== 'DATABASE_RELATIONSHIP') continue;
+      const sourceModel = fact.schemaName ? modelBySchema.get(fact.schemaName) : undefined;
+      if (sourceModel) fact.sourceModel = sourceModel;
+      fact.resolutionStatus =
+        fact.target && knownModels.has(fact.target) ? 'RESOLVED' : 'UNRESOLVED';
+    }
     if (cancelled) {
       result.status = 'CANCELLED';
       result.diagnostics.push('CANCELLED');

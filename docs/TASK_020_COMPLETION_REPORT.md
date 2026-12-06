@@ -122,3 +122,38 @@ scroll reset. Do not treat these instructions as GUI evidence until run in Elect
 Final R1 implementation commit: `64eac118e4667fa762f4d3832628069b0fcb0455` (pushed successfully to
 `origin/feature/DEVATLAS-020-data-execution-boundaries` at the same SHA). GitHub CI status was not
 observed from this environment.
+
+## R2 final evidence and grouped-navigation correction
+
+R2 preserves the owner-accepted analysis paths and adds the following evidence-backed corrections:
+
+- Relationship records now retain schema name, field path, declared target, associated model when
+  established, resolution status and relative source location. A supported fixture renders the
+  equivalent of `Order.userId → User`; unresolved targets remain `UNRESOLVED` and no arbitrary
+  literal values are returned.
+- `jwt.verify()` is recognized only when the receiver is `jwt` or `jsonwebtoken`. It is counted as
+  an observed authentication call with a limitation that effectiveness and token validity are not
+  established. Other unsupported bindings remain unclassified.
+- Grouped Symbols now shows the actual number of full relative-path file groups, total analyzed
+  symbols, per-group child pages and ranges, and resets child pages when filters change. All-symbols
+  mode retains global pagination.
+- Application controls wrap as compact responsive rows while retaining search, kind/source/method
+  filters, sorting, clear and reanalysis controls.
+
+R2 verification:
+
+- Core-engine suites: **67 passed across 12 files**.
+- Full `pnpm check`: **exit 0**; 26 Python tests, 48 package/fixture tests, 67 core-engine tests
+  and 16 desktop tests, **131 aggregate tests**. This is the reconciled count; the earlier 157
+  figure is not supported by actual suite output.
+- Native helper build, TypeScript checks, desktop renderer build and all repository tests passed.
+- Fresh committed checkout validation and Linux CI were not rerun in this correction; Linux CI is
+  **NOT OBSERVED**. Interactive Electron verification of the owner fixtures and screenshots is
+  **NOT VERIFIED** in this environment.
+- Existing security references remain: `SourceAnalysisService` enforces explicit authorization,
+  native acquisition, worker termination/cancellation, 128 KiB per-file, 512 KiB aggregate, 32-file,
+  two-second parser, bounded job and concurrency-one limits, revision validation and stale-result
+  suppression. No new filesystem access was introduced.
+
+Final R2 commit and remote SHA are recorded after the commit below; GitHub CI status remains not
+observed from this environment.

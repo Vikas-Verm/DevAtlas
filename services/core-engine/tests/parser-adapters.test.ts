@@ -107,6 +107,7 @@ describe('syntax-only parser adapters', () => {
         content: [
           "import mongoose from 'mongoose';",
           "import axios from 'axios';",
+          "import jwt from 'jsonwebtoken';",
           'const UserSchema = new mongoose.Schema({});',
           "const User = mongoose.model('User', UserSchema);",
           'async function refresh() { await User.findOne({}); }',
@@ -114,6 +115,7 @@ describe('syntax-only parser adapters', () => {
           "axios.get('/health');",
           'setTimeout(() => User.deleteMany({}), 10);',
           "events.on('ready', onReady);",
+          'jwt.verify(token, secret);',
         ].join('\n'),
       }),
     );
@@ -141,5 +143,10 @@ describe('syntax-only parser adapters', () => {
       ),
     ).toMatchObject({ classification: 'UPDATE', name: 'User' });
     expect(JSON.stringify(result)).not.toContain('/health');
+    expect(
+      result.boundaries.some(
+        (fact) => fact.kind === 'AUTHENTICATION' && fact.name === 'jwt.verify',
+      ),
+    ).toBe(true);
   });
 });

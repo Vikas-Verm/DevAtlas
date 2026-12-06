@@ -51,3 +51,8 @@ Exercise: extend the synthetic fixture with two schemas, two models, one `ref`, 
 `app.get('/health')`, one router mount and an unrelated `cache.find()`. Predict the exact evidence
 kinds, then verify the model-operation and route-resolution assertions without exposing source
 contents.
+
+R2 exercise: add `orderSchema.userId` with `ref: 'User'`, then declare `Order` from that schema.
+Trace the schema name, field path, target and resolution status through the parser, service and
+Inspector. Separately add `jwt.verify()` and `cache.verify()` and explain why only the supported
+binding is classified.
