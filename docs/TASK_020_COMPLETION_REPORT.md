@@ -155,5 +155,5 @@ R2 verification:
   two-second parser, bounded job and concurrency-one limits, revision validation and stale-result
   suppression. No new filesystem access was introduced.
 
-Final R2 implementation commit: `f41ddd3` (pending push verification); GitHub CI status remains
-not observed from this environment.
+Final R2 implementation commit: `777a52a00263656a4ff6590ec257843f81c20ef1`, pushed to
+`origin/feature/DEVATLAS-020-data-execution-boundaries`; GitHub CI status remains not observed.
