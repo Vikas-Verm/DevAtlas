@@ -224,3 +224,6 @@ R4 verification:
 - Security remains unchanged and conditional: explicit synthetic-project authorization, native
   descriptor-relative source acquisition, worker timeout/cancellation, 512 KiB aggregate and
   32-file limits, bounded overall deadlines, revision checks and no raw-source publication.
+
+R4 implementation commit: `bb16aca`; the final documentation commit and remote branch SHA are
+recorded after push verification.
