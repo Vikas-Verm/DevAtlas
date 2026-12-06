@@ -185,3 +185,6 @@ Regression evidence:
   be recorded after the R3 commit. Existing source-analysis security controls remain unchanged:
   explicit authorization, native descriptor-relative acquisition, worker cancellation/termination,
   bounded source budgets, overall job deadlines, revision validation and stale-result suppression.
+
+Final R3 implementation commit: `7a00c23` (push verification pending); the final report will record
+the verified remote SHA.
