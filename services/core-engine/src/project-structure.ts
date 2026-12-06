@@ -33,6 +33,8 @@ export interface ProjectStructureSnapshot {
   schemaVersion: typeof PROJECT_STRUCTURE_SCHEMA_VERSION;
   workspaceId: string;
   projectId: string;
+  /** Stable identity shared with source-analysis evidence and renderer selection guards. */
+  snapshotId: string;
   observationId: string;
   observedAt: string;
   root: 'PROJECT_ROOT';
@@ -102,6 +104,7 @@ export class ProjectStructureService {
       schemaVersion: PROJECT_STRUCTURE_SCHEMA_VERSION,
       workspaceId,
       projectId,
+      snapshotId: observationId,
       observationId,
       observedAt,
       root: 'PROJECT_ROOT',

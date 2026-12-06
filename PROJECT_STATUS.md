@@ -146,3 +146,21 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Verification: core targeted suites passed (67 tests); full `pnpm check` passed with 131 aggregate tests. Electron interactive acceptance and Linux CI remain NOT VERIFIED/NOT OBSERVED; Node 24.15.0 was unavailable.
 - Report: `docs/TASK_020_COMPLETION_REPORT.md`; learning notes updated in `docs/learning/PHASE_2_020_DATA_EXECUTION_BOUNDARIES.md`.
 - Next: owner review of Boundaries-Demo and Large-Project-Demo in actual Electron; do not merge into `dev` or start Task #021.
+
+### DEVATLAS-020-R5 — Inspector runtime regression correction (2026-12-06)
+
+- Confirmed runtime defect: analysis authorization creates a fresh structure snapshot, but the
+  renderer continued validating rows against the older displayed structure snapshot. R4 also
+  exposed the missing runtime `snapshotId` field because only the renderer interface declared it.
+- Changed: `services/core-engine/src/project-structure.ts`, `apps/desktop/src/renderer/App.vue`,
+  and focused core/desktop regression tests. Analysis authorization snapshots are adopted before
+  row selection; project/snapshot/kind/revision/generation validation remains fail-closed.
+- Evidence: pre-fix targeted test failed on undefined `snapshotId`; post-fix core 67/67 and desktop
+  19/19 passed. Actual Electron selection verified Structure, Symbols, Dependencies, Application
+  and Data & Boundaries with two changing rows per view, including `Order.userId → User`.
+- Checks: `pnpm check` exit 0 with 134 aggregate tests. Node 20.19.0 was available; Node 24.15.0
+  was unavailable. Linux CI and remote CI status were not observed.
+- Security references: worker termination/cancellation, aggregate source limits, overall deadline,
+  revision validation and stale-result suppression remain covered by existing core tests.
+- Next: owner review of the fresh committed checkout and remaining project-switch/revocation/
+  delayed-result Electron scenarios; do not merge into `dev` or start Task #021.

@@ -43,11 +43,16 @@ describe('bounded data and execution analysis', () => {
       );
       expect(authorized.status).toBe('AUTHORIZED');
       if (authorized.status !== 'AUTHORIZED') return;
+      expect(authorized.authorization.snapshot.snapshotId).toBe(
+        authorized.authorization.snapshot.observationId,
+      );
       const result = await service.analyze(
         authorized.authorization.authorizationId,
         authorized.authorization.entryIds,
       );
       expect(result.status).toBe('COMPLETED');
+      expect(result.snapshotId).toBe(authorized.authorization.snapshot.snapshotId);
+      expect(result.evidence[0]?.snapshotId).toBe(result.snapshotId);
       expect(result.counts.databaseLibraryReferences).toBe(1);
       expect(result.counts.databaseSchemas).toBe(2);
       expect(result.counts.databaseModels).toBe(2);

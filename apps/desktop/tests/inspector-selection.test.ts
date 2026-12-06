@@ -50,4 +50,26 @@ describe('scoped Inspector evidence selection', () => {
       ),
     ).toBe(false);
   });
+
+  it('rejects a stale displayed structure snapshot and accepts the fresh analysis snapshot', () => {
+    const evidence = {
+      id: 'order-user-id',
+      projectId: 'project-b',
+      snapshotId: 'analysis-snapshot-b',
+    };
+    expect(
+      isInspectorEvidenceCompatible(
+        evidence,
+        { projectId: 'project-b', snapshotId: 'display-snapshot-a', analysisKind: 'data' },
+        'data',
+      ),
+    ).toBe(false);
+    expect(
+      isInspectorEvidenceCompatible(
+        evidence,
+        { projectId: 'project-b', snapshotId: 'analysis-snapshot-b', analysisKind: 'data' },
+        'data',
+      ),
+    ).toBe(true);
+  });
 });

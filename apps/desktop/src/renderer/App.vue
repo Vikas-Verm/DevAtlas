@@ -124,6 +124,8 @@ interface DependencyAnalysisResult {
 }
 interface ApplicationEvidenceRow {
   id: string;
+  projectId: string;
+  snapshotId: string;
   evidenceKind: string;
   kind: string;
   name?: string;
@@ -1030,8 +1032,11 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
       grantId: project.grantId,
     })) as {
       status: string;
-      authorization?: { authorizationId: string; entryIds: string[] };
-      snapshot?: ProjectStructureSnapshot;
+      authorization?: {
+        authorizationId: string;
+        entryIds: string[];
+        snapshot: ProjectStructureSnapshot;
+      };
       errors?: string[];
     };
     if (
@@ -1052,6 +1057,8 @@ async function analyzeSymbols(project: ProjectSession): Promise<void> {
       return;
     }
     symbolAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
+    // SourceAnalysisService returns its validated snapshot alongside the authorization.
+    selectedStructure.value = authorized.snapshot;
     structureTab.value = 'symbols';
     const result = (await bridge.analyzeSymbols({
       authorizationId: authorized.authorization.authorizationId,
@@ -1110,7 +1117,11 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
       grantId: project.grantId,
     })) as {
       status: string;
-      authorization?: { authorizationId: string; entryIds: string[] };
+      authorization?: {
+        authorizationId: string;
+        entryIds: string[];
+        snapshot: ProjectStructureSnapshot;
+      };
       errors?: string[];
     };
     if (
@@ -1134,6 +1145,7 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
       return;
     }
     dependencyAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
+    selectedStructure.value = authorized.authorization.snapshot;
     structureTab.value = 'dependencies';
     dependencyAnalysis.value = null;
     const result = (await bridge.analyzeDependencies(
@@ -1193,7 +1205,11 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
       grantId: project.grantId,
     })) as {
       status: string;
-      authorization?: { authorizationId: string; entryIds: string[] };
+      authorization?: {
+        authorizationId: string;
+        entryIds: string[];
+        snapshot: ProjectStructureSnapshot;
+      };
       errors?: string[];
     };
     if (
@@ -1227,6 +1243,7 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
       return;
     }
     applicationAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
+    selectedStructure.value = authorized.authorization.snapshot;
     structureTab.value = 'application';
     const result = (await bridge.analyzeApplication({
       authorizationId: authorized.authorization.authorizationId,
@@ -1296,7 +1313,11 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
       grantId: project.grantId,
     })) as {
       status: string;
-      authorization?: { authorizationId: string; entryIds: string[] };
+      authorization?: {
+        authorizationId: string;
+        entryIds: string[];
+        snapshot: ProjectStructureSnapshot;
+      };
       errors?: string[];
     };
     if (
@@ -1318,6 +1339,7 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
       return;
     }
     dataBoundariesAuthorizationId.value = authorized.authorization.authorizationId;
+    selectedStructure.value = authorized.authorization.snapshot;
     structureTab.value = 'data';
     const result = (await bridge.analyzeDataBoundaries({
       authorizationId: authorized.authorization.authorizationId,

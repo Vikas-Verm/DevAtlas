@@ -37,6 +37,8 @@ describe('bounded project structure discovery', () => {
       );
       expect(snapshot.status).toBe('COMPLETED');
       expect(snapshot.schemaVersion).toBe('1.0');
+      expect(snapshot.snapshotId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(snapshot.snapshotId).toBe(snapshot.observationId);
       expect(snapshot.entries).toEqual([
         { entryId: `${project.projectId}:PROJECT_ROOT`, relativePath: '', kind: 'DIRECTORY' },
       ]);

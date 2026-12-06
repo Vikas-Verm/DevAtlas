@@ -228,3 +228,57 @@ R4 verification:
 R4 implementation commit: `bb16aca`; the final documentation commit and remote branch SHA are
 followed by documentation commit `73942d1`, verified at
 `origin/feature/DEVATLAS-020-data-execution-boundaries`. GitHub CI status was not observed.
+
+## R5 Inspector runtime regression correction
+
+### Reproduction and confirmed root cause
+
+The current checkout was launched with `pnpm dev:desktop` using the disposable persisted synthetic
+projects. The live Electron window showed real Boundaries-Demo evidence rows while the Inspector
+remained at `COMPLETED · select an entry for metadata`. The pre-fix regression test in
+`services/core-engine/tests/project-structure.test.ts` failed because `snapshot.snapshotId` was
+`undefined`.
+
+Sanitized renderer diagnostics then showed the exact runtime mismatch for one project: evidence
+snapshot `a2be9e66-b5a2-436b-ba2b-bee1dbf3ae27` versus displayed structure snapshot
+`cf759bfd-fa3d-42c6-9964-eb374b026d9b`. R4 corrected only a renderer type declaration. At runtime,
+structure discovery produced one snapshot while each analysis authorization performed a fresh
+validated structure discovery and returned evidence for the newer snapshot. The renderer kept the
+older displayed snapshot, so `isInspectorEvidenceCompatible` correctly rejected every valid row.
+
+### Correction
+
+- `ProjectStructureService` now emits runtime `snapshotId`, equal to its immutable `observationId`.
+- Each analysis path adopts the trusted authorization snapshot before rendering rows. Source
+  symbols use the outer source-authorization snapshot; dependencies, application and Data &
+  Boundaries use their nested authorization snapshot.
+- Application evidence now declares its runtime `projectId` and `snapshotId` fields in the
+  renderer contract. Undefined identifiers remain invalid; no validation was bypassed.
+- Temporary diagnostics were removed. Project, snapshot, analysis-kind, authorization, revision,
+  generation and stale-result guards remain active.
+
+### Regression and renderer evidence
+
+- Before correction: `pnpm --filter @devatlas/core-engine test -- project-structure.test.ts --reporter=verbose`
+  failed 1 test with `TypeError: .toMatch() expects ... got undefined`.
+- After correction: the focused core suite passed **67 tests**; desktop Inspector suite passed
+  **19 tests**. New tests cover stale displayed snapshot rejection, fresh analysis snapshot
+  acceptance, and runtime structure/evidence snapshot identity.
+- Actual Electron interaction passed on Boundaries-Demo: Structure `server.js`; Symbols
+  `getUserService` then `updateUserService`; Dependencies `express` then `mongoose`; Application
+  `GET /users/:id` then `authenticate`; Data & Boundaries `Order.userId → User` then `User`.
+  The Inspector visibly updated after each selection. Screenshots were captured during this run.
+- Security references retained and exercised by existing tests: worker termination/cancellation
+  (`services/core-engine/tests/managed-client.test.ts`, `parser-adapters.test.ts`), aggregate
+  limits and overall deadlines (`services/core-engine/tests/observations.test.ts`,
+  `source-analysis.ts`), and revision/stale validation (`core.test.ts`, `source-analysis.test.ts`).
+
+### R5 verification
+
+- `pnpm check`: **exit 0**; 26 Python tests, 22 package/fixture tests, 67 core-engine tests and
+  19 desktop tests = **134 aggregate tests passed**. Formatting, lint, typecheck and builds passed.
+- Node available: **20.19.0**, not requested 24.15.0. pnpm: **11.25.0**.
+- Electron was launched with disposable synthetic projects and actual renderer interaction was
+  executed. No fixture source was installed or executed.
+- Fresh committed-checkout verification and remote CI status are recorded after the final commit;
+  Linux CI remains **NOT OBSERVED**.
