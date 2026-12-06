@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { buildDependencyAnalysisRequest } from './dependency-contract';
 import { TERMINOLOGY } from './terminology';
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   MODULE_REGISTRY,
   NAVIGATION_GROUPS,
@@ -175,6 +175,7 @@ interface DataBoundaryEvidence {
   operation?: string;
   classification?: string;
   scope?: string;
+  enclosingFunction?: string;
   sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
   detectionReason: string;
   observation: 'OBSERVED' | 'INFERRED';
@@ -235,6 +236,8 @@ const structureTab = ref<'structure' | 'symbols' | 'dependencies' | 'application
 );
 const symbolSearch = ref('');
 const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
+const symbolGroupByFile = ref(false);
+const symbolGroupPages = ref<Record<string, number>>({});
 const isAnalyzingSymbols = ref(false);
 const dependencyAnalysis = ref<DependencyAnalysisResult | null>(null);
 const dependencyAnalysisAuthorizationId = ref<string | null>(null);
@@ -244,6 +247,9 @@ const applicationAnalysis = ref<ApplicationAnalysisResult | null>(null);
 const applicationAnalysisAuthorizationId = ref<string | null>(null);
 const applicationSearch = ref('');
 const applicationKindFilter = ref('ALL');
+const applicationSourceFilter = ref('ALL');
+const applicationMethodFilter = ref('ALL');
+const applicationSort = ref<'SOURCE' | 'KIND' | 'NAME'>('SOURCE');
 const isAnalyzingApplication = ref(false);
 const dataBoundariesAnalysis = ref<DataBoundariesAnalysisResult | null>(null);
 const dataBoundariesAuthorizationId = ref<string | null>(null);
@@ -287,14 +293,34 @@ const applicationRows = computed(() => {
 });
 const visibleApplicationRows = computed(() => {
   const query = applicationSearch.value.trim().toLocaleLowerCase();
-  return applicationRows.value.filter(
-    (row) =>
-      (applicationKindFilter.value === 'ALL' || row.evidenceKind === applicationKindFilter.value) &&
-      (!query ||
-        `${row.kind} ${row.name ?? ''} ${row.method ?? ''} ${row.relativeSourcePath} ${row.declaredPath ?? ''} ${row.composedPath ?? ''} ${row.mountPath ?? ''} ${row.routePath ?? ''} ${row.handler ?? ''} ${row.target ?? ''}`
-          .toLocaleLowerCase()
-          .includes(query)),
-  );
+  return applicationRows.value
+    .filter(
+      (row) =>
+        (applicationKindFilter.value === 'ALL' ||
+          row.evidenceKind === applicationKindFilter.value) &&
+        (applicationSourceFilter.value === 'ALL' ||
+          row.relativeSourcePath === applicationSourceFilter.value) &&
+        (applicationMethodFilter.value === 'ALL' || row.method === applicationMethodFilter.value) &&
+        (!query ||
+          `${row.kind} ${row.name ?? ''} ${row.method ?? ''} ${row.relativeSourcePath} ${row.declaredPath ?? ''} ${row.composedPath ?? ''} ${row.mountPath ?? ''} ${row.routePath ?? ''} ${row.handler ?? ''} ${row.target ?? ''}`
+            .toLocaleLowerCase()
+            .includes(query)),
+    )
+    .sort((left, right) => {
+      const leftValue =
+        applicationSort.value === 'KIND'
+          ? left.kind
+          : applicationSort.value === 'NAME'
+            ? applicationName(left)
+            : left.relativeSourcePath;
+      const rightValue =
+        applicationSort.value === 'KIND'
+          ? right.kind
+          : applicationSort.value === 'NAME'
+            ? applicationName(right)
+            : right.relativeSourcePath;
+      return leftValue.localeCompare(rightValue) || left.id.localeCompare(right.id);
+    });
 });
 const applicationKindLabels: Record<string, string> = {
   ROUTE: 'API Route',
@@ -307,18 +333,22 @@ const applicationKindLabels: Record<string, string> = {
   MOUNT: 'Router Mount',
 };
 const dataBoundaryKindLabels: Record<string, string> = {
+  DATABASE_LIBRARY: 'Database library reference',
   DATABASE_SCHEMA: 'Database schema',
   DATABASE_MODEL: 'Database model',
   DATABASE_RELATIONSHIP: 'Database relationship',
   DATABASE_OPERATION: 'Data-access operation',
+  AUTHENTICATION_LIBRARY: 'Authentication library reference',
   AUTHENTICATION: 'Authentication',
   AUTHORIZATION: 'Authorization',
   JOB: 'Job',
-  ASYNC_BOUNDARY: 'Asynchronous boundary',
+  ASYNC_FUNCTION: 'Async function',
+  AWAIT_EXPRESSION: 'Await expression',
   EVENT_REGISTRATION: 'Event registration',
   EVENT_EMISSION: 'Event emission',
   EVENT_HANDLER: 'Event handler',
   EXTERNAL_INTEGRATION: 'External integration',
+  EXTERNAL_INTEGRATION_LIBRARY: 'External integration library reference',
 };
 function dataBoundaryKindLabel(kind: string): string {
   return dataBoundaryKindLabels[kind] ?? `Unknown evidence kind (${kind || 'missing'})`;
@@ -337,7 +367,7 @@ function applicationName(row: ApplicationEvidenceRow): string {
   );
 }
 function applicationMethod(row: ApplicationEvidenceRow): string {
-  return row.method ?? 'Not applicable';
+  return row.method ?? '—';
 }
 function applicationRoute(row: ApplicationEvidenceRow): string {
   if (row.composedPath) return row.composedPath;
@@ -345,7 +375,23 @@ function applicationRoute(row: ApplicationEvidenceRow): string {
     return row.resolutionStatus === 'UNRESOLVED'
       ? `${row.declaredPath} · unresolved composition`
       : row.declaredPath;
-  return row.mountPath ?? row.routePath ?? 'Not applicable';
+  return row.mountPath ?? row.routePath ?? '—';
+}
+function dataBoundaryDetectionExplanation(reason: string): string {
+  const explanations: Record<string, string> = {
+    'supported-database-library-import': 'A supported database library import was observed.',
+    'mongoose-schema-declaration': 'A Mongoose schema declaration was observed.',
+    'mongoose-model-declaration': 'A Mongoose model declaration was observed.',
+    'mongoose-schema-ref-metadata':
+      'A declared Mongoose reference target was observed; database integrity is not verified.',
+    'mongoose-model-operation': 'A supported operation was called on a recognized Mongoose model.',
+    'async-function-declaration':
+      'An async function declaration was observed; background execution is not established.',
+    'await-expression':
+      'An await expression was observed; scheduling and completion are not established.',
+    'timer-or-microtask-registration': 'A timer or microtask registration was observed.',
+  };
+  return explanations[reason] ?? `DevAtlas recorded the supported evidence reason ${reason}.`;
 }
 function applicationDetectionExplanation(reason: string): string {
   const explanations: Record<string, string> = {
@@ -454,6 +500,15 @@ const visibleSymbols = computed(() => {
         (!query || `${symbol.name} ${symbol.relativePath}`.toLocaleLowerCase().includes(query)),
     );
 });
+const symbolGroups = computed(() => {
+  const groups = new Map<string, Array<SymbolEvidence & { relativePath: string }>>();
+  for (const symbol of visibleSymbols.value) {
+    const current = groups.get(symbol.relativePath) ?? [];
+    current.push(symbol);
+    groups.set(symbol.relativePath, current);
+  }
+  return [...groups.entries()].map(([path, symbols]) => ({ path, symbols }));
+});
 const visibleDependencies = computed(() => {
   const query = dependencySearch.value.trim().toLocaleLowerCase();
   return (dependencyAnalysis.value?.relationships ?? []).filter((relationship) =>
@@ -494,6 +549,30 @@ const pagedDataBoundaries = computed(() =>
 function totalEvidencePages(count: number): number {
   return Math.max(1, Math.ceil(count / evidencePageSize.value));
 }
+function evidenceRangeLabel(matchingCount: number, page: number): string {
+  if (!matchingCount) return 'Showing 0 of 0';
+  const safePage = Math.min(Math.max(1, page), totalEvidencePages(matchingCount));
+  const start = (safePage - 1) * evidencePageSize.value + 1;
+  const end = Math.min(safePage * evidencePageSize.value, matchingCount);
+  return `Showing ${start}–${end} of ${matchingCount}`;
+}
+function resetEvidenceScroll(): void {
+  void nextTick(() => {
+    document.querySelectorAll<HTMLElement>('.symbol-list').forEach((element) => {
+      element.scrollTop = 0;
+    });
+  });
+}
+function groupPage(path: string): number {
+  return symbolGroupPages.value[path] ?? 1;
+}
+function selectGroupPage(path: string, page: number, count: number): void {
+  symbolGroupPages.value = {
+    ...symbolGroupPages.value,
+    [path]: Math.max(1, Math.min(page, totalEvidencePages(count))),
+  };
+  resetEvidenceScroll();
+}
 function selectEvidencePage(
   kind: 'symbols' | 'dependencies' | 'application' | 'data',
   page: number,
@@ -511,7 +590,31 @@ function selectEvidencePage(
   else if (kind === 'dependencies') dependencyPage.value = next;
   else if (kind === 'application') applicationPage.value = next;
   else dataBoundariesPage.value = next;
+  resetEvidenceScroll();
 }
+watch(
+  [
+    symbolSearch,
+    symbolKindFilter,
+    symbolGroupByFile,
+    dependencySearch,
+    applicationSearch,
+    applicationKindFilter,
+    applicationSourceFilter,
+    applicationMethodFilter,
+    applicationSort,
+    dataBoundariesSearch,
+    dataBoundariesKindFilter,
+    evidencePageSize,
+  ],
+  () => {
+    symbolPage.value = 1;
+    dependencyPage.value = 1;
+    applicationPage.value = 1;
+    dataBoundariesPage.value = 1;
+    resetEvidenceScroll();
+  },
+);
 const symbolCounts = computed(() => {
   const symbols = (symbolAnalysis.value?.files ?? []).flatMap((file) => file.parser.symbols);
   return {
@@ -1503,6 +1606,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         <option value="CLASS">Classes</option>
                         <option value="METHOD">Methods</option>
                       </select>
+                      <label class="compact-toggle">
+                        <input v-model="symbolGroupByFile" type="checkbox" />
+                        Group by source file
+                      </label>
                       <button
                         type="button"
                         class="secondary-action"
@@ -1555,30 +1662,103 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       <span role="columnheader">Location</span>
                     </div>
                     <div class="symbol-list">
-                      <button
-                        v-for="symbol in pagedSymbols"
-                        :key="symbol.symbolId"
-                        type="button"
-                        class="symbol-row"
-                        :class="{ selected: selectedSymbol?.symbolId === symbol.symbolId }"
-                        :title="`${symbol.name} · ${symbol.relativePath}`"
-                        @click="selectSymbol(symbol)"
-                      >
-                        <strong class="symbol-cell symbol-name">{{ symbol.name }}</strong>
-                        <span class="symbol-cell">{{ symbol.kind }}</span>
-                        <span class="symbol-cell symbol-file">{{ symbol.relativePath }}</span>
-                        <span class="symbol-cell"
-                          >{{ symbol.span.startLine }}:{{ symbol.span.startColumn }}</span
+                      <template v-if="!symbolGroupByFile">
+                        <button
+                          v-for="symbol in pagedSymbols"
+                          :key="symbol.symbolId"
+                          type="button"
+                          class="symbol-row"
+                          :class="{ selected: selectedSymbol?.symbolId === symbol.symbolId }"
+                          :title="`${symbol.name} · ${symbol.relativePath}`"
+                          @click="selectSymbol(symbol)"
                         >
-                      </button>
+                          <strong class="symbol-cell symbol-name">{{ symbol.name }}</strong>
+                          <span class="symbol-cell">{{ symbol.kind }}</span>
+                          <span class="symbol-cell symbol-file">{{ symbol.relativePath }}</span>
+                          <span class="symbol-cell"
+                            >{{ symbol.span.startLine }}:{{ symbol.span.startColumn }}</span
+                          >
+                        </button>
+                      </template>
+                      <template v-else>
+                        <section
+                          v-for="group in symbolGroups"
+                          :key="group.path"
+                          class="symbol-file-group"
+                        >
+                          <h3 class="symbol-file-group-title" :title="group.path">
+                            {{ group.path }} · {{ group.symbols.length }} symbols
+                          </h3>
+                          <button
+                            v-for="symbol in pageItems(group.symbols, groupPage(group.path))"
+                            :key="symbol.symbolId"
+                            type="button"
+                            class="symbol-row"
+                            :class="{ selected: selectedSymbol?.symbolId === symbol.symbolId }"
+                            :title="`${symbol.name} · ${group.path}`"
+                            @click="selectSymbol(symbol)"
+                          >
+                            <strong class="symbol-cell symbol-name">{{ symbol.name }}</strong>
+                            <span class="symbol-cell">{{ symbol.kind }}</span>
+                            <span class="symbol-cell symbol-file">{{ group.path }}</span>
+                            <span class="symbol-cell"
+                              >{{ symbol.span.startLine }}:{{ symbol.span.startColumn }}</span
+                            >
+                          </button>
+                          <div
+                            v-if="totalEvidencePages(group.symbols.length) > 1"
+                            class="evidence-pagination"
+                          >
+                            <button
+                              type="button"
+                              class="secondary-action"
+                              :disabled="groupPage(group.path) <= 1"
+                              @click="
+                                selectGroupPage(
+                                  group.path,
+                                  groupPage(group.path) - 1,
+                                  group.symbols.length,
+                                )
+                              "
+                            >
+                              Previous
+                            </button>
+                            <span
+                              >Page {{ groupPage(group.path) }} of
+                              {{ totalEvidencePages(group.symbols.length) }}</span
+                            >
+                            <button
+                              type="button"
+                              class="secondary-action"
+                              :disabled="
+                                groupPage(group.path) >= totalEvidencePages(group.symbols.length)
+                              "
+                              @click="
+                                selectGroupPage(
+                                  group.path,
+                                  groupPage(group.path) + 1,
+                                  group.symbols.length,
+                                )
+                              "
+                            >
+                              Next
+                            </button>
+                          </div>
+                        </section>
+                      </template>
                       <p v-if="!visibleSymbols.length" class="inspector-note">
                         No matching symbols.
                       </p>
                     </div>
                     <p class="symbol-match-count" role="status">
-                      Showing {{ visibleSymbols.length }} of {{ symbolCounts.total }} symbols
+                      {{ evidenceRangeLabel(visibleSymbols.length, symbolPage) }} ·
+                      {{ symbolCounts.total }} total analyzed symbols
                     </p>
-                    <div class="evidence-pagination" aria-label="Symbol pagination">
+                    <div
+                      v-if="!symbolGroupByFile"
+                      class="evidence-pagination"
+                      aria-label="Symbol pagination"
+                    >
                       <label
                         >Rows
                         <select v-model.number="evidencePageSize">
@@ -1689,8 +1869,8 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       </p>
                     </div>
                     <p class="symbol-match-count" role="status">
-                      Showing {{ visibleDependencies.length }} of
-                      {{ dependencyAnalysis.relationships.length }} relationships
+                      {{ evidenceRangeLabel(visibleDependencies.length, dependencyPage) }} ·
+                      {{ dependencyAnalysis.relationships.length }} total analyzed relationships
                     </p>
                     <div class="evidence-pagination" aria-label="Dependency pagination">
                       <label
@@ -1756,12 +1936,47 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         <option value="ROUTER">Router</option>
                         <option value="MOUNT">Router Mount</option>
                       </select>
+                      <select
+                        v-model="applicationSourceFilter"
+                        aria-label="Filter application source file"
+                      >
+                        <option value="ALL">All source files</option>
+                        <option
+                          v-for="path in [
+                            ...new Set(applicationRows.map((row) => row.relativeSourcePath)),
+                          ].sort()"
+                          :key="path"
+                          :value="path"
+                        >
+                          {{ path }}
+                        </option>
+                      </select>
+                      <select v-model="applicationMethodFilter" aria-label="Filter HTTP method">
+                        <option value="ALL">All methods</option>
+                        <option
+                          v-for="method in [
+                            ...new Set(applicationRows.map((row) => row.method).filter(Boolean)),
+                          ].sort()"
+                          :key="method"
+                          :value="method"
+                        >
+                          {{ method }}
+                        </option>
+                      </select>
+                      <select v-model="applicationSort" aria-label="Sort application evidence">
+                        <option value="SOURCE">Sort by source</option>
+                        <option value="KIND">Sort by kind</option>
+                        <option value="NAME">Sort by name</option>
+                      </select>
                       <button
                         type="button"
                         class="secondary-action"
                         @click="
                           applicationSearch = '';
                           applicationKindFilter = 'ALL';
+                          applicationSourceFilter = 'ALL';
+                          applicationMethodFilter = 'ALL';
+                          applicationSort = 'SOURCE';
                         "
                       >
                         Clear filters
@@ -1835,8 +2050,8 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       </p>
                     </div>
                     <p class="symbol-match-count" role="status">
-                      Showing {{ visibleApplicationRows.length }} of
-                      {{ applicationRows.length }} evidence items
+                      {{ evidenceRangeLabel(visibleApplicationRows.length, applicationPage) }} ·
+                      {{ applicationRows.length }} total analyzed evidence items
                     </p>
                     <div class="evidence-pagination" aria-label="Application evidence pagination">
                       <label
@@ -1875,7 +2090,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 </section>
                 <section
                   v-else-if="structureTab === 'data'"
-                  class="symbol-panel application-panel"
+                  class="symbol-panel application-panel data-panel"
                   aria-label="Data and boundaries explorer"
                 >
                   <div class="symbol-panel-header">
@@ -1930,12 +2145,21 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     integrations.
                   </p>
                   <p v-if="dataBoundariesAnalysis" class="symbol-summary">
+                    {{ dataBoundariesAnalysis.counts.databaseLibraryReferences ?? 0 }} database
+                    libraries · {{ dataBoundariesAnalysis.counts.databaseSchemas ?? 0 }} schemas ·
                     {{ dataBoundariesAnalysis.counts.databaseModels ?? 0 }} models ·
+                    {{ dataBoundariesAnalysis.counts.databaseRelationships ?? 0 }} relationships ·
                     {{ dataBoundariesAnalysis.counts.databaseOperations ?? 0 }} data operations ·
+                    {{ dataBoundariesAnalysis.counts.authenticationLibraryReferences ?? 0 }} auth
+                    libraries ·
                     {{ dataBoundariesAnalysis.counts.authentication ?? 0 }} authentication ·
                     {{ dataBoundariesAnalysis.counts.authorization ?? 0 }} authorization ·
+                    {{ dataBoundariesAnalysis.counts.asyncFunctions ?? 0 }} async functions ·
+                    {{ dataBoundariesAnalysis.counts.awaitExpressions ?? 0 }} awaits ·
                     {{ dataBoundariesAnalysis.counts.jobs ?? 0 }} jobs ·
                     {{ dataBoundariesAnalysis.counts.events ?? 0 }} events ·
+                    {{ dataBoundariesAnalysis.counts.externalIntegrationLibraryReferences ?? 0 }}
+                    external libraries ·
                     {{ dataBoundariesAnalysis.counts.externalIntegrations ?? 0 }} integrations ·
                     {{ visibleDataBoundaries.length }} matching
                   </p>
@@ -1951,7 +2175,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     role="table"
                     aria-label="Data and boundaries evidence"
                   >
-                    <div class="symbol-table-head" role="row">
+                    <div class="symbol-table-head data-table-head" role="row">
                       <span role="columnheader">Kind</span>
                       <span role="columnheader">Name / Operation</span>
                       <span role="columnheader">Source</span>
@@ -1963,9 +2187,12 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         :key="item.id"
                         type="button"
                         class="symbol-row"
-                        :class="{ selected: selectedApplication?.id === item.id }"
+                        :class="{ selected: selectedDataBoundary?.id === item.id }"
                         :title="`${dataBoundaryKindLabel(item.evidenceKind)} · ${item.relativeSourcePath}`"
-                        @click="selectedDataBoundary = item"
+                        @click="
+                          selectedApplication = null;
+                          selectedDataBoundary = item;
+                        "
                       >
                         <span class="symbol-cell">{{
                           dataBoundaryKindLabel(item.evidenceKind)
@@ -1985,8 +2212,8 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       </p>
                     </div>
                     <p class="symbol-match-count" role="status">
-                      Showing {{ visibleDataBoundaries.length }} of
-                      {{ dataBoundariesAnalysis.evidence.length }} evidence items
+                      {{ evidenceRangeLabel(visibleDataBoundaries.length, dataBoundariesPage) }} ·
+                      {{ dataBoundariesAnalysis.evidence.length }} total analyzed evidence items
                     </p>
                     <div class="evidence-pagination" aria-label="Data and boundaries pagination">
                       <label
@@ -2357,6 +2584,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <dd v-if="selectedDataBoundary.classification">
               {{ selectedDataBoundary.classification }}
             </dd>
+            <dt v-if="selectedDataBoundary.enclosingFunction">Enclosing function</dt>
+            <dd v-if="selectedDataBoundary.enclosingFunction">
+              {{ selectedDataBoundary.enclosingFunction }}
+            </dd>
             <dt>Source</dt>
             <dd>{{ selectedDataBoundary.relativeSourcePath }}</dd>
             <dt>Location</dt>
@@ -2367,6 +2598,8 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             </dd>
             <dt>Detection</dt>
             <dd>{{ selectedDataBoundary.detectionReason }}</dd>
+            <dt>Meaning</dt>
+            <dd>{{ dataBoundaryDetectionExplanation(selectedDataBoundary.detectionReason) }}</dd>
             <dt>Access</dt>
             <dd>Read-only · raw source and sensitive values are not exposed</dd>
             <dt>Limitations</dt>
@@ -3125,6 +3358,27 @@ button {
   font: inherit;
   font-size: 12px;
 }
+.compact-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.symbol-file-group {
+  display: grid;
+  gap: 3px;
+}
+.symbol-file-group-title {
+  margin: 6px 8px 2px;
+  overflow: hidden;
+  color: var(--da-color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .symbol-filters input {
   width: 150px;
   padding: 0 8px;
@@ -3149,8 +3403,8 @@ button {
 .symbol-table-head,
 .symbol-row {
   display: grid;
-  grid-template-columns: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
   align-items: center;
+  grid-template-columns: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
   column-gap: 10px;
 }
 .symbol-table-head {
@@ -3180,6 +3434,11 @@ button {
 }
 .application-panel .symbol-cell {
   font-size: 14px;
+}
+.data-table-head,
+.data-panel .symbol-row {
+  min-width: 680px;
+  grid-template-columns: 180px minmax(180px, 1fr) minmax(160px, 1fr) 100px;
 }
 .application-panel .symbol-name {
   font-size: 14px;

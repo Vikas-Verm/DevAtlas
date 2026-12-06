@@ -138,3 +138,11 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Security: reuses explicit source-analysis authorization and existing native descriptor-relative acquisition; no database or network connection, project execution, arbitrary filesystem access, raw source or secret output.
 - Validation pending: full `pnpm check`, fresh-checkout validation, Electron interaction and Linux CI observation. Feature register statuses remain PLANNED until owner acceptance.
 - Stop boundary: no Task #021, runtime tracing, persistent indexing, database connections, Neo4j, vectors, AI, Jira or unrelated UI redesign.
+
+### DEVATLAS-020-R1 — evidence accuracy and scalable navigation (2026-12-06)
+
+- Scope: focused correction on the existing Task #020 branch; no new filesystem capability, database connection, network access, project execution or Task #021 work.
+- Changes: separated database library/schema/model/relationship/operation evidence; separated async, await and timer evidence; added bounded Mongoose `ref` facts and enclosing-function metadata; resolved direct application routes; added full-set filters, sorting, actual pagination ranges, scroll reset, Data & Boundaries alignment and symbol grouping.
+- Verification: core targeted suites passed (67 tests); full `pnpm check` passed with 131 aggregate tests. Electron interactive acceptance and Linux CI remain NOT VERIFIED/NOT OBSERVED; Node 24.15.0 was unavailable.
+- Report: `docs/TASK_020_COMPLETION_REPORT.md`; learning notes updated in `docs/learning/PHASE_2_020_DATA_EXECUTION_BOUNDARIES.md`.
+- Next: owner review of Boundaries-Demo and Large-Project-Demo in actual Electron; do not merge into `dev` or start Task #021.

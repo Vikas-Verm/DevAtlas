@@ -21,6 +21,7 @@ export interface DataBoundaryEvidence {
   operation?: string;
   classification?: BoundarySyntaxEvidence['classification'];
   scope?: BoundarySyntaxEvidence['scope'];
+  enclosingFunction?: string;
   sourceLocation: BoundarySyntaxEvidence['span'];
   detectionReason: string;
   observation: BoundarySyntaxEvidence['observation'];
@@ -43,13 +44,19 @@ export interface DataBoundariesAnalysisResult {
   status: DataBoundariesAnalysisStatus;
   evidence: DataBoundaryEvidence[];
   counts: {
+    databaseLibraryReferences: number;
+    databaseSchemas: number;
     databaseModels: number;
     databaseRelationships: number;
     databaseOperations: number;
     authentication: number;
+    authenticationLibraryReferences: number;
     authorization: number;
+    asyncFunctions: number;
+    awaitExpressions: number;
     jobs: number;
     events: number;
+    externalIntegrationLibraryReferences: number;
     externalIntegrations: number;
   };
   analyzedFileCount: number;
@@ -106,13 +113,19 @@ export class DataBoundariesAnalysisService {
       status: 'FAILED',
       evidence: [],
       counts: {
+        databaseLibraryReferences: 0,
+        databaseSchemas: 0,
         databaseModels: 0,
         databaseRelationships: 0,
         databaseOperations: 0,
         authentication: 0,
+        authenticationLibraryReferences: 0,
         authorization: 0,
+        asyncFunctions: 0,
+        awaitExpressions: 0,
         jobs: 0,
         events: 0,
+        externalIntegrationLibraryReferences: 0,
         externalIntegrations: 0,
       },
       analyzedFileCount: 0,
@@ -150,6 +163,7 @@ export class DataBoundariesAnalysisService {
           ...(fact.operation ? { operation: fact.operation } : {}),
           ...(fact.classification ? { classification: fact.classification } : {}),
           ...(fact.scope ? { scope: fact.scope } : {}),
+          ...(fact.enclosingFunction ? { enclosingFunction: fact.enclosingFunction } : {}),
           sourceLocation: fact.span,
           detectionReason: fact.detectionReason,
           observation: fact.observation,
@@ -165,21 +179,28 @@ export class DataBoundariesAnalysisService {
         left.id.localeCompare(right.id),
     );
     for (const item of base.evidence) {
-      if (item.evidenceKind === 'DATABASE_SCHEMA' || item.evidenceKind === 'DATABASE_MODEL')
-        base.counts.databaseModels += 1;
+      if (item.evidenceKind === 'DATABASE_LIBRARY') base.counts.databaseLibraryReferences += 1;
+      else if (item.evidenceKind === 'DATABASE_SCHEMA') {
+        base.counts.databaseSchemas += 1;
+      } else if (item.evidenceKind === 'DATABASE_MODEL') base.counts.databaseModels += 1;
       else if (item.evidenceKind === 'DATABASE_RELATIONSHIP')
         base.counts.databaseRelationships += 1;
       else if (item.evidenceKind === 'DATABASE_OPERATION') base.counts.databaseOperations += 1;
       else if (item.evidenceKind === 'AUTHENTICATION') base.counts.authentication += 1;
+      else if (item.evidenceKind === 'AUTHENTICATION_LIBRARY')
+        base.counts.authenticationLibraryReferences += 1;
       else if (item.evidenceKind === 'AUTHORIZATION') base.counts.authorization += 1;
-      else if (item.evidenceKind === 'JOB' || item.evidenceKind === 'ASYNC_BOUNDARY')
-        base.counts.jobs += 1;
+      else if (item.evidenceKind === 'ASYNC_FUNCTION') base.counts.asyncFunctions += 1;
+      else if (item.evidenceKind === 'AWAIT_EXPRESSION') base.counts.awaitExpressions += 1;
+      else if (item.evidenceKind === 'JOB') base.counts.jobs += 1;
       else if (
         item.evidenceKind === 'EVENT_REGISTRATION' ||
         item.evidenceKind === 'EVENT_EMISSION' ||
         item.evidenceKind === 'EVENT_HANDLER'
       )
         base.counts.events += 1;
+      else if (item.evidenceKind === 'EXTERNAL_INTEGRATION_LIBRARY')
+        base.counts.externalIntegrationLibraryReferences += 1;
       else if (item.evidenceKind === 'EXTERNAL_INTEGRATION') base.counts.externalIntegrations += 1;
     }
     return base;

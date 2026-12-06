@@ -119,9 +119,11 @@ describe('syntax-only parser adapters', () => {
     );
     expect(result.boundaries.map((fact) => fact.kind)).toEqual(
       expect.arrayContaining([
+        'DATABASE_LIBRARY',
         'DATABASE_MODEL',
         'DATABASE_SCHEMA',
-        'ASYNC_BOUNDARY',
+        'ASYNC_FUNCTION',
+        'AWAIT_EXPRESSION',
         'DATABASE_OPERATION',
         'EXTERNAL_INTEGRATION',
         'JOB',

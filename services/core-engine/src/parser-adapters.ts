@@ -96,6 +96,7 @@ export interface ApplicationSyntaxEvidence {
 }
 
 export type BoundarySyntaxKind =
+  | 'DATABASE_LIBRARY'
   | 'DATABASE_SCHEMA'
   | 'DATABASE_MODEL'
   | 'DATABASE_RELATIONSHIP'
@@ -103,7 +104,10 @@ export type BoundarySyntaxKind =
   | 'AUTHENTICATION'
   | 'AUTHORIZATION'
   | 'JOB'
-  | 'ASYNC_BOUNDARY'
+  | 'ASYNC_FUNCTION'
+  | 'AWAIT_EXPRESSION'
+  | 'AUTHENTICATION_LIBRARY'
+  | 'EXTERNAL_INTEGRATION_LIBRARY'
   | 'EVENT_REGISTRATION'
   | 'EVENT_EMISSION'
   | 'EVENT_HANDLER'
@@ -117,6 +121,7 @@ export interface BoundarySyntaxEvidence {
   classification?:
     'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'AGGREGATION' | 'OBSERVED' | 'INFERRED';
   scope?: 'APPLICATION' | 'ROUTE' | 'MODEL' | 'MODULE' | 'UNKNOWN';
+  enclosingFunction?: string;
   span: SourceSpan;
   detectionReason: string;
   observation: 'OBSERVED' | 'INFERRED';
@@ -552,6 +557,15 @@ function boundaryEvidenceFor(
   knownMongoose: boolean,
 ): BoundarySyntaxEvidence[] {
   const facts: BoundarySyntaxEvidence[] = [];
+  const enclosingFunctionName = (): string | undefined => {
+    let parent = node.parent;
+    while (parent) {
+      if (ts.isFunctionDeclaration(parent) && parent.name) return parent.name.text;
+      if (ts.isFunctionExpression(parent) || ts.isArrowFunction(parent)) return '<anonymous>';
+      parent = parent.parent;
+    }
+    return undefined;
+  };
   const limitations = [
     'Static syntax evidence only; runtime behavior and database state are not verified.',
   ];
@@ -559,7 +573,7 @@ function boundaryEvidenceFor(
     const moduleName = node.moduleSpecifier.text;
     if (moduleName === 'mongoose' || moduleName === 'mongodb') {
       facts.push({
-        kind: 'DATABASE_MODEL',
+        kind: 'DATABASE_LIBRARY',
         target: moduleName,
         scope: 'MODULE',
         span: span(sourceFile, node),
@@ -570,7 +584,7 @@ function boundaryEvidenceFor(
     }
     if (/^(passport|jsonwebtoken|bcrypt|argon2)$/.test(moduleName)) {
       facts.push({
-        kind: 'AUTHENTICATION',
+        kind: 'AUTHENTICATION_LIBRARY',
         target: moduleName,
         scope: 'MODULE',
         span: span(sourceFile, node),
@@ -581,7 +595,7 @@ function boundaryEvidenceFor(
     }
     if (/^(axios|node-fetch|got|undici)$/.test(moduleName)) {
       facts.push({
-        kind: 'EXTERNAL_INTEGRATION',
+        kind: 'EXTERNAL_INTEGRATION_LIBRARY',
         target: moduleName,
         scope: 'MODULE',
         span: span(sourceFile, node),
@@ -635,6 +649,25 @@ function boundaryEvidenceFor(
       }
     }
   }
+  if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === 'ref') {
+    const target = ts.isStringLiteral(node.initializer)
+      ? safeIdentifier(node.initializer.text)
+      : undefined;
+    if (target) {
+      facts.push({
+        kind: 'DATABASE_RELATIONSHIP',
+        name: 'ref',
+        target,
+        scope: 'MODEL',
+        span: span(sourceFile, node),
+        detectionReason: 'mongoose-schema-ref-metadata',
+        observation: 'OBSERVED',
+        limitations: [
+          'Declared reference metadata is observed; model resolution and database integrity are not verified.',
+        ],
+      });
+    }
+  }
   if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
     const container = expressionName(node.expression.expression, sourceFile);
     const method = node.expression.name.text;
@@ -655,7 +688,7 @@ function boundaryEvidenceFor(
       };
       const classification = classifications[lowerMethod];
       if (classification) {
-        facts.push({
+        const operationFact: BoundarySyntaxEvidence = {
           kind: 'DATABASE_OPERATION',
           name: container,
           target: container,
@@ -666,7 +699,10 @@ function boundaryEvidenceFor(
           detectionReason: 'mongoose-model-operation',
           observation: 'OBSERVED',
           limitations,
-        });
+        };
+        const enclosingFunction = enclosingFunctionName();
+        if (enclosingFunction) operationFact.enclosingFunction = enclosingFunction;
+        facts.push(operationFact);
       }
     }
     if (
@@ -732,7 +768,7 @@ function boundaryEvidenceFor(
     node.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
   ) {
     facts.push({
-      kind: 'ASYNC_BOUNDARY',
+      kind: 'ASYNC_FUNCTION',
       name: node.name.text,
       scope: 'MODULE',
       span: span(sourceFile, node),
@@ -743,7 +779,7 @@ function boundaryEvidenceFor(
   }
   if (ts.isAwaitExpression(node)) {
     facts.push({
-      kind: 'ASYNC_BOUNDARY',
+      kind: 'AWAIT_EXPRESSION',
       name: 'await',
       scope: 'MODULE',
       span: span(sourceFile, node),

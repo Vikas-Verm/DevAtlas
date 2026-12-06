@@ -78,3 +78,43 @@ as a database operation. Revoke or disconnect the project and confirm results ar
 
 Task #021, runtime tracing, database connections, persistent indexing, Neo4j, vectors, AI, Jira,
 network access and unrelated UI redesign are not included.
+
+## R1 evidence accuracy and scalable navigation correction
+
+The reported inaccuracies were traced to the typed parser-to-service mapping rather than the
+native acquisition path. Database library imports were previously folded into the model count;
+schemas and models were also combined. Async functions and await expressions were previously
+counted as `ASYNC_BOUNDARY` jobs. Direct application routes were resolved only through router
+mounts, so a direct `app.get()` route could be shown with an unresolved-composition suffix.
+
+The correction now emits separate `DATABASE_LIBRARY`, `DATABASE_SCHEMA`, `DATABASE_MODEL`,
+`DATABASE_RELATIONSHIP`, `DATABASE_OPERATION`, `ASYNC_FUNCTION` and `AWAIT_EXPRESSION` facts,
+retains bounded Mongoose `ref` metadata, records the enclosing function for model operations,
+and counts timer registrations as jobs independently. Direct application routes are resolved to
+their declared path; only router routes requiring an unambiguous mount are composed.
+
+The renderer now presents the expanded category counts, uses an em dash for non-applicable table
+cells, provides source-file and HTTP-method filters plus stable sorting for Application evidence,
+uses shared Data & Boundaries grid columns, and reports actual matching ranges such as
+`Showing 176–200 of 201` with a separate total-analyzed count. Page changes and filter changes
+reset the result scroll position and page. Symbols can be grouped by full relative source path
+with bounded child pagination. Unknown boundary kinds remain explicit rather than blank.
+
+Focused regression evidence:
+
+- Core parser/application/data-boundaries suites: **67 passed across 12 files**.
+- Full `pnpm check`: **exit 0**, **131 aggregate tests** (26 Python, 48 package/fixture, 67
+  core-engine and 16 desktop tests). The earlier report's 157 figure was not reproducible and was
+  an incorrect aggregation; the enumerated suites and command output total 131.
+- `pnpm install --frozen-lockfile` and `pnpm check` in the prior clean committed worktree passed;
+  a new clean worktree should be rerun after this R1 commit.
+- Electron bridge smoke remains passed for READY and the data-boundaries IPC methods, but actual
+  interactive Boundaries-Demo/Large-Project-Demo rendering at 1280×800 and 1440×900 is **NOT
+  VERIFIED**. Linux native CI is **NOT OBSERVED**. Node 24.15.0 is unavailable here; Node
+  20.19.0 and pnpm 11.25.0 were used.
+
+Owner verification: use the existing Boundaries-Demo fixture and confirm separate library/schema/
+model/relationship/operation rows, `Order.userId → User` relationship evidence, exclusion of
+`cache.find()`, distinct async/await/timer counts and direct route paths. Use the 201-record fixture
+to verify `Showing 176–200 of 201`, page 8 of 9 at 25 rows, page-size changes, full-set search and
+scroll reset. Do not treat these instructions as GUI evidence until run in Electron.

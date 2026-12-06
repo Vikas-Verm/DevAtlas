@@ -37,3 +37,17 @@ operation.
 1. Why is a Mongoose model declaration evidence of code structure but not proof of a database relationship?
 2. How should a static analyzer distinguish authentication registration from effective authentication?
 3. Why must pagination and evidence identity be independent of display names and filtered counts?
+
+## R1 correction lessons
+
+Evidence categories must be separated at the parser boundary before they reach aggregate counts.
+An imported database library is not a model, an async function is not a background job, and an
+await expression is not proof of scheduling. Direct application routes also have a different
+resolution rule from router routes: a recognized application container can establish the declared
+path without router-prefix composition. The renderer should consume these typed distinctions and
+keep filtering, sorting and pagination as projections over the full loaded evidence set.
+
+Exercise: extend the synthetic fixture with two schemas, two models, one `ref`, one direct
+`app.get('/health')`, one router mount and an unrelated `cache.find()`. Predict the exact evidence
+kinds, then verify the model-operation and route-resolution assertions without exposing source
+contents.

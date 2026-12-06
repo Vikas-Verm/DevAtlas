@@ -18,7 +18,7 @@ describe('bounded data and execution analysis', () => {
         [
           "import mongoose from 'mongoose';",
           "import axios from 'axios';",
-          'const UserSchema = new mongoose.Schema({});',
+          "const UserSchema = new mongoose.Schema({ owner: { type: String, ref: 'Account' } });",
           "const User = mongoose.model('User', UserSchema);",
           'async function refresh() { await User.findOne({}); }',
           'User.updateOne({});',
@@ -46,10 +46,19 @@ describe('bounded data and execution analysis', () => {
         authorized.authorization.entryIds,
       );
       expect(result.status).toBe('COMPLETED');
-      expect(result.counts.databaseModels).toBeGreaterThanOrEqual(2);
+      expect(result.counts.databaseLibraryReferences).toBe(1);
+      expect(result.counts.databaseSchemas).toBe(1);
+      expect(result.counts.databaseModels).toBe(1);
       expect(result.counts.databaseOperations).toBeGreaterThanOrEqual(2);
+      expect(
+        result.evidence.some(
+          (item) => item.evidenceKind === 'DATABASE_RELATIONSHIP' && item.target === 'Account',
+        ),
+      ).toBe(true);
       expect(result.counts.externalIntegrations).toBeGreaterThanOrEqual(1);
       expect(result.counts.jobs).toBeGreaterThan(0);
+      expect(result.counts.asyncFunctions).toBe(1);
+      expect(result.counts.awaitExpressions).toBe(1);
       expect(result.counts.events).toBe(1);
       expect(JSON.stringify(result)).not.toContain('mongoose.model');
       await manager.revokeProject(registered.project.workspaceId, registered.project.projectId);
