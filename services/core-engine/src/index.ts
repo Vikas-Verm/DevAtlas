@@ -28,6 +28,8 @@ export type {
   SymbolKind,
   DependencySyntaxEvidence,
   DependencySyntaxKind,
+  ApplicationSyntaxEvidence,
+  ApplicationSyntaxKind,
 } from './parser-adapters.js';
 export {
   DEPENDENCY_ANALYSIS_SCHEMA_VERSION,
@@ -39,6 +41,19 @@ export type {
   DependencyRelationship,
   DependencyResolutionStatus,
 } from './dependency-analysis.js';
+export {
+  APPLICATION_ANALYSIS_SCHEMA_VERSION,
+  ApplicationAnalysisService,
+} from './application-analysis.js';
+export type {
+  ApplicationAnalysisAuthorization,
+  ApplicationAnalysisResult,
+  ApplicationEntityEvidence,
+  ApiRouteEvidence,
+  MiddlewareEvidence,
+  RouterMountEvidence,
+  ApplicationResolutionStatus,
+} from './application-analysis.js';
 export {
   SOURCE_ANALYSIS_SCHEMA_VERSION,
   SourceAnalysisService,

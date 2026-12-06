@@ -46,3 +46,14 @@ authorized source bytes. Relative targets are resolved only against the current 
 structure snapshot; ambiguous and unsupported patterns remain unresolved. No semantic analysis,
 runtime call graph, API discovery, project execution, network access, graph persistence or Task #019
 work is authorized.
+
+### Task #019 authorization and stop boundary
+
+Task #019 is owner-authorized on `feature/DEVATLAS-019-application-discovery` for feature IDs
+**2.11–2.14**. This increment adds bounded static application evidence for Express applications,
+routers, route registrations, middleware, conservative controller/service heuristics and supported
+TSX/JSX component syntax. It reuses the existing explicitly authorized source-analysis service,
+native acquisition and parser worker. Route prefixes are composed only for unambiguous static
+mounts; dynamic paths, runtime reachability, semantic analysis and unsupported component syntax
+remain explicit limitations. No new filesystem capability, project execution, network, AI, runtime
+tracing or Task #020 work is authorized.

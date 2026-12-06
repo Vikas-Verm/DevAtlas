@@ -8,6 +8,7 @@ import {
   type ProjectStructureService,
   type SourceAnalysisService,
   type DependencyAnalysisService,
+  type ApplicationAnalysisService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -37,6 +38,8 @@ export interface WorkspaceIpcHandlers {
   analyzeSymbols(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   authorizeDependencyAnalysis(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   analyzeDependencies(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  authorizeApplicationAnalysis(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  analyzeApplication(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
 
@@ -144,6 +147,7 @@ export function createWorkspaceIpcHandlers(
   structures?: ProjectStructureService,
   sourceAnalysis?: SourceAnalysisService,
   dependencies?: DependencyAnalysisService,
+  applications?: ApplicationAnalysisService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -249,6 +253,25 @@ export function createWorkspaceIpcHandlers(
       if (!validSourceAnalysisInput(input))
         throw new Error('VALIDATION_ERROR: invalid dependency analysis request');
       return dependencies.analyze(input.authorizationId, input.entryIds);
+    },
+    async authorizeApplicationAnalysis(event, input) {
+      assertTrusted(event);
+      if (!applications) throw new Error('NOT_CONFIGURED: application analysis unavailable');
+      if (!validSourceAuthorizationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid application analysis authorization request');
+      return applications.authorize(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
+    },
+    async analyzeApplication(event, input) {
+      assertTrusted(event);
+      if (!applications) throw new Error('NOT_CONFIGURED: application analysis unavailable');
+      if (!validSourceAnalysisInput(input))
+        throw new Error('VALIDATION_ERROR: invalid application analysis request');
+      return applications.analyze(input.authorizationId, input.entryIds);
     },
     coreStatus(event) {
       assertTrusted(event);

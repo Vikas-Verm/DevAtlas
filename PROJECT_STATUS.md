@@ -122,3 +122,10 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Validation: `pnpm check` passed with 26 Python and 64 TypeScript tests (90 total). Electron smoke was attempted but could not start because ports 5173–5192 were unavailable in the managed environment; this is reported as NOT VERIFIED, not passed.
 - Security boundary: observations remain read-only, capability-scoped and bounded. Descriptor/no-follow protections and complete TOCTOU elimination are not claimed; unsupported platform protections remain fail-closed/deferred.
 - Final evidence: implementation/security correction commit `5a61c55c73b58b776f276e2097588c1c1f7d67d8` was pushed to `origin/feature/DEVATLAS-012-phase-one-integration-security`; an isolated worktree and final local check passed with 93 tests. Remote CI was not observed. Next: independent review before merge; do not start Task #013.
+## Task #019 — application discovery (authorized, in progress)
+
+- Baseline: origin/dev Task #018 merge `d684a58`; feature branch `feature/DEVATLAS-019-application-discovery`.
+- Scope: feature IDs 2.11–2.14; bounded static Express/application and supported TSX evidence plus local terminology help.
+- Security: reuses explicit source authorization, native descriptor-relative acquisition, parser worker budgets, cancellation and revocation; no new filesystem access.
+- Planned files: core application-analysis service/parser facts, trusted IPC/preload, renderer Application tab, tests, learning and completion report.
+- Stop boundary: no runtime endpoint verification, project execution, network, AI, Task #020 or unrelated UI redesign.

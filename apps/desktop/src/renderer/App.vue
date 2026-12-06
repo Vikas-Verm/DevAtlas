@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { buildDependencyAnalysisRequest } from './dependency-contract';
+import { TERMINOLOGY } from './terminology';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   MODULE_REGISTRY,
@@ -119,6 +120,49 @@ interface DependencyAnalysisResult {
   diagnostics: string[];
   limitations: string[];
 }
+interface ApplicationEvidenceRow {
+  id: string;
+  evidenceKind: string;
+  kind: string;
+  name?: string;
+  method?: string;
+  declaredPath?: string;
+  composedPath?: string;
+  mountPath?: string;
+  routePath?: string;
+  target?: string;
+  handler?: string;
+  container?: string;
+  order?: number;
+  relativeSourcePath: string;
+  observation: 'OBSERVED' | 'INFERRED';
+  resolutionStatus?: 'RESOLVED' | 'UNRESOLVED' | 'AMBIGUOUS';
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  sourceRevision: string;
+  detectionReason: string;
+  limitations: string[];
+}
+interface ApplicationAnalysisResult {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+  routes: ApplicationEvidenceRow[];
+  middleware: ApplicationEvidenceRow[];
+  controllers: ApplicationEvidenceRow[];
+  services: ApplicationEvidenceRow[];
+  frontendComponents: ApplicationEvidenceRow[];
+  applications: ApplicationEvidenceRow[];
+  routers: ApplicationEvidenceRow[];
+  mounts: ApplicationEvidenceRow[];
+  routeRegistrationCount: number;
+  uniqueEndpointCount: number;
+  middlewareCount: number;
+  controllerCount: number;
+  serviceCount: number;
+  frontendComponentCount: number;
+  analyzedFileCount: number;
+  rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
+  diagnostics: string[];
+  limitations: string[];
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -158,7 +202,8 @@ const symbolAnalysis = ref<SourceAnalysisResult | null>(null);
 const symbolAnalysisAuthorizationId = ref<string | null>(null);
 const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(null);
 const selectedDependency = ref<DependencyRelationship | null>(null);
-const structureTab = ref<'structure' | 'symbols' | 'dependencies'>('structure');
+const selectedApplication = ref<ApplicationEvidenceRow | null>(null);
+const structureTab = ref<'structure' | 'symbols' | 'dependencies' | 'application'>('structure');
 const symbolSearch = ref('');
 const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
 const isAnalyzingSymbols = ref(false);
@@ -166,6 +211,12 @@ const dependencyAnalysis = ref<DependencyAnalysisResult | null>(null);
 const dependencyAnalysisAuthorizationId = ref<string | null>(null);
 const dependencySearch = ref('');
 const isAnalyzingDependencies = ref(false);
+const applicationAnalysis = ref<ApplicationAnalysisResult | null>(null);
+const applicationAnalysisAuthorizationId = ref<string | null>(null);
+const applicationSearch = ref('');
+const applicationKindFilter = ref('ALL');
+const isAnalyzingApplication = ref(false);
+const terminology = TERMINOLOGY;
 const isObserving = ref(false);
 const activeModuleId = ref('01');
 const moduleSearch = ref('');
@@ -177,6 +228,93 @@ const currentPage = ref(1);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
 );
+const applicationRows = computed(() => {
+  const result = applicationAnalysis.value;
+  if (!result) return [];
+  return [
+    ...result.routes,
+    ...result.middleware,
+    ...result.controllers,
+    ...result.services,
+    ...result.frontendComponents,
+    ...result.applications,
+    ...result.routers,
+    ...result.mounts,
+  ].map((row, index) => ({
+    ...row,
+    kind: applicationKindLabel(row.evidenceKind),
+    id: `${row.relativeSourcePath}:${row.sourceLocation.startOffset}:${row.kind}:${index}`,
+  }));
+});
+const visibleApplicationRows = computed(() => {
+  const query = applicationSearch.value.trim().toLocaleLowerCase();
+  return applicationRows.value.filter(
+    (row) =>
+      (applicationKindFilter.value === 'ALL' || row.evidenceKind === applicationKindFilter.value) &&
+      (!query ||
+        `${row.kind} ${row.name ?? ''} ${row.method ?? ''} ${row.relativeSourcePath} ${row.declaredPath ?? ''} ${row.composedPath ?? ''} ${row.mountPath ?? ''} ${row.routePath ?? ''} ${row.handler ?? ''} ${row.target ?? ''}`
+          .toLocaleLowerCase()
+          .includes(query)),
+  );
+});
+const applicationKindLabels: Record<string, string> = {
+  ROUTE: 'API Route',
+  MIDDLEWARE: 'Middleware',
+  CONTROLLER: 'Controller',
+  SERVICE: 'Service',
+  FRONTEND_COMPONENT: 'Frontend Component',
+  APPLICATION: 'Application',
+  ROUTER: 'Router',
+  MOUNT: 'Router Mount',
+};
+function applicationKindLabel(evidenceKind: string): string {
+  return (
+    applicationKindLabels[evidenceKind] ?? `Unknown evidence kind (${evidenceKind || 'missing'})`
+  );
+}
+function applicationName(row: ApplicationEvidenceRow): string {
+  return (
+    row.handler ??
+    row.name ??
+    row.target ??
+    (row.evidenceKind === 'MOUNT' ? 'Router mount' : 'Not established')
+  );
+}
+function applicationMethod(row: ApplicationEvidenceRow): string {
+  return row.method ?? 'Not applicable';
+}
+function applicationRoute(row: ApplicationEvidenceRow): string {
+  if (row.composedPath) return row.composedPath;
+  if (row.declaredPath)
+    return row.resolutionStatus === 'UNRESOLVED'
+      ? `${row.declaredPath} · unresolved composition`
+      : row.declaredPath;
+  return row.mountPath ?? row.routePath ?? 'Not applicable';
+}
+function applicationDetectionExplanation(reason: string): string {
+  const explanations: Record<string, string> = {
+    'tsx-function-with-jsx':
+      'An uppercase function containing JSX syntax was detected as a frontend component candidate.',
+    'tsx-class-with-jsx':
+      'A class containing JSX syntax was detected as a frontend component candidate.',
+    'controller-name-heuristic':
+      'A declaration ending in Controller was classified as an inferred controller candidate.',
+    'service-name-heuristic':
+      'A declaration ending in Service was classified as an inferred service candidate.',
+    'express-literal-route-registration':
+      'A recognized Express app or router registered a literal HTTP method and path.',
+    'express-router-mount': 'A recognized Express container mounted a router at a literal prefix.',
+    'express-route-middleware-argument':
+      'A function reference appeared as middleware in a route registration.',
+    'express-application-middleware-registration':
+      'A function reference appeared in application-level middleware registration.',
+    'express-inline-middleware':
+      'An inline function appeared in application-level middleware registration.',
+    'express-error-middleware-candidate':
+      'An inline four-parameter function was detected as an error-middleware candidate.',
+  };
+  return explanations[reason] ?? `DevAtlas recorded the supported evidence reason ${reason}.`;
+}
 const visibleProjects = computed(() => {
   const start = (currentPage.value - 1) * pageSize;
   return workspaceState.value.projects.slice(start, start + pageSize);
@@ -351,6 +489,9 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
     selectedStructureEntryId.value = null;
     selectedSymbol.value = null;
     selectedDependency.value = null;
+    selectedApplication.value = null;
+    applicationAnalysis.value = null;
+    applicationAnalysisAuthorizationId.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -465,6 +606,9 @@ async function observeProject(project: ProjectSession): Promise<void> {
   selectedStructureEntryId.value = null;
   selectedSymbol.value = null;
   selectedDependency.value = null;
+  selectedApplication.value = null;
+  applicationAnalysis.value = null;
+  applicationAnalysisAuthorizationId.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -502,6 +646,8 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   selectedDependency.value = null;
   dependencyAnalysis.value = null;
   dependencyAnalysisAuthorizationId.value = null;
+  applicationAnalysis.value = null;
+  applicationAnalysisAuthorizationId.value = null;
   operationMessage.value = '';
   operationError.value = '';
   try {
@@ -518,6 +664,7 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
     dependencyAnalysis.value = null;
     dependencyAnalysisAuthorizationId.value = null;
     selectedDependency.value = null;
+    selectedApplication.value = null;
     if (resetTree) {
       const firstLevelDirectories = result.entries
         .filter((entry) => entry.kind === 'DIRECTORY' && !entry.relativePath.includes('/'))
@@ -678,6 +825,91 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
   }
 }
 
+async function analyzeApplication(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (
+    !bridge ||
+    typeof bridge.authorizeApplicationAnalysis !== 'function' ||
+    typeof bridge.analyzeApplication !== 'function' ||
+    project.sessionState !== 'ACTIVE' ||
+    isAnalyzingApplication.value
+  ) {
+    operationMessage.value = 'Application analysis is unavailable in this desktop build.';
+    return;
+  }
+  isAnalyzingApplication.value = true;
+  operationError.value = '';
+  operationMessage.value = 'Requesting explicit application-analysis authorization…';
+  try {
+    const authorized = (await bridge.authorizeApplicationAnalysis({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as {
+      status: string;
+      authorization?: { authorizationId: string; entryIds: string[] };
+      errors?: string[];
+    };
+    if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
+      applicationAnalysis.value = {
+        status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
+        routes: [],
+        middleware: [],
+        controllers: [],
+        services: [],
+        frontendComponents: [],
+        applications: [],
+        routers: [],
+        mounts: [],
+        routeRegistrationCount: 0,
+        uniqueEndpointCount: 0,
+        middlewareCount: 0,
+        controllerCount: 0,
+        serviceCount: 0,
+        frontendComponentCount: 0,
+        analyzedFileCount: 0,
+        rejectedEntries: [],
+        diagnostics: authorized.errors ?? ['APPLICATION_ANALYSIS_UNAVAILABLE'],
+        limitations: ['Application analysis requires explicit source authorization.'],
+      };
+      operationMessage.value = 'Application analysis is unavailable for this project.';
+      return;
+    }
+    applicationAnalysisAuthorizationId.value = authorized.authorization.authorizationId;
+    structureTab.value = 'application';
+    applicationAnalysis.value = (await bridge.analyzeApplication({
+      authorizationId: authorized.authorization.authorizationId,
+      entryIds: authorized.authorization.entryIds,
+    })) as ApplicationAnalysisResult;
+    operationMessage.value = `Application evidence ${applicationAnalysis.value.status.toLocaleLowerCase()}.`;
+  } catch (error) {
+    applicationAnalysis.value = {
+      status: 'FAILED',
+      routes: [],
+      middleware: [],
+      controllers: [],
+      services: [],
+      frontendComponents: [],
+      applications: [],
+      routers: [],
+      mounts: [],
+      routeRegistrationCount: 0,
+      uniqueEndpointCount: 0,
+      middlewareCount: 0,
+      controllerCount: 0,
+      serviceCount: 0,
+      frontendComponentCount: 0,
+      analyzedFileCount: 0,
+      rejectedEntries: [],
+      diagnostics: [sanitizedFailureCode(error)],
+      limitations: [],
+    };
+    operationError.value = `Application analysis failed (${sanitizedFailureCode(error)}).`;
+  } finally {
+    isAnalyzingApplication.value = false;
+  }
+}
+
 function toggleStructurePath(relativePath: string): void {
   const next = new Set(expandedStructurePaths.value);
   if (next.has(relativePath)) next.delete(relativePath);
@@ -698,6 +930,7 @@ function selectStructureEntry(entryId: string): void {
   selectedStructureEntryId.value = entryId;
   selectedSymbol.value = null;
   selectedDependency.value = null;
+  selectedApplication.value = null;
 }
 
 function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
@@ -706,11 +939,22 @@ function selectSymbol(symbol: SymbolEvidence & { relativePath: string }): void {
     selectedStructure.value?.entries.find((entry) => entry.relativePath === symbol.relativePath)
       ?.entryId ?? null;
   selectedDependency.value = null;
+  selectedApplication.value = null;
 }
 
 function selectDependency(relationship: DependencyRelationship): void {
   selectedDependency.value = relationship;
   selectedSymbol.value = null;
+  selectedApplication.value = null;
+}
+
+function selectApplication(row: ApplicationEvidenceRow): void {
+  selectedApplication.value = row;
+  selectedSymbol.value = null;
+  selectedDependency.value = null;
+  selectedStructureEntryId.value =
+    selectedStructure.value?.entries.find((entry) => entry.relativePath === row.relativeSourcePath)
+      ?.entryId ?? null;
 }
 
 function expandAllStructure(): void {
@@ -730,9 +974,12 @@ function backToWorkspace(): void {
   selectedStructureEntryId.value = null;
   selectedSymbol.value = null;
   selectedDependency.value = null;
+  selectedApplication.value = null;
   expandedStructurePaths.value = new Set(['']);
   symbolAnalysis.value = null;
   symbolAnalysisAuthorizationId.value = null;
+  applicationAnalysis.value = null;
+  applicationAnalysisAuthorizationId.value = null;
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -942,6 +1189,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >
                   {{ isAnalyzingDependencies ? 'Analyzing…' : 'Analyze dependencies' }}
                 </button>
+                <button
+                  type="button"
+                  class="secondary-action"
+                  :disabled="isAnalyzingApplication"
+                  @click="analyzeApplication(selectedProject)"
+                >
+                  {{ isAnalyzingApplication ? 'Analyzing…' : 'Analyze application' }}
+                </button>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -990,6 +1245,20 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 @click="structureTab = 'dependencies'"
               >
                 Dependencies
+              </button>
+              <button
+                v-if="
+                  applicationAnalysis ||
+                  applicationAnalysisAuthorizationId ||
+                  isAnalyzingApplication
+                "
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'application'"
+                :class="{ active: structureTab === 'application' }"
+                @click="structureTab = 'application'"
+              >
+                Application
               </button>
             </div>
             <div
@@ -1192,6 +1461,122 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </p>
                   </div>
                   <p v-else class="inspector-note">No dependency evidence loaded.</p>
+                </section>
+                <section
+                  v-else-if="structureTab === 'application'"
+                  class="symbol-panel application-panel"
+                  aria-label="Application explorer"
+                >
+                  <div class="symbol-panel-header">
+                    <div>
+                      <strong>Application evidence</strong>
+                      <span v-if="applicationAnalysis"> · {{ applicationAnalysis.status }}</span>
+                      <span v-else> · explicit source-analysis authorization required</span>
+                    </div>
+                    <div class="symbol-filters">
+                      <input
+                        v-model="applicationSearch"
+                        aria-label="Search application evidence"
+                        placeholder="Search routes, middleware, symbols"
+                      />
+                      <select
+                        v-model="applicationKindFilter"
+                        aria-label="Filter application evidence kind"
+                      >
+                        <option value="ALL">All kinds</option>
+                        <option value="ROUTE">API Route</option>
+                        <option value="MIDDLEWARE">Middleware</option>
+                        <option value="CONTROLLER">Controller</option>
+                        <option value="SERVICE">Service</option>
+                        <option value="FRONTEND_COMPONENT">Frontend Component</option>
+                        <option value="APPLICATION">Application</option>
+                        <option value="ROUTER">Router</option>
+                        <option value="MOUNT">Router Mount</option>
+                      </select>
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        @click="
+                          applicationSearch = '';
+                          applicationKindFilter = 'ALL';
+                        "
+                      >
+                        Clear filters
+                      </button>
+                      <button
+                        type="button"
+                        class="primary-action"
+                        :disabled="isAnalyzingApplication"
+                        @click="analyzeApplication(selectedProject)"
+                      >
+                        {{ isAnalyzingApplication ? 'Analyzing…' : 'Reanalyze' }}
+                      </button>
+                    </div>
+                  </div>
+                  <p class="symbol-description">
+                    Static Express route, middleware, controller, service and component evidence.
+                    <button
+                      type="button"
+                      class="help-icon"
+                      :title="`${terminology['API endpoint'].what} ${terminology['API endpoint'].limitation}`"
+                      aria-label="Explain API endpoint evidence"
+                    >
+                      ?
+                    </button>
+                  </p>
+                  <p v-if="applicationAnalysis" class="symbol-summary">
+                    {{ applicationAnalysis.routeRegistrationCount }} route registrations ·
+                    {{ applicationAnalysis.uniqueEndpointCount }} unique endpoints ·
+                    {{ applicationAnalysis.middlewareCount }} middleware ·
+                    {{ applicationAnalysis.controllerCount }} controllers ·
+                    {{ applicationAnalysis.serviceCount }} services ·
+                    {{ applicationAnalysis.frontendComponentCount }} components
+                  </p>
+                  <p v-if="isAnalyzingApplication" class="inspector-note" role="status">
+                    Acquiring authorized source bytes and classifying bounded application syntax…
+                  </p>
+                  <p v-if="applicationAnalysis?.diagnostics.length" class="inspector-note">
+                    {{ applicationAnalysis.diagnostics.join(', ') }}
+                  </p>
+                  <div
+                    v-if="applicationAnalysis"
+                    class="symbol-table"
+                    role="table"
+                    aria-label="Application evidence"
+                  >
+                    <div class="symbol-table-head application-table-head" role="row">
+                      <span role="columnheader">Kind</span>
+                      <span role="columnheader">Function / Name</span>
+                      <span role="columnheader">HTTP Method</span>
+                      <span role="columnheader">Route</span>
+                      <span role="columnheader">Source</span>
+                    </div>
+                    <div class="symbol-list">
+                      <button
+                        v-for="row in visibleApplicationRows"
+                        :key="row.id"
+                        type="button"
+                        class="symbol-row"
+                        :class="{ selected: selectedApplication?.id === row.id }"
+                        :title="`${row.kind} · ${applicationName(row)} · ${applicationRoute(row)} · ${row.relativeSourcePath}`"
+                        @click="selectApplication(row)"
+                      >
+                        <span class="symbol-cell">{{ row.kind }}</span>
+                        <strong class="symbol-cell symbol-name">{{ applicationName(row) }}</strong>
+                        <span class="symbol-cell">{{ applicationMethod(row) }}</span>
+                        <span class="symbol-cell symbol-file">{{ applicationRoute(row) }}</span>
+                        <span class="symbol-cell symbol-file">{{ row.relativeSourcePath }}</span>
+                      </button>
+                      <p v-if="!visibleApplicationRows.length" class="inspector-note">
+                        No matching application evidence.
+                      </p>
+                    </div>
+                    <p class="symbol-match-count" role="status">
+                      Showing {{ visibleApplicationRows.length }} of
+                      {{ applicationRows.length }} evidence items
+                    </p>
+                  </div>
+                  <p v-else class="inspector-note">No application evidence loaded.</p>
                 </section>
                 <div v-else class="structure-tree-panel" aria-label="Project structure tree">
                   <div
@@ -1507,6 +1892,70 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <dt>Access</dt>
             <dd>Read-only · source content not exposed</dd>
           </dl>
+        </template>
+        <template v-else-if="selectedProject && selectedStructure && selectedApplication">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">
+            {{ selectedApplication.kind }} ·
+            {{ selectedApplication.observation.toLowerCase() }} evidence
+          </p>
+          <dl class="observation-details">
+            <dt>Kind</dt>
+            <dd>{{ selectedApplication.kind }}</dd>
+            <dt>Function / name</dt>
+            <dd>{{ applicationName(selectedApplication) }}</dd>
+            <template v-if="selectedApplication.method">
+              <dt>HTTP method</dt>
+              <dd>{{ selectedApplication.method }}</dd>
+            </template>
+            <template v-if="selectedApplication.declaredPath">
+              <dt>Declared route</dt>
+              <dd>{{ selectedApplication.declaredPath }}</dd>
+            </template>
+            <template v-if="selectedApplication.composedPath">
+              <dt>Composed route</dt>
+              <dd>{{ selectedApplication.composedPath }}</dd>
+            </template>
+            <template v-if="selectedApplication.mountPath">
+              <dt>Mount prefix</dt>
+              <dd>{{ selectedApplication.mountPath }}</dd>
+            </template>
+            <template v-if="selectedApplication.handler">
+              <dt>Handler reference</dt>
+              <dd>{{ selectedApplication.handler }}</dd>
+            </template>
+            <template v-if="selectedApplication.container">
+              <dt>Registration scope</dt>
+              <dd>{{ selectedApplication.container }}</dd>
+            </template>
+            <template v-if="selectedApplication.order !== undefined">
+              <dt>Registration order</dt>
+              <dd>{{ selectedApplication.order }}</dd>
+            </template>
+            <dt>Source</dt>
+            <dd>{{ selectedApplication.relativeSourcePath }}</dd>
+            <dt>Location</dt>
+            <dd>
+              {{ selectedApplication.sourceLocation.startLine }}:{{
+                selectedApplication.sourceLocation.startColumn
+              }}
+            </dd>
+            <dt>Revision</dt>
+            <dd :title="selectedApplication.sourceRevision">
+              {{ selectedApplication.sourceRevision.slice(0, 12) }}…
+            </dd>
+            <dt>Detection</dt>
+            <dd>{{ selectedApplication.detectionReason }}</dd>
+            <dt>Meaning</dt>
+            <dd>{{ applicationDetectionExplanation(selectedApplication.detectionReason) }}</dd>
+            <dt>Limitations</dt>
+            <dd>{{ selectedApplication.limitations.join(' ') }}</dd>
+          </dl>
+          <p class="inspector-note">
+            Static evidence only. Runtime execution and endpoint reachability are not established.
+          </p>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedSymbol">
           <p>
@@ -2126,7 +2575,8 @@ button {
   overscroll-behavior: contain;
 }
 .symbol-panel,
-.dependency-panel {
+.dependency-panel,
+.application-panel {
   width: 100%;
   min-width: 0;
   min-height: 0;
@@ -2138,6 +2588,20 @@ button {
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-surface);
+}
+.help-icon {
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  border: 1px solid var(--da-color-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--da-color-primary);
+  cursor: help;
+}
+.help-icon:focus-visible {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 2px;
 }
 .symbol-panel-header,
 .symbol-filters {
@@ -2225,6 +2689,20 @@ button {
   align-content: start;
   gap: 3px;
   flex: 1 1 auto;
+}
+.application-panel .symbol-list {
+  overflow: auto;
+}
+.application-table-head,
+.application-panel .symbol-row {
+  min-width: 760px;
+  grid-template-columns: 110px minmax(180px, 1fr) 90px minmax(180px, 1fr) minmax(150px, 1fr);
+}
+.application-panel .symbol-cell {
+  font-size: 14px;
+}
+.application-panel .symbol-name {
+  font-size: 14px;
 }
 .symbol-row {
   width: 100%;

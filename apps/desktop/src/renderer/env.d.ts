@@ -57,6 +57,15 @@ declare global {
         authorizationId: string;
         entryIds: string[];
       }) => Promise<unknown>;
+      authorizeApplicationAnalysis: (input: {
+        workspaceId: string;
+        projectId: string;
+        grantId: string;
+      }) => Promise<unknown>;
+      analyzeApplication: (input: {
+        authorizationId: string;
+        entryIds: string[];
+      }) => Promise<unknown>;
     };
   }
 }
