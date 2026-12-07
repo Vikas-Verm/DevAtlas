@@ -84,14 +84,22 @@ and URL literals absent from evidence.
 Node.js 24.15.0 was unavailable; Node.js 20.19.0 and pnpm 11.25.0 were used. GitHub CI status could
 not be queried because GitHub CLI authentication was unavailable; no CI PASS is claimed.
 
+Final `pnpm check` passed with **137 tests**: 26 Python specification tests, 11 fixture tests, 2
+configuration tests, 3 contract tests, 3 design-token tests, 3 module-registry tests, 69 core-engine
+tests and 20 desktop tests. Formatting, lint, typecheck and builds passed. The implementation commit
+and remote branch SHA at code push are `23f343d7a39d8c1345f403062c353813b134d4ab`.
+
+A fresh local clone at that commit was clean and contained no generated `node_modules`. `git worktree
+add` was attempted but blocked by the environment's read-only `.git/worktrees` area; the clone was
+used for the equivalent committed-checkout verification.
+
 ## Learning and traceability
 
 Learning material is in `docs/learning/PHASE_2_021_CONFIGURATION_LEARNED_RULES.md`. Feature-register
 rows 2.21–2.23 are marked `IMPLEMENTED_UNVERIFIED` with this report and test references; owner
 acceptance remains distinct from implementation evidence.
 
-Implementation SHA, final remote branch SHA, fresh-checkout result and final `pnpm check` totals are
-recorded after the final commit.
+The follow-up documentation commit records the final verification; GitHub CI remains **NOT OBSERVED**.
 
 ## Stop boundary
 

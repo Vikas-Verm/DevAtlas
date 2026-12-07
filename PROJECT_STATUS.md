@@ -176,3 +176,4 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Evidence: focused core 69 tests, desktop 20 tests, actual Electron counts 3/1/3/6, search/category filtering, reanalysis reset and second-project isolation verified.
 - Learning: `docs/learning/PHASE_2_021_CONFIGURATION_LEARNED_RULES.md`; feature-register rows 2.21–2.23 are `IMPLEMENTED_UNVERIFIED` pending owner acceptance.
 - Next: run the final full check/fresh-checkout verification, commit and push this feature branch; do not merge into `dev` or start Task #022.
+- Final: `pnpm check` passed with 137 tests; implementation and code-push remote SHA is `23f343d7a39d8c1345f403062c353813b134d4ab`. Fresh local clone was clean; GitHub CI was not observed.
