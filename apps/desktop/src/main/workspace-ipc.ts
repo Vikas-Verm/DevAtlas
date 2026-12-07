@@ -10,6 +10,7 @@ import {
   type DependencyAnalysisService,
   type ApplicationAnalysisService,
   type DataBoundariesAnalysisService,
+  type ConfigurationRulesAnalysisService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -43,6 +44,8 @@ export interface WorkspaceIpcHandlers {
   analyzeApplication(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   authorizeDataBoundaries(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   analyzeDataBoundaries(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  authorizeConfigurationRules(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  analyzeConfigurationRules(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
 
@@ -152,6 +155,7 @@ export function createWorkspaceIpcHandlers(
   dependencies?: DependencyAnalysisService,
   applications?: ApplicationAnalysisService,
   dataBoundaries?: DataBoundariesAnalysisService,
+  configurationRules?: ConfigurationRulesAnalysisService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -295,6 +299,27 @@ export function createWorkspaceIpcHandlers(
       if (!validSourceAnalysisInput(input))
         throw new Error('VALIDATION_ERROR: invalid data boundaries analysis request');
       return dataBoundaries.analyze(input.authorizationId, input.entryIds);
+    },
+    async authorizeConfigurationRules(event, input) {
+      assertTrusted(event);
+      if (!configurationRules)
+        throw new Error('NOT_CONFIGURED: configuration and rules analysis unavailable');
+      if (!validSourceAuthorizationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid configuration and rules authorization request');
+      return configurationRules.authorize(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
+    },
+    async analyzeConfigurationRules(event, input) {
+      assertTrusted(event);
+      if (!configurationRules)
+        throw new Error('NOT_CONFIGURED: configuration and rules analysis unavailable');
+      if (!validSourceAnalysisInput(input))
+        throw new Error('VALIDATION_ERROR: invalid configuration and rules analysis request');
+      return configurationRules.analyze(input.authorizationId, input.entryIds);
     },
     coreStatus(event) {
       assertTrusted(event);

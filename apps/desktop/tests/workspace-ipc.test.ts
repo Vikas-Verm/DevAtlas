@@ -9,6 +9,7 @@ import {
   DependencyAnalysisService,
   ApplicationAnalysisService,
   DataBoundariesAnalysisService,
+  ConfigurationRulesAnalysisService,
   WorkspaceSessionManager,
   type DirectoryAdapter,
 } from '@devatlas/core-engine';
@@ -198,6 +199,7 @@ describe('workspace IPC boundary', () => {
         new DependencyAnalysisService(new SourceAnalysisService(session, structures)),
         new ApplicationAnalysisService(new SourceAnalysisService(session, structures)),
         new DataBoundariesAnalysisService(new SourceAnalysisService(session, structures)),
+        new ConfigurationRulesAnalysisService(new SourceAnalysisService(session, structures)),
       );
       const input = {
         workspaceId: registered.project.workspaceId,
@@ -284,6 +286,27 @@ describe('workspace IPC boundary', () => {
         handlers.analyzeDataBoundaries(event(), {
           authorizationId: dataToken.authorizationId,
           entryIds: dataToken.entryIds,
+        }),
+      ).resolves.toMatchObject({ status: 'COMPLETED' });
+      const configurationRulesAuthorization = await handlers.authorizeConfigurationRules(
+        event(),
+        input,
+      );
+      expect(configurationRulesAuthorization).toMatchObject({ status: 'AUTHORIZED' });
+      if (
+        typeof configurationRulesAuthorization !== 'object' ||
+        configurationRulesAuthorization === null ||
+        !('authorization' in configurationRulesAuthorization)
+      )
+        throw new Error('expected configuration and rules authorization');
+      const configurationRulesToken = configurationRulesAuthorization.authorization as {
+        authorizationId: string;
+        entryIds: string[];
+      };
+      await expect(
+        handlers.analyzeConfigurationRules(event(), {
+          authorizationId: configurationRulesToken.authorizationId,
+          entryIds: configurationRulesToken.entryIds,
         }),
       ).resolves.toMatchObject({ status: 'COMPLETED' });
     } finally {

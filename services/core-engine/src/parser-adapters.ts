@@ -132,6 +132,37 @@ export interface BoundarySyntaxEvidence {
   limitations: string[];
 }
 
+export type ConfigurationSyntaxKind = 'ENVIRONMENT_REFERENCE' | 'CONFIG_DECLARATION';
+
+export interface ConfigurationSyntaxEvidence {
+  kind: ConfigurationSyntaxKind;
+  name: string;
+  accessPattern?: 'DOT' | 'LITERAL_BRACKET';
+  sourceSpan: SourceSpan;
+  detectionReason: string;
+  observation: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+
+export type BusinessRuleSyntaxKind =
+  | 'CONDITIONAL_COMPARISON'
+  | 'VALIDATION_CHECK'
+  | 'GUARD_CLAUSE'
+  | 'CONDITIONAL_EXCEPTION'
+  | 'EARLY_RETURN'
+  | 'VALIDATION_LIBRARY';
+
+export interface BusinessRuleSyntaxEvidence {
+  kind: BusinessRuleSyntaxKind;
+  conditionCategory: 'COMPARISON' | 'VALIDATION' | 'GUARD' | 'EXCEPTION' | 'EARLY_RETURN';
+  enclosingFunction?: string;
+  sourceSpan: SourceSpan;
+  detectionReason: string;
+  explanation: string;
+  classification: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+
 export interface SymbolEvidence {
   projectId: string;
   relativePath: string;
@@ -158,6 +189,9 @@ export interface ParserResult {
   dependencies: DependencySyntaxEvidence[];
   application: ApplicationSyntaxEvidence[];
   boundaries: BoundarySyntaxEvidence[];
+  configuration: ConfigurationSyntaxEvidence[];
+  businessRules: BusinessRuleSyntaxEvidence[];
+  unsupportedPatterns: string[];
   diagnostics: string[];
   limitations: string[];
   limits: ParserLimits;
@@ -836,6 +870,213 @@ function boundaryEvidenceFor(
   return facts;
 }
 
+function enclosingFunctionNameForRule(node: ts.Node): string | undefined {
+  let parent = node.parent;
+  while (parent) {
+    if (ts.isFunctionDeclaration(parent) && parent.name) return parent.name.text;
+    if (ts.isFunctionExpression(parent) || ts.isArrowFunction(parent)) return '<anonymous>';
+    parent = parent.parent;
+  }
+  return undefined;
+}
+
+function processIsShadowed(node: ts.Node, sourceFile: ts.SourceFile): boolean {
+  const topLevelShadowed = sourceFile.statements.some((statement) => {
+    if (ts.isVariableStatement(statement))
+      return statement.declarationList.declarations.some(
+        (declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === 'process',
+      );
+    if (ts.isImportDeclaration(statement)) {
+      const clause = statement.importClause;
+      return Boolean(
+        clause?.name?.text === 'process' ||
+        (clause?.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.some((element) => element.name.text === 'process')),
+      );
+    }
+    return false;
+  });
+  if (topLevelShadowed) return true;
+  let parent = node.parent;
+  while (parent) {
+    if (
+      ts.isFunctionLike(parent) &&
+      parent.parameters.some(
+        (parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === 'process',
+      )
+    )
+      return true;
+    parent = parent.parent;
+  }
+  return false;
+}
+
+function environmentReferenceFor(
+  node: ts.Node,
+): { name?: string; accessPattern?: 'DOT' | 'LITERAL_BRACKET'; dynamic: boolean } | undefined {
+  if (ts.isPropertyAccessExpression(node)) {
+    if (
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === 'process' &&
+      node.expression.name.text === 'env'
+    )
+      return { name: node.name.text, accessPattern: 'DOT', dynamic: false };
+  }
+  if (ts.isElementAccessExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    const env = node.expression;
+    if (
+      ts.isIdentifier(env.expression) &&
+      env.expression.text === 'process' &&
+      env.name.text === 'env'
+    ) {
+      if (node.argumentExpression && ts.isStringLiteral(node.argumentExpression)) {
+        const name = node.argumentExpression.text;
+        return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
+          ? { name, accessPattern: 'LITERAL_BRACKET', dynamic: false }
+          : { dynamic: true };
+      }
+      return { dynamic: true };
+    }
+  }
+  return undefined;
+}
+
+function configurationEvidenceFor(
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+): { evidence: ConfigurationSyntaxEvidence[]; unsupported: string[] } {
+  const evidence: ConfigurationSyntaxEvidence[] = [];
+  const unsupported: string[] = [];
+  const limitations = [
+    'Reference identity is reported without reading the environment or inferring a required value.',
+    'Dynamic keys and shadowed process identifiers are not resolved.',
+  ];
+  const environment = environmentReferenceFor(node);
+  if (environment) {
+    if (processIsShadowed(node, sourceFile)) unsupported.push('SHADOWED_PROCESS_IDENTIFIER');
+    else if (environment.dynamic) unsupported.push('DYNAMIC_ENVIRONMENT_KEY');
+    else if (environment.name && environment.accessPattern) {
+      evidence.push({
+        kind: 'ENVIRONMENT_REFERENCE',
+        name: environment.name,
+        accessPattern: environment.accessPattern,
+        sourceSpan: span(sourceFile, node),
+        detectionReason:
+          environment.accessPattern === 'DOT'
+            ? 'process-env-property-reference'
+            : 'process-env-literal-bracket-reference',
+        observation: 'OBSERVED',
+        limitations,
+      });
+    }
+  }
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    const name = node.name.text;
+    if (
+      /^(config|configuration|settings|options)$/i.test(name) &&
+      (ts.isObjectLiteralExpression(node.initializer) ||
+        (ts.isCallExpression(node.initializer) &&
+          expressionName(node.initializer.expression, sourceFile) === 'defineConfig'))
+    ) {
+      evidence.push({
+        kind: 'CONFIG_DECLARATION',
+        name,
+        sourceSpan: span(sourceFile, node),
+        detectionReason: 'supported-static-configuration-declaration',
+        observation: 'OBSERVED',
+        limitations: [
+          'Declaration identity is reported without exposing literal values or proving runtime loading.',
+        ],
+      });
+    }
+  }
+  return { evidence, unsupported };
+}
+
+function businessRuleEvidenceFor(
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+): BusinessRuleSyntaxEvidence[] {
+  const facts: BusinessRuleSyntaxEvidence[] = [];
+  const limitations = [
+    'Candidate classification is syntax-based; business meaning and runtime behavior are not verified.',
+    'Literal values and sensitive error messages are intentionally excluded.',
+  ];
+  const enclosingFunction = enclosingFunctionNameForRule(node);
+  if (ts.isIfStatement(node)) {
+    const condition = node.expression;
+    const isComparison = ts.isBinaryExpression(condition);
+    const isGuard = ts.isPrefixUnaryExpression(condition) || ts.isIdentifier(condition);
+    const thenStatement = node.thenStatement;
+    const throws =
+      ts.isThrowStatement(thenStatement) ||
+      (ts.isBlock(thenStatement) && thenStatement.statements.some(ts.isThrowStatement));
+    const returns =
+      ts.isReturnStatement(thenStatement) ||
+      (ts.isBlock(thenStatement) && thenStatement.statements.some(ts.isReturnStatement));
+    const kind: BusinessRuleSyntaxKind = throws
+      ? 'CONDITIONAL_EXCEPTION'
+      : returns
+        ? 'EARLY_RETURN'
+        : isComparison
+          ? 'CONDITIONAL_COMPARISON'
+          : isGuard
+            ? 'GUARD_CLAUSE'
+            : 'VALIDATION_CHECK';
+    const conditionCategory = throws
+      ? 'EXCEPTION'
+      : returns
+        ? 'EARLY_RETURN'
+        : isComparison
+          ? 'COMPARISON'
+          : isGuard
+            ? 'GUARD'
+            : 'VALIDATION';
+    facts.push({
+      kind,
+      conditionCategory,
+      ...(enclosingFunction ? { enclosingFunction } : {}),
+      sourceSpan: span(sourceFile, node),
+      detectionReason: `conditional-${kind.toLocaleLowerCase().replaceAll('_', '-')}`,
+      explanation:
+        kind === 'CONDITIONAL_EXCEPTION'
+          ? 'A conditional branch throws an exception candidate.'
+          : kind === 'EARLY_RETURN'
+            ? 'A conditional branch returns before the enclosing function continues.'
+            : kind === 'GUARD_CLAUSE'
+              ? 'A conditional guard controls whether the enclosing function continues.'
+              : kind === 'CONDITIONAL_COMPARISON'
+                ? 'A conditional comparison was observed as a possible rule candidate.'
+                : 'A conditional validation candidate was observed.',
+      classification: 'INFERRED',
+      limitations,
+    });
+  }
+  if (ts.isCallExpression(node)) {
+    const target = ts.isPropertyAccessExpression(node.expression)
+      ? node.expression.name.text
+      : ts.isIdentifier(node.expression)
+        ? node.expression.text
+        : undefined;
+    if (target && /^(validate|parse|assert|isValid|safeParse)$/i.test(target)) {
+      facts.push({
+        kind: 'VALIDATION_LIBRARY',
+        conditionCategory: 'VALIDATION',
+        ...(enclosingFunction ? { enclosingFunction } : {}),
+        sourceSpan: span(sourceFile, node),
+        detectionReason: 'supported-validation-call-reference',
+        explanation:
+          'A supported validation-style call was observed; its semantics are not evaluated.',
+        classification: 'OBSERVED',
+        limitations,
+      });
+    }
+  }
+  return facts;
+}
+
 function exportModifier(node: ts.Node): boolean {
   return (
     ts.canHaveModifiers(node) &&
@@ -962,6 +1203,9 @@ function createResult(input: InMemorySourceInput, limits: ParserLimits): ParserR
     dependencies: [],
     application: [],
     boundaries: [],
+    configuration: [],
+    businessRules: [],
+    unsupportedPatterns: [],
     diagnostics: [],
     limitations: [
       'Syntax-only analysis; semantic resolution and runtime behavior are not evaluated.',
@@ -1059,6 +1303,10 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
       result.application.push(...applicationFacts);
       const boundaryFacts = boundaryEvidenceFor(node, sourceFile, knownModels, knownMongoose);
       result.boundaries.push(...boundaryFacts);
+      const configurationFacts = configurationEvidenceFor(node, sourceFile);
+      result.configuration.push(...configurationFacts.evidence);
+      result.unsupportedPatterns.push(...configurationFacts.unsupported);
+      result.businessRules.push(...businessRuleEvidenceFor(node, sourceFile));
       for (const fact of boundaryFacts) {
         if (fact.kind === 'DATABASE_MODEL' && fact.name) knownModels.add(fact.name);
       }
@@ -1109,6 +1357,18 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
         left.kind.localeCompare(right.kind) ||
         (left.name ?? '').localeCompare(right.name ?? ''),
     );
+    result.configuration.sort(
+      (left, right) =>
+        left.sourceSpan.startOffset - right.sourceSpan.startOffset ||
+        left.kind.localeCompare(right.kind) ||
+        left.name.localeCompare(right.name),
+    );
+    result.businessRules.sort(
+      (left, right) =>
+        left.sourceSpan.startOffset - right.sourceSpan.startOffset ||
+        left.kind.localeCompare(right.kind),
+    );
+    result.unsupportedPatterns = [...new Set(result.unsupportedPatterns)].sort();
     return result;
   }
 }
@@ -1141,6 +1401,9 @@ export class ParserCapabilityRegistry {
         dependencies: [],
         application: [],
         boundaries: [],
+        configuration: [],
+        businessRules: [],
+        unsupportedPatterns: [],
         diagnostics: ['UNSUPPORTED_LANGUAGE'],
         limitations: ['No parser adapter is enabled for this language.'],
         limits: effectiveLimits(limits),

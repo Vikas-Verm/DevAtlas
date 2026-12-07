@@ -149,4 +149,39 @@ describe('syntax-only parser adapters', () => {
       ),
     ).toBe(true);
   });
+
+  it('detects sanitized configuration references and bounded rule candidates conservatively', () => {
+    const result = new ParserCapabilityRegistry().parse(
+      source({
+        relativePath: 'src/rules.ts',
+        content: [
+          'const config = { port: process.env.PORT, node: process.env["NODE_ENV"] };',
+          'const dynamic = process.env[envName];',
+          'function checkCreditLimit(order) {',
+          '  if (order.total > order.creditLimit) throw new Error("SENSITIVE_SENTINEL");',
+          '  if (!order.customerId) return false;',
+          '  return validator.validate(order);',
+          '}',
+          'function shadowed(process) { return process.env.SHADOWED; }',
+        ].join('\n'),
+      }),
+    );
+    expect(result.configuration.map((fact) => [fact.kind, fact.name])).toEqual([
+      ['CONFIG_DECLARATION', 'config'],
+      ['ENVIRONMENT_REFERENCE', 'PORT'],
+      ['ENVIRONMENT_REFERENCE', 'NODE_ENV'],
+    ]);
+    expect(result.configuration.map((fact) => fact.accessPattern)).toEqual([
+      undefined,
+      'DOT',
+      'LITERAL_BRACKET',
+    ]);
+    expect(result.unsupportedPatterns).toEqual(
+      expect.arrayContaining(['DYNAMIC_ENVIRONMENT_KEY', 'SHADOWED_PROCESS_IDENTIFIER']),
+    );
+    expect(result.businessRules.map((fact) => fact.kind)).toEqual(
+      expect.arrayContaining(['CONDITIONAL_EXCEPTION', 'EARLY_RETURN', 'VALIDATION_LIBRARY']),
+    );
+    expect(JSON.stringify(result)).not.toContain('SENSITIVE_SENTINEL');
+  });
 });

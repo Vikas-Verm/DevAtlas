@@ -198,8 +198,68 @@ interface DataBoundariesAnalysisResult {
   diagnostics: string[];
   limitations: string[];
 }
+interface ConfigurationEvidence {
+  id: string;
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  referenceKind: string;
+  name: string;
+  accessPattern?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  detectionReason: string;
+  observation: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+interface BusinessRuleEvidence {
+  id: string;
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  ruleKind: string;
+  conditionCategory: string;
+  enclosingFunction?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  detectionReason: string;
+  explanation: string;
+  classification: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+interface RuntimeDependencyEvidence {
+  id: string;
+  sourceEvidenceId: string;
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  dependencyKind: string;
+  evidenceKind: string;
+  name?: string;
+  target?: string;
+  operation?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  observation: 'OBSERVED' | 'INFERRED';
+  notRuntimeVerified: true;
+  detectionReason: string;
+  limitations: string[];
+}
+interface ConfigurationRulesAnalysisResult {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+  configuration: ConfigurationEvidence[];
+  businessRules: BusinessRuleEvidence[];
+  runtimeDependencies: RuntimeDependencyEvidence[];
+  unsupportedPatterns: string[];
+  counts: Record<string, number>;
+  analyzedFileCount: number;
+  rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
+  diagnostics: string[];
+  limitations: string[];
+}
 
 const collapsed = ref(false);
+const inspectorCollapsed = ref(false);
 const metadata = ref<{
   name: string;
   version: string;
@@ -239,10 +299,13 @@ const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(n
 const selectedDependency = ref<DependencyRelationship | null>(null);
 const selectedApplication = ref<ApplicationEvidenceRow | null>(null);
 const selectedDataBoundary = ref<DataBoundaryEvidence | null>(null);
+const selectedConfigurationEvidence = ref<
+  ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence | null
+>(null);
 const inspectorGeneration = ref(0);
-const structureTab = ref<'structure' | 'symbols' | 'dependencies' | 'application' | 'data'>(
-  'structure',
-);
+const structureTab = ref<
+  'structure' | 'symbols' | 'dependencies' | 'application' | 'data' | 'configuration'
+>('structure');
 const symbolSearch = ref('');
 const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
 const symbolGroupByFile = ref(false);
@@ -265,6 +328,11 @@ const dataBoundariesAuthorizationId = ref<string | null>(null);
 const dataBoundariesSearch = ref('');
 const dataBoundariesKindFilter = ref('ALL');
 const isAnalyzingDataBoundaries = ref(false);
+const configurationRulesAnalysis = ref<ConfigurationRulesAnalysisResult | null>(null);
+const configurationRulesAuthorizationId = ref<string | null>(null);
+const configurationRulesSearch = ref('');
+const configurationRulesCategory = ref<'ALL' | 'CONFIGURATION' | 'RULES' | 'RUNTIME'>('ALL');
+const isAnalyzingConfigurationRules = ref(false);
 const terminology = TERMINOLOGY;
 const isObserving = ref(false);
 const activeModuleId = ref('01');
@@ -278,6 +346,7 @@ const symbolPage = ref(1);
 const dependencyPage = ref(1);
 const applicationPage = ref(1);
 const dataBoundariesPage = ref(1);
+const configurationPage = ref(1);
 const currentPage = ref(1);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
@@ -409,6 +478,48 @@ function dataBoundaryDisplayName(item: DataBoundaryEvidence): string {
     return `${source}.${field} → ${item.target ?? 'Unresolved target'}`;
   }
   return item.operation ?? item.name ?? item.target ?? '—';
+}
+function configurationEvidenceLabel(
+  item: ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence,
+): string {
+  if ('referenceKind' in item) return item.name;
+  if ('ruleKind' in item) return ruleKindLabel(item.ruleKind);
+  return runtimeDependencyLabel(item.dependencyKind);
+}
+function ruleKindLabel(kind: string): string {
+  const labels: Record<string, string> = {
+    CONDITIONAL_COMPARISON: 'Conditional comparison',
+    VALIDATION_CHECK: 'Validation check',
+    GUARD_CLAUSE: 'Guard clause',
+    CONDITIONAL_EXCEPTION: 'Conditional exception',
+    EARLY_RETURN: 'Conditional early return',
+    VALIDATION_LIBRARY: 'Validation library check',
+  };
+  return labels[kind] ?? 'Business-rule candidate';
+}
+function runtimeDependencyLabel(kind: string): string {
+  const labels: Record<string, string> = {
+    ENVIRONMENT_CONFIGURATION: 'Environment configuration',
+    DATABASE_OPERATION: 'Database operation',
+    EXTERNAL_HTTP: 'External HTTP dependency',
+    EVENT_REGISTRATION: 'Event registration',
+    BACKGROUND_JOB: 'Background job',
+  };
+  return labels[kind] ?? 'Runtime dependency';
+}
+function configurationEvidenceObservation(
+  item: ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence,
+): string {
+  if ('notRuntimeVerified' in item) return 'Not runtime verified';
+  if ('classification' in item) return item.classification || 'Not established';
+  return item.observation || 'Not established';
+}
+function configurationEvidenceCategory(
+  item: ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence,
+): string {
+  if ('referenceKind' in item) return 'Configuration and environment';
+  if ('ruleKind' in item) return 'Business-rule candidate';
+  return 'Runtime dependency placeholder';
 }
 function observationLabel(observation: 'OBSERVED' | 'INFERRED'): string {
   return observation === 'OBSERVED' ? 'Detected in source' : 'Inferred from code patterns';
@@ -550,6 +661,38 @@ const visibleDataBoundaries = computed(() => {
     return categoryMatches && (!query || text.includes(query));
   });
 });
+const configurationRows = computed(() => {
+  const result = configurationRulesAnalysis.value;
+  if (!result) return [];
+  return [
+    ...result.configuration.map((item) => ({
+      ...item,
+      category: 'CONFIGURATION' as const,
+      label: item.name,
+    })),
+    ...result.businessRules.map((item) => ({
+      ...item,
+      category: 'RULES' as const,
+      label: ruleKindLabel(item.ruleKind),
+    })),
+    ...result.runtimeDependencies.map((item) => ({
+      ...item,
+      category: 'RUNTIME' as const,
+      label: runtimeDependencyLabel(item.dependencyKind),
+    })),
+  ];
+});
+const visibleConfigurationRows = computed(() => {
+  const query = configurationRulesSearch.value.trim().toLocaleLowerCase();
+  return configurationRows.value.filter((row) => {
+    const categoryMatches =
+      configurationRulesCategory.value === 'ALL' ||
+      row.category === configurationRulesCategory.value;
+    const text =
+      `${row.label} ${row.relativeSourcePath} ${'name' in row ? row.name : ''} ${'explanation' in row ? row.explanation : ''}`.toLocaleLowerCase();
+    return categoryMatches && (!query || text.includes(query));
+  });
+});
 function pageItems<T>(items: T[], page: number): T[] {
   const size = evidencePageSize.value;
   const safePage = Math.max(1, Math.min(page, Math.max(1, Math.ceil(items.length / size))));
@@ -594,7 +737,7 @@ function selectGroupPage(path: string, page: number, count: number): void {
   resetEvidenceScroll();
 }
 function selectEvidencePage(
-  kind: 'symbols' | 'dependencies' | 'application' | 'data',
+  kind: 'symbols' | 'dependencies' | 'application' | 'data' | 'configuration',
   page: number,
 ): void {
   const count =
@@ -604,12 +747,15 @@ function selectEvidencePage(
         ? visibleDependencies.value.length
         : kind === 'application'
           ? visibleApplicationRows.value.length
-          : visibleDataBoundaries.value.length;
+          : kind === 'data'
+            ? visibleDataBoundaries.value.length
+            : visibleConfigurationRows.value.length;
   const next = Math.max(1, Math.min(page, totalEvidencePages(count)));
   if (kind === 'symbols') symbolPage.value = next;
   else if (kind === 'dependencies') dependencyPage.value = next;
   else if (kind === 'application') applicationPage.value = next;
-  else dataBoundariesPage.value = next;
+  else if (kind === 'data') dataBoundariesPage.value = next;
+  else configurationPage.value = next;
   resetEvidenceScroll();
 }
 watch(
@@ -625,6 +771,8 @@ watch(
     applicationSort,
     dataBoundariesSearch,
     dataBoundariesKindFilter,
+    configurationRulesSearch,
+    configurationRulesCategory,
     evidencePageSize,
   ],
   () => {
@@ -632,6 +780,7 @@ watch(
     dependencyPage.value = 1;
     applicationPage.value = 1;
     dataBoundariesPage.value = 1;
+    configurationPage.value = 1;
     symbolGroupPages.value = {};
     resetEvidenceScroll();
   },
@@ -700,6 +849,7 @@ function clearInspectorSelection(): void {
   selectedDependency.value = null;
   selectedApplication.value = null;
   selectedDataBoundary.value = null;
+  selectedConfigurationEvidence.value = null;
 }
 
 function resetAnalysisFilters(): void {
@@ -715,10 +865,13 @@ function resetAnalysisFilters(): void {
   applicationSort.value = 'SOURCE';
   dataBoundariesSearch.value = '';
   dataBoundariesKindFilter.value = 'ALL';
+  configurationRulesSearch.value = '';
+  configurationRulesCategory.value = 'ALL';
   symbolPage.value = 1;
   dependencyPage.value = 1;
   applicationPage.value = 1;
   dataBoundariesPage.value = 1;
+  configurationPage.value = 1;
   resetEvidenceScroll();
 }
 
@@ -784,6 +937,8 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
     applicationAnalysisAuthorizationId.value = null;
     dataBoundariesAnalysis.value = null;
     dataBoundariesAuthorizationId.value = null;
+    configurationRulesAnalysis.value = null;
+    configurationRulesAuthorizationId.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -906,6 +1061,8 @@ async function observeProject(project: ProjectSession): Promise<void> {
   applicationAnalysisAuthorizationId.value = null;
   dataBoundariesAnalysis.value = null;
   dataBoundariesAuthorizationId.value = null;
+  configurationRulesAnalysis.value = null;
+  configurationRulesAuthorizationId.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -954,6 +1111,8 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   applicationAnalysisAuthorizationId.value = null;
   dataBoundariesAnalysis.value = null;
   dataBoundariesAuthorizationId.value = null;
+  configurationRulesAnalysis.value = null;
+  configurationRulesAuthorizationId.value = null;
   operationMessage.value = '';
   operationError.value = '';
   try {
@@ -1373,6 +1532,97 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
   }
 }
 
+async function analyzeConfigurationRules(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (
+    !bridge ||
+    typeof bridge.authorizeConfigurationRules !== 'function' ||
+    typeof bridge.analyzeConfigurationRules !== 'function' ||
+    project.sessionState !== 'ACTIVE' ||
+    isAnalyzingConfigurationRules.value
+  ) {
+    operationMessage.value =
+      'Configuration and Rules analysis is unavailable in this desktop build.';
+    return;
+  }
+  const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
+  isAnalyzingConfigurationRules.value = true;
+  operationError.value = '';
+  operationMessage.value = 'Requesting explicit configuration-and-rules authorization…';
+  try {
+    const authorized = (await bridge.authorizeConfigurationRules({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as {
+      status: string;
+      authorization?: {
+        authorizationId: string;
+        entryIds: string[];
+        snapshot: ProjectStructureSnapshot;
+      };
+      errors?: string[];
+    };
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
+      configurationRulesAnalysis.value = {
+        status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
+        configuration: [],
+        businessRules: [],
+        runtimeDependencies: [],
+        unsupportedPatterns: [],
+        counts: {},
+        analyzedFileCount: 0,
+        rejectedEntries: [],
+        diagnostics: authorized.errors ?? ['CONFIGURATION_RULES_ANALYSIS_UNAVAILABLE'],
+        limitations: ['Configuration and Rules analysis requires explicit source authorization.'],
+      };
+      operationMessage.value = 'Configuration and Rules analysis is unavailable for this project.';
+      return;
+    }
+    configurationRulesAuthorizationId.value = authorized.authorization.authorizationId;
+    selectedStructure.value = authorized.authorization.snapshot;
+    structureTab.value = 'configuration';
+    const result = (await bridge.analyzeConfigurationRules({
+      authorizationId: authorized.authorization.authorizationId,
+      entryIds: authorized.authorization.entryIds,
+    })) as ConfigurationRulesAnalysisResult;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    configurationRulesAnalysis.value = result;
+    operationMessage.value = `Configuration and Rules evidence ${result.status.toLocaleLowerCase()}.`;
+  } catch (error) {
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    configurationRulesAnalysis.value = {
+      status: 'FAILED',
+      configuration: [],
+      businessRules: [],
+      runtimeDependencies: [],
+      unsupportedPatterns: [],
+      counts: {},
+      analyzedFileCount: 0,
+      rejectedEntries: [],
+      diagnostics: [sanitizedFailureCode(error)],
+      limitations: [],
+    };
+    operationError.value = `Configuration and Rules analysis failed (${sanitizedFailureCode(error)}).`;
+  } finally {
+    isAnalyzingConfigurationRules.value = false;
+  }
+}
+
 function toggleStructurePath(relativePath: string): void {
   const next = new Set(expandedStructurePaths.value);
   if (next.has(relativePath)) next.delete(relativePath);
@@ -1469,6 +1719,20 @@ function selectDataBoundary(item: DataBoundaryEvidence): void {
   selectedDependency.value = null;
 }
 
+function selectConfigurationEvidence(
+  item: ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence,
+): void {
+  if (!evidenceMatchesCurrentContext(item, 'configuration')) {
+    clearInspectorSelection();
+    return;
+  }
+  selectedConfigurationEvidence.value = item;
+  selectedApplication.value = null;
+  selectedDataBoundary.value = null;
+  selectedSymbol.value = null;
+  selectedDependency.value = null;
+}
+
 function expandAllStructure(): void {
   expandedStructurePaths.value = new Set(
     (selectedStructure.value?.entries ?? [])
@@ -1492,6 +1756,8 @@ function backToWorkspace(): void {
   applicationAnalysisAuthorizationId.value = null;
   dataBoundariesAnalysis.value = null;
   dataBoundariesAuthorizationId.value = null;
+  configurationRulesAnalysis.value = null;
+  configurationRulesAuthorizationId.value = null;
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -1584,7 +1850,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         Local-first · Read-only · Core engine {{ metadata?.coreEngine.state ?? 'STARTING' }}
       </div>
     </header>
-    <div class="body" :class="{ 'sidebar-collapsed': collapsed }">
+    <div
+      class="body"
+      :class="{ 'sidebar-collapsed': collapsed, 'inspector-collapsed': inspectorCollapsed }"
+    >
       <aside class="sidebar" :class="{ collapsed }">
         <div class="brand-header">
           <img src="/branding/devatlas-logo.png" alt="DevAtlas AI" />
@@ -1655,68 +1924,16 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <button type="button" class="secondary-action" @click="backToWorkspace">
                   ← Back to Workspace
                 </button>
-                <p class="eyebrow">PROJECT STRUCTURE</p>
                 <h1 id="structure-view-title">{{ selectedProject.name }}</h1>
-                <p class="structure-subtitle">
-                  <span class="project-status connected"><i aria-hidden="true"></i> Connected</span>
-                  · {{ selectedStructure.status }} · metadata-only, read-only access
-                </p>
+                <span class="project-status connected"><i aria-hidden="true"></i> Connected</span>
               </div>
-              <div class="structure-header-actions">
-                <label class="structure-depth-control">
-                  <span>Discovery depth</span>
-                  <select v-model.number="structureDepthLimit" aria-label="Discovery depth">
-                    <option :value="4">4 · Quick</option>
-                    <option :value="8">8 · Standard</option>
-                    <option :value="12">12 · Deep</option>
-                  </select>
-                </label>
-                <button type="button" class="secondary-action" @click="collapseAllStructure">
-                  Collapse all
-                </button>
-                <button type="button" class="secondary-action" @click="expandAllStructure">
-                  Expand all
-                </button>
-                <button
-                  type="button"
-                  class="primary-action"
-                  :disabled="isObserving"
-                  @click="discoverStructure(selectedProject, false)"
-                >
-                  {{ isObserving ? 'Refreshing…' : 'Refresh structure' }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary-action"
-                  :disabled="isAnalyzingSymbols"
-                  @click="analyzeSymbols(selectedProject)"
-                >
-                  {{ isAnalyzingSymbols ? 'Analyzing…' : 'Analyze symbols' }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary-action"
-                  :disabled="isAnalyzingDependencies"
-                  @click="analyzeDependencies(selectedProject)"
-                >
-                  {{ isAnalyzingDependencies ? 'Analyzing…' : 'Analyze dependencies' }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary-action"
-                  :disabled="isAnalyzingApplication"
-                  @click="analyzeApplication(selectedProject)"
-                >
-                  {{ isAnalyzingApplication ? 'Analyzing…' : 'Analyze application' }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary-action"
-                  :disabled="isAnalyzingDataBoundaries"
-                  @click="analyzeDataBoundaries(selectedProject)"
-                >
-                  {{ isAnalyzingDataBoundaries ? 'Analyzing…' : 'Analyze data & boundaries' }}
-                </button>
+              <div class="structure-header-meta">
+                <span>{{ selectedStructure.status }}</span>
+                <span>Read-only</span>
+                <details>
+                  <summary>Metadata</summary>
+                  <span>metadata-only, read-only access · no source contents exposed</span>
+                </details>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -1733,6 +1950,9 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >Depth ≤ {{ selectedStructure.limits.maxDepth }} · Entry limit
                 {{ selectedStructure.limits.maxEntries }}</span
               >
+              <span class="future-branch-slot"
+                >Branch-aware workspace · branch selection planned</span
+              >
             </div>
             <div class="structure-tabs" role="tablist" aria-label="Project evidence views">
               <button
@@ -1745,7 +1965,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 Structure
               </button>
               <button
-                v-if="symbolAnalysis || symbolAnalysisAuthorizationId || isAnalyzingSymbols"
                 type="button"
                 role="tab"
                 :aria-selected="structureTab === 'symbols'"
@@ -1755,9 +1974,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 Symbols
               </button>
               <button
-                v-if="
-                  dependencyAnalysis || dependencyAnalysisAuthorizationId || isAnalyzingDependencies
-                "
                 type="button"
                 role="tab"
                 :aria-selected="structureTab === 'dependencies'"
@@ -1767,11 +1983,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 Dependencies
               </button>
               <button
-                v-if="
-                  applicationAnalysis ||
-                  applicationAnalysisAuthorizationId ||
-                  isAnalyzingApplication
-                "
                 type="button"
                 role="tab"
                 :aria-selected="structureTab === 'application'"
@@ -1781,11 +1992,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 Application
               </button>
               <button
-                v-if="
-                  dataBoundariesAnalysis ||
-                  dataBoundariesAuthorizationId ||
-                  isAnalyzingDataBoundaries
-                "
                 type="button"
                 role="tab"
                 :aria-selected="structureTab === 'data'"
@@ -1793,6 +1999,15 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 @click="setStructureTab('data')"
               >
                 Data &amp; Boundaries
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'configuration'"
+                :class="{ active: structureTab === 'configuration' }"
+                @click="setStructureTab('configuration')"
+              >
+                Configuration &amp; Rules
               </button>
             </div>
             <div
@@ -1811,6 +2026,30 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <span v-else>This project is empty or the result was cancelled.</span>
               </div>
               <div v-else class="structure-content">
+                <div v-if="structureTab === 'structure'" class="structure-tab-toolbar">
+                  <label class="structure-depth-control">
+                    <span>Discovery depth</span>
+                    <select v-model.number="structureDepthLimit" aria-label="Discovery depth">
+                      <option :value="4">4 · Quick</option>
+                      <option :value="8">8 · Standard</option>
+                      <option :value="12">12 · Deep</option>
+                    </select>
+                  </label>
+                  <button type="button" class="secondary-action" @click="collapseAllStructure">
+                    Collapse all
+                  </button>
+                  <button type="button" class="secondary-action" @click="expandAllStructure">
+                    Expand all
+                  </button>
+                  <button
+                    type="button"
+                    class="primary-action"
+                    :disabled="isObserving"
+                    @click="discoverStructure(selectedProject, false)"
+                  >
+                    {{ isObserving ? 'Refreshing…' : 'Refresh structure' }}
+                  </button>
+                </div>
                 <section
                   v-if="structureTab === 'symbols'"
                   class="symbol-panel"
@@ -1854,7 +2093,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         :disabled="isAnalyzingSymbols"
                         @click="analyzeSymbols(selectedProject)"
                       >
-                        {{ isAnalyzingSymbols ? 'Analyzing…' : 'Reanalyze' }}
+                        {{
+                          isAnalyzingSymbols
+                            ? 'Analyzing…'
+                            : symbolAnalysis
+                              ? 'Reanalyze'
+                              : 'Analyze symbols'
+                        }}
                       </button>
                     </div>
                   </div>
@@ -2047,7 +2292,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         :disabled="isAnalyzingDependencies"
                         @click="analyzeDependencies(selectedProject)"
                       >
-                        {{ isAnalyzingDependencies ? 'Analyzing…' : 'Reanalyze' }}
+                        {{
+                          isAnalyzingDependencies
+                            ? 'Analyzing…'
+                            : dependencyAnalysis
+                              ? 'Reanalyze'
+                              : 'Analyze dependencies'
+                        }}
                       </button>
                     </div>
                   </div>
@@ -2220,7 +2471,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         :disabled="isAnalyzingApplication"
                         @click="analyzeApplication(selectedProject)"
                       >
-                        {{ isAnalyzingApplication ? 'Analyzing…' : 'Reanalyze' }}
+                        {{
+                          isAnalyzingApplication
+                            ? 'Analyzing…'
+                            : applicationAnalysis
+                              ? 'Reanalyze'
+                              : 'Analyze application'
+                        }}
                       </button>
                     </div>
                   </div>
@@ -2323,6 +2580,163 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   <p v-else class="inspector-note">No application evidence loaded.</p>
                 </section>
                 <section
+                  v-else-if="structureTab === 'configuration'"
+                  class="symbol-panel application-panel data-panel"
+                  aria-label="Configuration and rules explorer"
+                >
+                  <div class="symbol-panel-header">
+                    <div>
+                      <strong>Configuration &amp; Rules</strong>
+                      <span v-if="configurationRulesAnalysis">
+                        · {{ configurationRulesAnalysis.status }}</span
+                      >
+                      <span v-else> · explicit source-analysis authorization required</span>
+                    </div>
+                    <div class="symbol-filters">
+                      <input
+                        v-model="configurationRulesSearch"
+                        aria-label="Search configuration and rules evidence"
+                        placeholder="Search evidence"
+                      />
+                      <select
+                        v-model="configurationRulesCategory"
+                        aria-label="Filter configuration and rules category"
+                      >
+                        <option value="ALL">All categories</option>
+                        <option value="CONFIGURATION">Configuration and environment</option>
+                        <option value="RULES">Business-rule candidates</option>
+                        <option value="RUNTIME">Runtime dependencies</option>
+                      </select>
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        @click="
+                          configurationRulesSearch = '';
+                          configurationRulesCategory = 'ALL';
+                        "
+                      >
+                        Clear filters
+                      </button>
+                      <button
+                        type="button"
+                        class="primary-action"
+                        :disabled="isAnalyzingConfigurationRules"
+                        @click="analyzeConfigurationRules(selectedProject)"
+                      >
+                        {{
+                          isAnalyzingConfigurationRules
+                            ? 'Analyzing…'
+                            : configurationRulesAnalysis
+                              ? 'Reanalyze'
+                              : 'Analyze configuration & rules'
+                        }}
+                      </button>
+                    </div>
+                  </div>
+                  <p class="symbol-description">
+                    Static references and bounded rule candidates only. Values, business meaning and
+                    runtime execution are not established.
+                  </p>
+                  <p v-if="configurationRulesAnalysis" class="symbol-summary">
+                    {{ configurationRulesAnalysis.counts.environmentReferences ?? 0 }} environment
+                    references ·
+                    {{ configurationRulesAnalysis.counts.configurationDeclarations ?? 0 }}
+                    configuration declarations ·
+                    {{ configurationRulesAnalysis.counts.businessRuleCandidates ?? 0 }} rule
+                    candidates ·
+                    {{ configurationRulesAnalysis.counts.runtimeDependencyPlaceholders ?? 0 }}
+                    runtime placeholders
+                  </p>
+                  <div
+                    v-if="configurationRulesAnalysis?.unsupportedPatterns.length"
+                    class="inspector-note"
+                  >
+                    <details>
+                      <summary>Unsupported patterns</summary>
+                      <span>{{ configurationRulesAnalysis.unsupportedPatterns.join(', ') }}</span>
+                    </details>
+                  </div>
+                  <p v-if="isAnalyzingConfigurationRules" class="inspector-note" role="status">
+                    Acquiring authorized source bytes and classifying bounded configuration and rule
+                    syntax…
+                  </p>
+                  <p v-if="configurationRulesAnalysis?.diagnostics.length" class="inspector-note">
+                    {{ configurationRulesAnalysis.diagnostics.join(', ') }}
+                  </p>
+                  <div
+                    v-if="configurationRulesAnalysis"
+                    class="symbol-table"
+                    role="table"
+                    aria-label="Configuration and rules evidence"
+                  >
+                    <div class="symbol-table-head application-table-head" role="row">
+                      <span role="columnheader">Category</span>
+                      <span role="columnheader">Candidate</span>
+                      <span role="columnheader">Observation</span>
+                      <span role="columnheader">Source</span>
+                    </div>
+                    <div class="symbol-list">
+                      <button
+                        v-for="row in pageItems(visibleConfigurationRows, configurationPage)"
+                        :key="row.id"
+                        type="button"
+                        class="symbol-row"
+                        :class="{ selected: selectedConfigurationEvidence?.id === row.id }"
+                        :title="`${row.label} · ${row.relativeSourcePath}`"
+                        @click="selectConfigurationEvidence(row)"
+                      >
+                        <span class="symbol-cell">{{ row.category }}</span>
+                        <strong class="symbol-cell symbol-name">{{ row.label }}</strong>
+                        <span class="symbol-cell">{{ configurationEvidenceObservation(row) }}</span>
+                        <span class="symbol-cell symbol-file">{{ row.relativeSourcePath }}</span>
+                      </button>
+                      <p v-if="!visibleConfigurationRows.length" class="inspector-note">
+                        No matching configuration, rule or runtime-dependency evidence.
+                      </p>
+                    </div>
+                    <p class="symbol-match-count" role="status">
+                      {{ evidenceRangeLabel(visibleConfigurationRows.length, configurationPage) }} ·
+                      {{ configurationRows.length }} total analyzed evidence items
+                    </p>
+                    <div
+                      class="evidence-pagination"
+                      aria-label="Configuration and rules pagination"
+                    >
+                      <label
+                        >Rows
+                        <select v-model.number="evidencePageSize">
+                          <option :value="25">25</option>
+                          <option :value="50">50</option>
+                          <option :value="100">100</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="configurationPage <= 1"
+                        @click="selectEvidencePage('configuration', configurationPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <span
+                        >Page {{ configurationPage }} of
+                        {{ totalEvidencePages(visibleConfigurationRows.length) }}</span
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="
+                          configurationPage >= totalEvidencePages(visibleConfigurationRows.length)
+                        "
+                        @click="selectEvidencePage('configuration', configurationPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                  <p v-else class="inspector-note">No configuration and rules evidence loaded.</p>
+                </section>
+                <section
                   v-else-if="structureTab === 'data'"
                   class="symbol-panel application-panel data-panel"
                   aria-label="Data and boundaries explorer"
@@ -2370,7 +2784,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         :disabled="isAnalyzingDataBoundaries"
                         @click="analyzeDataBoundaries(selectedProject)"
                       >
-                        {{ isAnalyzingDataBoundaries ? 'Analyzing…' : 'Reanalyze' }}
+                        {{
+                          isAnalyzingDataBoundaries
+                            ? 'Analyzing…'
+                            : dataBoundariesAnalysis
+                              ? 'Reanalyze'
+                              : 'Analyze data & boundaries'
+                        }}
                       </button>
                     </div>
                   </div>
@@ -2721,262 +3141,340 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           </div>
         </template>
       </main>
-      <aside class="inspector" aria-label="Inspector">
-        <h2>Inspector</h2>
-        <template v-if="selectedProject && selectedObservation">
-          <p>
-            <strong>{{ selectedProject.name }}</strong>
-          </p>
-          <p class="inspector-status">
-            {{ selectedObservation.status }} · {{ selectedObservation.completedAt }}
-          </p>
-          <dl class="observation-details">
-            <dt>Files</dt>
-            <dd>{{ selectedObservation.fileCount }}</dd>
-            <dt>Directories</dt>
-            <dd>{{ selectedObservation.directoryCount }}</dd>
-            <dt>Languages</dt>
-            <dd>{{ selectedObservation.languageHints.join(', ') || 'Unknown' }}</dd>
-            <dt>Declared frameworks</dt>
-            <dd>{{ selectedObservation.declaredFrameworks.join(', ') || 'None detected' }}</dd>
-            <dt>Manifests</dt>
-            <dd>
-              {{
-                selectedObservation.manifests.map((manifest) => manifest.path).join(', ') ||
-                'None detected'
-              }}
-            </dd>
-            <dt>Git marker</dt>
-            <dd>{{ selectedObservation.gitMarkerPresent ? 'Observed' : 'Not observed' }}</dd>
-            <dt>Depth limit</dt>
-            <dd>{{ selectedObservation.limits.maxDepth }}</dd>
-          </dl>
-          <p v-if="selectedObservation.limitReached" class="inspector-note">
-            Limit: {{ selectedObservation.limitReached }}. Results are partial.
-          </p>
-          <section v-if="selectedObservation.adapterEvidence.length" class="adapter-evidence">
-            <h3>Adapter evidence</h3>
-            <ul>
-              <li
-                v-for="entry in selectedObservation.adapterEvidence"
-                :key="`${entry.kind}:${entry.value}:${entry.evidencePath}`"
-              >
-                <strong>{{ entry.value }}</strong> · {{ entry.status }} · {{ entry.evidencePath }}
-              </li>
-            </ul>
-          </section>
-        </template>
-        <template v-else-if="selectedProject && selectedStructure && selectedDependency">
-          <p>
-            <strong>{{ selectedProject.name }}</strong>
-          </p>
-          <p class="inspector-status">Static dependency evidence</p>
-          <dl class="observation-details">
-            <dt>Relationship</dt>
-            <dd>{{ selectedDependency.relationshipType }}</dd>
-            <dt>Source</dt>
-            <dd>{{ selectedDependency.relativeSourcePath }}</dd>
-            <dt>Target</dt>
-            <dd>
-              {{ selectedDependency.resolvedTarget ?? selectedDependency.dependencyTarget }}
-            </dd>
-            <dt>Status</dt>
-            <dd>{{ selectedDependency.resolutionStatus }}</dd>
-            <dt>Location</dt>
-            <dd>
-              {{ selectedDependency.sourceLocation.startLine }}:{{
-                selectedDependency.sourceLocation.startColumn
-              }}
-            </dd>
-            <dt>Revision</dt>
-            <dd>{{ selectedDependency.sourceRevision }}</dd>
-            <dt>Reason</dt>
-            <dd>{{ selectedDependency.detectionReason }}</dd>
-            <dt>Access</dt>
-            <dd>Read-only · source content not exposed</dd>
-          </dl>
-        </template>
-        <template v-else-if="selectedProject && selectedStructure && selectedDataBoundary">
-          <p>
-            <strong>{{ selectedProject.name }}</strong>
-          </p>
-          <p class="inspector-status">
-            {{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }} ·
-            {{ observationLabel(selectedDataBoundary.observation) }}
-          </p>
-          <dl class="observation-details">
-            <dt>Evidence kind</dt>
-            <dd>{{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }}</dd>
-            <dt v-if="selectedDataBoundary.name">Name</dt>
-            <dd v-if="selectedDataBoundary.name">{{ selectedDataBoundary.name }}</dd>
-            <dt v-if="selectedDataBoundary.schemaName">Schema</dt>
-            <dd v-if="selectedDataBoundary.schemaName">{{ selectedDataBoundary.schemaName }}</dd>
-            <dt v-if="selectedDataBoundary.fieldPath">Reference field</dt>
-            <dd v-if="selectedDataBoundary.fieldPath">{{ selectedDataBoundary.fieldPath }}</dd>
-            <dt v-if="selectedDataBoundary.sourceModel">Source model</dt>
-            <dd v-if="selectedDataBoundary.sourceModel">{{ selectedDataBoundary.sourceModel }}</dd>
-            <dt v-if="selectedDataBoundary.target">Target model</dt>
-            <dd v-if="selectedDataBoundary.target">{{ selectedDataBoundary.target }}</dd>
-            <dt v-if="selectedDataBoundary.resolutionStatus">Resolution</dt>
-            <dd v-if="selectedDataBoundary.resolutionStatus">
-              {{ selectedDataBoundary.resolutionStatus }}
-            </dd>
-            <dt v-if="selectedDataBoundary.operation">Operation</dt>
-            <dd v-if="selectedDataBoundary.operation">{{ selectedDataBoundary.operation }}</dd>
-            <dt v-if="selectedDataBoundary.classification">Classification</dt>
-            <dd v-if="selectedDataBoundary.classification">
-              {{ selectedDataBoundary.classification }}
-            </dd>
-            <dt v-if="selectedDataBoundary.enclosingFunction">Enclosing function</dt>
-            <dd v-if="selectedDataBoundary.enclosingFunction">
-              {{ selectedDataBoundary.enclosingFunction }}
-            </dd>
-            <dt>Source</dt>
-            <dd>{{ selectedDataBoundary.relativeSourcePath }}</dd>
-            <dt>Location</dt>
-            <dd>
-              {{ selectedDataBoundary.sourceLocation.startLine }}:{{
-                selectedDataBoundary.sourceLocation.startColumn
-              }}
-            </dd>
-            <dt>Why was this detected?</dt>
-            <dd>{{ selectedDataBoundary.detectionReason }}</dd>
-            <dt>Meaning</dt>
-            <dd>{{ dataBoundaryDetectionExplanation(selectedDataBoundary.detectionReason) }}</dd>
-            <dt>Access</dt>
-            <dd>Read-only · raw source and sensitive values are not exposed</dd>
-            <dt>Limitations</dt>
-            <dd>{{ selectedDataBoundary.limitations.join(' ') }}</dd>
-          </dl>
-        </template>
-        <template v-else-if="selectedProject && selectedStructure && selectedApplication">
-          <p>
-            <strong>{{ selectedProject.name }}</strong>
-          </p>
-          <p class="inspector-status">
-            {{ selectedApplication.kind }} ·
-            {{ observationLabel(selectedApplication.observation) }}
-          </p>
-          <dl class="observation-details">
-            <dt>Kind</dt>
-            <dd>{{ selectedApplication.kind }}</dd>
-            <dt>Function / name</dt>
-            <dd>{{ applicationName(selectedApplication) }}</dd>
-            <template v-if="selectedApplication.method">
-              <dt>HTTP method</dt>
-              <dd>{{ selectedApplication.method }}</dd>
-            </template>
-            <template v-if="selectedApplication.declaredPath">
-              <dt>Declared route</dt>
-              <dd>{{ selectedApplication.declaredPath }}</dd>
-            </template>
-            <template v-if="selectedApplication.composedPath">
-              <dt>Composed route</dt>
-              <dd>{{ selectedApplication.composedPath }}</dd>
-            </template>
-            <template v-if="selectedApplication.mountPath">
-              <dt>Mount prefix</dt>
-              <dd>{{ selectedApplication.mountPath }}</dd>
-            </template>
-            <template v-if="selectedApplication.handler">
-              <dt>Handler reference</dt>
-              <dd>{{ selectedApplication.handler }}</dd>
-            </template>
-            <template v-if="selectedApplication.container">
-              <dt>Registration scope</dt>
-              <dd>{{ selectedApplication.container }}</dd>
-            </template>
-            <template v-if="selectedApplication.order !== undefined">
-              <dt>Registration order</dt>
-              <dd>{{ selectedApplication.order }}</dd>
-            </template>
-            <dt>Source</dt>
-            <dd>{{ selectedApplication.relativeSourcePath }}</dd>
-            <dt>Location</dt>
-            <dd>
-              {{ selectedApplication.sourceLocation.startLine }}:{{
-                selectedApplication.sourceLocation.startColumn
-              }}
-            </dd>
-            <dt>Revision</dt>
-            <dd :title="selectedApplication.sourceRevision">
-              {{ selectedApplication.sourceRevision.slice(0, 12) }}…
-            </dd>
-            <dt>Why was this detected?</dt>
-            <dd>{{ selectedApplication.detectionReason }}</dd>
-            <dt>Meaning</dt>
-            <dd>{{ applicationDetectionExplanation(selectedApplication.detectionReason) }}</dd>
-            <dt>Limitations</dt>
-            <dd>{{ selectedApplication.limitations.join(' ') }}</dd>
-          </dl>
-          <p class="inspector-note">
-            Static evidence only. Runtime execution and endpoint reachability are not established.
-          </p>
-        </template>
-        <template v-else-if="selectedProject && selectedStructure && selectedSymbol">
-          <p>
-            <strong>{{ selectedProject.name }}</strong>
-          </p>
-          <p class="inspector-status">Syntax-only symbol evidence</p>
-          <dl class="observation-details">
-            <dt>Name</dt>
-            <dd>{{ selectedSymbol.name }}</dd>
-            <dt>Kind</dt>
-            <dd>{{ selectedSymbol.kind }}</dd>
-            <dt>Relative source path</dt>
-            <dd>{{ selectedSymbol.relativePath }}</dd>
-            <dt>Start</dt>
-            <dd>{{ selectedSymbol.span.startLine }}:{{ selectedSymbol.span.startColumn }}</dd>
-            <dt>End</dt>
-            <dd>{{ selectedSymbol.span.endLine }}:{{ selectedSymbol.span.endColumn }}</dd>
-            <dt>Parser</dt>
-            <dd>{{ selectedSymbol.parserVersion }}</dd>
-            <dt>Snapshot</dt>
-            <dd>{{ selectedSymbol.snapshotId }}</dd>
-            <dt>Access</dt>
-            <dd>Read-only · source content not exposed</dd>
-          </dl>
-          <section class="symbol-explanation">
-            <h3>What this declaration does — syntax evidence</h3>
-            <p>{{ symbolExplanation(selectedSymbol) }}</p>
-            <p class="inspector-note">
-              Syntax facts do not establish runtime behavior, business purpose or external effects.
+      <aside class="inspector" :class="{ collapsed: inspectorCollapsed }" aria-label="Inspector">
+        <button
+          type="button"
+          class="inspector-toggle"
+          :aria-expanded="!inspectorCollapsed"
+          aria-controls="inspector-content"
+          @click="inspectorCollapsed = !inspectorCollapsed"
+        >
+          <span aria-hidden="true">{{ inspectorCollapsed ? '›' : '‹' }}</span>
+          <span v-if="!inspectorCollapsed">Inspector</span>
+          <span v-else class="sr-only">Expand Inspector</span>
+        </button>
+        <div v-show="!inspectorCollapsed" id="inspector-content">
+          <template v-if="selectedProject && selectedObservation">
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
             </p>
-          </section>
-        </template>
-        <template v-else-if="selectedProject && selectedStructure && selectedStructureEntry">
-          <p>
-            <strong>{{ selectedProject.name }}</strong>
+            <p class="inspector-status">
+              {{ selectedObservation.status }} · {{ selectedObservation.completedAt }}
+            </p>
+            <dl class="observation-details">
+              <dt>Files</dt>
+              <dd>{{ selectedObservation.fileCount }}</dd>
+              <dt>Directories</dt>
+              <dd>{{ selectedObservation.directoryCount }}</dd>
+              <dt>Languages</dt>
+              <dd>{{ selectedObservation.languageHints.join(', ') || 'Unknown' }}</dd>
+              <dt>Declared frameworks</dt>
+              <dd>{{ selectedObservation.declaredFrameworks.join(', ') || 'None detected' }}</dd>
+              <dt>Manifests</dt>
+              <dd>
+                {{
+                  selectedObservation.manifests.map((manifest) => manifest.path).join(', ') ||
+                  'None detected'
+                }}
+              </dd>
+              <dt>Git marker</dt>
+              <dd>{{ selectedObservation.gitMarkerPresent ? 'Observed' : 'Not observed' }}</dd>
+              <dt>Depth limit</dt>
+              <dd>{{ selectedObservation.limits.maxDepth }}</dd>
+            </dl>
+            <p v-if="selectedObservation.limitReached" class="inspector-note">
+              Limit: {{ selectedObservation.limitReached }}. Results are partial.
+            </p>
+            <section v-if="selectedObservation.adapterEvidence.length" class="adapter-evidence">
+              <h3>Adapter evidence</h3>
+              <ul>
+                <li
+                  v-for="entry in selectedObservation.adapterEvidence"
+                  :key="`${entry.kind}:${entry.value}:${entry.evidencePath}`"
+                >
+                  <strong>{{ entry.value }}</strong> · {{ entry.status }} · {{ entry.evidencePath }}
+                </li>
+              </ul>
+            </section>
+          </template>
+          <template v-else-if="selectedProject && selectedStructure && selectedDependency">
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
+            </p>
+            <p class="inspector-status">Static dependency evidence</p>
+            <dl class="observation-details">
+              <dt>Relationship</dt>
+              <dd>{{ selectedDependency.relationshipType }}</dd>
+              <dt>Source</dt>
+              <dd>{{ selectedDependency.relativeSourcePath }}</dd>
+              <dt>Target</dt>
+              <dd>
+                {{ selectedDependency.resolvedTarget ?? selectedDependency.dependencyTarget }}
+              </dd>
+              <dt>Status</dt>
+              <dd>{{ selectedDependency.resolutionStatus }}</dd>
+              <dt>Location</dt>
+              <dd>
+                {{ selectedDependency.sourceLocation.startLine }}:{{
+                  selectedDependency.sourceLocation.startColumn
+                }}
+              </dd>
+              <dt>Revision</dt>
+              <dd>{{ selectedDependency.sourceRevision }}</dd>
+              <dt>Reason</dt>
+              <dd>{{ selectedDependency.detectionReason }}</dd>
+              <dt>Access</dt>
+              <dd>Read-only · source content not exposed</dd>
+            </dl>
+          </template>
+          <template v-else-if="selectedProject && selectedStructure && selectedDataBoundary">
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
+            </p>
+            <p class="inspector-status">
+              {{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }} ·
+              {{ observationLabel(selectedDataBoundary.observation) }}
+            </p>
+            <dl class="observation-details">
+              <dt>Evidence kind</dt>
+              <dd>{{ dataBoundaryKindLabel(selectedDataBoundary.evidenceKind) }}</dd>
+              <dt v-if="selectedDataBoundary.name">Name</dt>
+              <dd v-if="selectedDataBoundary.name">{{ selectedDataBoundary.name }}</dd>
+              <dt v-if="selectedDataBoundary.schemaName">Schema</dt>
+              <dd v-if="selectedDataBoundary.schemaName">{{ selectedDataBoundary.schemaName }}</dd>
+              <dt v-if="selectedDataBoundary.fieldPath">Reference field</dt>
+              <dd v-if="selectedDataBoundary.fieldPath">{{ selectedDataBoundary.fieldPath }}</dd>
+              <dt v-if="selectedDataBoundary.sourceModel">Source model</dt>
+              <dd v-if="selectedDataBoundary.sourceModel">
+                {{ selectedDataBoundary.sourceModel }}
+              </dd>
+              <dt v-if="selectedDataBoundary.target">Target model</dt>
+              <dd v-if="selectedDataBoundary.target">{{ selectedDataBoundary.target }}</dd>
+              <dt v-if="selectedDataBoundary.resolutionStatus">Resolution</dt>
+              <dd v-if="selectedDataBoundary.resolutionStatus">
+                {{ selectedDataBoundary.resolutionStatus }}
+              </dd>
+              <dt v-if="selectedDataBoundary.operation">Operation</dt>
+              <dd v-if="selectedDataBoundary.operation">{{ selectedDataBoundary.operation }}</dd>
+              <dt v-if="selectedDataBoundary.classification">Classification</dt>
+              <dd v-if="selectedDataBoundary.classification">
+                {{ selectedDataBoundary.classification }}
+              </dd>
+              <dt v-if="selectedDataBoundary.enclosingFunction">Enclosing function</dt>
+              <dd v-if="selectedDataBoundary.enclosingFunction">
+                {{ selectedDataBoundary.enclosingFunction }}
+              </dd>
+              <dt>Source</dt>
+              <dd>{{ selectedDataBoundary.relativeSourcePath }}</dd>
+              <dt>Location</dt>
+              <dd>
+                {{ selectedDataBoundary.sourceLocation.startLine }}:{{
+                  selectedDataBoundary.sourceLocation.startColumn
+                }}
+              </dd>
+              <dt>Why was this detected?</dt>
+              <dd>{{ selectedDataBoundary.detectionReason }}</dd>
+              <dt>Meaning</dt>
+              <dd>{{ dataBoundaryDetectionExplanation(selectedDataBoundary.detectionReason) }}</dd>
+              <dt>Access</dt>
+              <dd>Read-only · raw source and sensitive values are not exposed</dd>
+              <dt>Limitations</dt>
+              <dd>{{ selectedDataBoundary.limitations.join(' ') }}</dd>
+            </dl>
+          </template>
+          <template
+            v-else-if="selectedProject && selectedStructure && selectedConfigurationEvidence"
+          >
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
+            </p>
+            <p class="inspector-status">
+              {{ configurationEvidenceCategory(selectedConfigurationEvidence) }} ·
+              {{ configurationEvidenceObservation(selectedConfigurationEvidence) }}
+            </p>
+            <dl class="observation-details">
+              <dt>Candidate</dt>
+              <dd>{{ configurationEvidenceLabel(selectedConfigurationEvidence) }}</dd>
+              <dt v-if="'referenceKind' in selectedConfigurationEvidence">Diagnostic kind</dt>
+              <dd v-if="'referenceKind' in selectedConfigurationEvidence">
+                {{ selectedConfigurationEvidence.referenceKind }} ·
+                {{ selectedConfigurationEvidence.accessPattern ?? '—' }}
+              </dd>
+              <dt v-if="'ruleKind' in selectedConfigurationEvidence">Diagnostic kind</dt>
+              <dd v-if="'ruleKind' in selectedConfigurationEvidence">
+                {{ selectedConfigurationEvidence.ruleKind }} ·
+                {{ selectedConfigurationEvidence.conditionCategory }}
+              </dd>
+              <dt v-if="'classification' in selectedConfigurationEvidence">Classification</dt>
+              <dd v-if="'classification' in selectedConfigurationEvidence">
+                {{ selectedConfigurationEvidence.classification || 'Not established' }}
+              </dd>
+              <dt v-if="'explanation' in selectedConfigurationEvidence">Explanation</dt>
+              <dd v-if="'explanation' in selectedConfigurationEvidence">
+                {{ selectedConfigurationEvidence.explanation }}
+              </dd>
+              <dt v-if="'enclosingFunction' in selectedConfigurationEvidence">
+                Enclosing function
+              </dt>
+              <dd v-if="'enclosingFunction' in selectedConfigurationEvidence">
+                {{ selectedConfigurationEvidence.enclosingFunction || '—' }}
+              </dd>
+              <dt v-if="'dependencyKind' in selectedConfigurationEvidence">Diagnostic kind</dt>
+              <dd v-if="'dependencyKind' in selectedConfigurationEvidence">
+                {{ selectedConfigurationEvidence.dependencyKind }} · Not runtime verified
+              </dd>
+              <dt>Source</dt>
+              <dd>{{ selectedConfigurationEvidence.relativeSourcePath }}</dd>
+              <dt>Location</dt>
+              <dd>
+                {{ selectedConfigurationEvidence.sourceLocation.startLine }}:{{
+                  selectedConfigurationEvidence.sourceLocation.startColumn
+                }}
+              </dd>
+              <dt>Why was this detected?</dt>
+              <dd>{{ selectedConfigurationEvidence.detectionReason }}</dd>
+              <dt>Revision</dt>
+              <dd :title="selectedConfigurationEvidence.sourceRevision">
+                {{ selectedConfigurationEvidence.sourceRevision.slice(0, 12) }}…
+              </dd>
+              <dt>Access</dt>
+              <dd>Read-only · values, raw source and runtime effects are not exposed</dd>
+              <dt>Limitations</dt>
+              <dd>{{ selectedConfigurationEvidence.limitations.join(' ') }}</dd>
+            </dl>
+          </template>
+          <template v-else-if="selectedProject && selectedStructure && selectedApplication">
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
+            </p>
+            <p class="inspector-status">
+              {{ selectedApplication.kind }} ·
+              {{ observationLabel(selectedApplication.observation) }}
+            </p>
+            <dl class="observation-details">
+              <dt>Kind</dt>
+              <dd>{{ selectedApplication.kind }}</dd>
+              <dt>Function / name</dt>
+              <dd>{{ applicationName(selectedApplication) }}</dd>
+              <template v-if="selectedApplication.method">
+                <dt>HTTP method</dt>
+                <dd>{{ selectedApplication.method }}</dd>
+              </template>
+              <template v-if="selectedApplication.declaredPath">
+                <dt>Declared route</dt>
+                <dd>{{ selectedApplication.declaredPath }}</dd>
+              </template>
+              <template v-if="selectedApplication.composedPath">
+                <dt>Composed route</dt>
+                <dd>{{ selectedApplication.composedPath }}</dd>
+              </template>
+              <template v-if="selectedApplication.mountPath">
+                <dt>Mount prefix</dt>
+                <dd>{{ selectedApplication.mountPath }}</dd>
+              </template>
+              <template v-if="selectedApplication.handler">
+                <dt>Handler reference</dt>
+                <dd>{{ selectedApplication.handler }}</dd>
+              </template>
+              <template v-if="selectedApplication.container">
+                <dt>Registration scope</dt>
+                <dd>{{ selectedApplication.container }}</dd>
+              </template>
+              <template v-if="selectedApplication.order !== undefined">
+                <dt>Registration order</dt>
+                <dd>{{ selectedApplication.order }}</dd>
+              </template>
+              <dt>Source</dt>
+              <dd>{{ selectedApplication.relativeSourcePath }}</dd>
+              <dt>Location</dt>
+              <dd>
+                {{ selectedApplication.sourceLocation.startLine }}:{{
+                  selectedApplication.sourceLocation.startColumn
+                }}
+              </dd>
+              <dt>Revision</dt>
+              <dd :title="selectedApplication.sourceRevision">
+                {{ selectedApplication.sourceRevision.slice(0, 12) }}…
+              </dd>
+              <dt>Why was this detected?</dt>
+              <dd>{{ selectedApplication.detectionReason }}</dd>
+              <dt>Meaning</dt>
+              <dd>{{ applicationDetectionExplanation(selectedApplication.detectionReason) }}</dd>
+              <dt>Limitations</dt>
+              <dd>{{ selectedApplication.limitations.join(' ') }}</dd>
+            </dl>
+            <p class="inspector-note">
+              Static evidence only. Runtime execution and endpoint reachability are not established.
+            </p>
+          </template>
+          <template v-else-if="selectedProject && selectedStructure && selectedSymbol">
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
+            </p>
+            <p class="inspector-status">Syntax-only symbol evidence</p>
+            <dl class="observation-details">
+              <dt>Name</dt>
+              <dd>{{ selectedSymbol.name }}</dd>
+              <dt>Kind</dt>
+              <dd>{{ selectedSymbol.kind }}</dd>
+              <dt>Relative source path</dt>
+              <dd>{{ selectedSymbol.relativePath }}</dd>
+              <dt>Start</dt>
+              <dd>{{ selectedSymbol.span.startLine }}:{{ selectedSymbol.span.startColumn }}</dd>
+              <dt>End</dt>
+              <dd>{{ selectedSymbol.span.endLine }}:{{ selectedSymbol.span.endColumn }}</dd>
+              <dt>Parser</dt>
+              <dd>{{ selectedSymbol.parserVersion }}</dd>
+              <dt>Snapshot</dt>
+              <dd>{{ selectedSymbol.snapshotId }}</dd>
+              <dt>Access</dt>
+              <dd>Read-only · source content not exposed</dd>
+            </dl>
+            <section class="symbol-explanation">
+              <h3>What this declaration does — syntax evidence</h3>
+              <p>{{ symbolExplanation(selectedSymbol) }}</p>
+              <p class="inspector-note">
+                Syntax facts do not establish runtime behavior, business purpose or external
+                effects.
+              </p>
+            </section>
+          </template>
+          <template v-else-if="selectedProject && selectedStructure && selectedStructureEntry">
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
+            </p>
+            <p class="inspector-status">{{ selectedStructure.status }} · metadata-only evidence</p>
+            <dl class="observation-details">
+              <dt>Name</dt>
+              <dd>{{ structureBasename(selectedStructureEntry.relativePath) }}</dd>
+              <dt>Type</dt>
+              <dd>{{ selectedStructureEntry.kind === 'DIRECTORY' ? 'Directory' : 'File' }}</dd>
+              <dt>Relative path</dt>
+              <dd>{{ selectedStructureEntry.relativePath || selectedProject.name }}</dd>
+              <dt>Extension</dt>
+              <dd>{{ selectedStructureEntry.extension || 'Not applicable' }}</dd>
+              <dt>Provenance</dt>
+              <dd>Observed metadata · no source content read</dd>
+              <dt>Access</dt>
+              <dd>Read-only</dd>
+            </dl>
+          </template>
+          <template v-else-if="selectedProject && selectedStructure">
+            <p>
+              <strong>{{ selectedProject.name }}</strong>
+            </p>
+            <p class="inspector-status">
+              {{ selectedStructure.status }} · select an entry for metadata
+            </p>
+            <p class="inspector-note">
+              Absolute project paths and source contents are not exposed.
+            </p>
+          </template>
+          <p v-else>
+            Nothing selected. Choose Observe or Structure on an active project to inspect bounded
+            evidence.
           </p>
-          <p class="inspector-status">{{ selectedStructure.status }} · metadata-only evidence</p>
-          <dl class="observation-details">
-            <dt>Name</dt>
-            <dd>{{ structureBasename(selectedStructureEntry.relativePath) }}</dd>
-            <dt>Type</dt>
-            <dd>{{ selectedStructureEntry.kind === 'DIRECTORY' ? 'Directory' : 'File' }}</dd>
-            <dt>Relative path</dt>
-            <dd>{{ selectedStructureEntry.relativePath || selectedProject.name }}</dd>
-            <dt>Extension</dt>
-            <dd>{{ selectedStructureEntry.extension || 'Not applicable' }}</dd>
-            <dt>Provenance</dt>
-            <dd>Observed metadata · no source content read</dd>
-            <dt>Access</dt>
-            <dd>Read-only</dd>
-          </dl>
-        </template>
-        <template v-else-if="selectedProject && selectedStructure">
-          <p>
-            <strong>{{ selectedProject.name }}</strong>
-          </p>
-          <p class="inspector-status">
-            {{ selectedStructure.status }} · select an entry for metadata
-          </p>
-          <p class="inspector-note">Absolute project paths and source contents are not exposed.</p>
-        </template>
-        <p v-else>
-          Nothing selected. Choose Observe or Structure on an active project to inspect bounded
-          evidence.
-        </p>
+        </div>
       </aside>
     </div>
     <section class="integration-status" aria-label="Integration status">
@@ -3146,11 +3644,17 @@ button {
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-columns: 220px 1fr 240px;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(220px, 280px);
   overflow: hidden;
 }
 .body.sidebar-collapsed {
-  grid-template-columns: 64px minmax(0, 1fr) 240px;
+  grid-template-columns: 64px minmax(0, 1fr) minmax(220px, 280px);
+}
+.body.inspector-collapsed {
+  grid-template-columns: 220px minmax(0, 1fr) 48px;
+}
+.body.sidebar-collapsed.inspector-collapsed {
+  grid-template-columns: 64px minmax(0, 1fr) 48px;
 }
 .sidebar,
 .inspector,
@@ -3401,37 +3905,62 @@ button {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto auto 40px minmax(0, 1fr);
-  gap: 6px;
+  grid-template-rows: auto auto 36px minmax(0, 1fr);
+  gap: 4px;
   overflow: hidden;
 }
 .structure-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 12px;
   min-width: 0;
-  padding: 0 4px 6px;
+  padding: 0 4px 4px;
   border-bottom: 1px solid var(--da-color-border);
 }
 .structure-header-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
 }
 .structure-header-copy .secondary-action {
-  margin-bottom: 10px;
+  margin: 0;
 }
 .structure-header h1 {
-  margin: 3px 0 4px;
-  font-size: 25px;
+  margin: 0;
+  font-size: 21px;
   line-height: 1.15;
 }
-.structure-subtitle {
-  margin: 0;
+.structure-header-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
   color: var(--da-color-text-secondary);
   font-size: 12px;
 }
-.structure-subtitle .project-status {
-  font-size: 12px;
+.structure-header-meta details {
+  position: relative;
+}
+.structure-header-meta summary {
+  color: var(--da-color-primary);
+  cursor: pointer;
+}
+.structure-header-meta details > span {
+  position: absolute;
+  z-index: 3;
+  top: 22px;
+  right: 0;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-secondary);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
 }
 .structure-header-actions {
   display: flex;
@@ -3464,14 +3993,18 @@ button {
 .structure-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 5px 14px;
   padding: 0 4px;
   color: var(--da-color-text-secondary);
-  font-size: 12px;
+  font-size: 11px;
 }
 .structure-summary strong {
   color: var(--da-color-text-primary);
   font-size: 14px;
+}
+.future-branch-slot {
+  color: var(--da-color-text-secondary);
+  font-style: italic;
 }
 .structure-tabs {
   display: flex;
@@ -3482,8 +4015,11 @@ button {
   align-items: stretch;
   flex-shrink: 0;
   border-bottom: 1px solid var(--da-color-border);
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .structure-tabs button {
+  flex: 0 0 auto;
   min-height: 36px;
   padding: 0 12px;
   border: 0;
@@ -3530,6 +4066,14 @@ button {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.structure-tab-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 0 0 8px;
+}
 .symbol-panel,
 .dependency-panel,
 .application-panel {
@@ -3540,7 +4084,7 @@ button {
   display: flex;
   flex-direction: column;
   margin: 0;
-  padding: 10px;
+  padding: 7px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-surface);
@@ -3590,9 +4134,10 @@ button {
 }
 .symbol-description,
 .symbol-summary {
-  margin: 6px 0 0;
+  margin: 3px 0 0;
   color: var(--da-color-text-secondary);
   font-size: 13px;
+  line-height: 1.2;
 }
 .symbol-summary {
   color: var(--da-color-text-primary);
@@ -3648,22 +4193,27 @@ button {
   outline-offset: 1px;
 }
 .symbol-table {
+  --evidence-grid: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .symbol-table-head,
 .symbol-row {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
+  grid-template-columns: var(--evidence-grid);
   column-gap: 10px;
 }
 .symbol-table-head {
-  flex: 0 0 32px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--da-color-surface);
+  flex: 0 0 27px;
   padding: 0 8px;
   border-bottom: 1px solid var(--da-color-border);
   color: var(--da-color-text-secondary);
@@ -3685,7 +4235,7 @@ button {
 .application-table-head,
 .application-panel .symbol-row {
   min-width: 760px;
-  grid-template-columns: 110px minmax(180px, 1fr) 90px minmax(180px, 1fr) minmax(150px, 1fr);
+  --evidence-grid: 110px minmax(180px, 1fr) 90px minmax(180px, 1fr) minmax(150px, 1fr);
 }
 .application-panel .symbol-cell {
   font-size: 14px;
@@ -3693,16 +4243,16 @@ button {
 .data-table-head,
 .data-panel .symbol-row {
   min-width: 680px;
-  grid-template-columns: 180px minmax(180px, 1fr) minmax(160px, 1fr) 100px;
+  --evidence-grid: 180px minmax(180px, 1fr) minmax(160px, 1fr) 100px;
 }
 .application-panel .symbol-name {
   font-size: 14px;
 }
 .symbol-row {
   width: 100%;
-  min-height: 34px;
+  min-height: 28px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 3px 8px;
   border: 1px solid transparent;
   border-radius: var(--da-radius-sm);
   background: transparent;
@@ -3741,7 +4291,8 @@ button {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 6px;
+  min-height: 27px;
+  margin-top: 3px;
   color: var(--da-color-text-secondary);
   font-size: 12px;
 }
@@ -4497,10 +5048,51 @@ button {
   font-size: 13px;
 }
 .inspector {
-  padding: 18px;
+  min-width: 0;
+  max-width: 420px;
+  padding: 12px;
   overflow: auto;
   border-left: 1px solid var(--da-color-border);
   border-right: 0;
+  resize: horizontal;
+}
+.inspector.collapsed {
+  width: 48px;
+  min-width: 48px;
+  padding: 8px;
+  overflow: hidden;
+}
+.inspector-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  margin-bottom: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.inspector.collapsed .inspector-toggle {
+  width: 32px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .inspector p {
   color: var(--da-color-text-secondary);
@@ -4527,6 +5119,10 @@ button {
   }
   .body.sidebar-collapsed {
     grid-template-columns: 64px minmax(0, 1fr) 200px;
+  }
+  .body.inspector-collapsed,
+  .body.sidebar-collapsed.inspector-collapsed {
+    grid-template-columns: 176px minmax(0, 1fr) 48px;
   }
   .workspace {
     padding: 18px 24px 10px;
