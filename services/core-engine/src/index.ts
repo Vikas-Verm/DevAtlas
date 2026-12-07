@@ -32,6 +32,10 @@ export type {
   ApplicationSyntaxKind,
   BoundarySyntaxEvidence,
   BoundarySyntaxKind,
+  ConfigurationSyntaxEvidence,
+  ConfigurationSyntaxKind,
+  BusinessRuleSyntaxEvidence,
+  BusinessRuleSyntaxKind,
 } from './parser-adapters.js';
 export {
   DEPENDENCY_ANALYSIS_SCHEMA_VERSION,
@@ -60,6 +64,18 @@ export {
   DATA_BOUNDARIES_ANALYSIS_SCHEMA_VERSION,
   DataBoundariesAnalysisService,
 } from './data-boundaries.js';
+export {
+  CONFIGURATION_RULES_ANALYSIS_SCHEMA_VERSION,
+  ConfigurationRulesAnalysisService,
+} from './configuration-rules-analysis.js';
+export type {
+  BusinessRuleEvidence,
+  ConfigurationEvidence,
+  ConfigurationRulesAnalysisAuthorization,
+  ConfigurationRulesAnalysisResult,
+  RuntimeDependencyEvidence,
+  RuntimeDependencyKind,
+} from './configuration-rules-analysis.js';
 export type {
   DataBoundariesAnalysisAuthorization,
   DataBoundariesAnalysisResult,

@@ -198,6 +198,65 @@ interface DataBoundariesAnalysisResult {
   diagnostics: string[];
   limitations: string[];
 }
+interface ConfigurationEvidence {
+  id: string;
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  referenceKind: string;
+  name: string;
+  accessPattern?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  detectionReason: string;
+  observation: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+interface BusinessRuleEvidence {
+  id: string;
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  ruleKind: string;
+  conditionCategory: string;
+  enclosingFunction?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  detectionReason: string;
+  explanation: string;
+  classification: 'OBSERVED' | 'INFERRED';
+  limitations: string[];
+}
+interface RuntimeDependencyEvidence {
+  id: string;
+  sourceEvidenceId: string;
+  projectId: string;
+  snapshotId: string;
+  sourceRevision: string;
+  relativeSourcePath: string;
+  dependencyKind: string;
+  evidenceKind: string;
+  name?: string;
+  target?: string;
+  operation?: string;
+  sourceLocation: { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  observation: 'OBSERVED' | 'INFERRED';
+  notRuntimeVerified: true;
+  detectionReason: string;
+  limitations: string[];
+}
+interface ConfigurationRulesAnalysisResult {
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+  configuration: ConfigurationEvidence[];
+  businessRules: BusinessRuleEvidence[];
+  runtimeDependencies: RuntimeDependencyEvidence[];
+  unsupportedPatterns: string[];
+  counts: Record<string, number>;
+  analyzedFileCount: number;
+  rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
+  diagnostics: string[];
+  limitations: string[];
+}
 
 const collapsed = ref(false);
 const metadata = ref<{
@@ -239,10 +298,13 @@ const selectedSymbol = ref<(SymbolEvidence & { relativePath: string }) | null>(n
 const selectedDependency = ref<DependencyRelationship | null>(null);
 const selectedApplication = ref<ApplicationEvidenceRow | null>(null);
 const selectedDataBoundary = ref<DataBoundaryEvidence | null>(null);
+const selectedConfigurationEvidence = ref<
+  ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence | null
+>(null);
 const inspectorGeneration = ref(0);
-const structureTab = ref<'structure' | 'symbols' | 'dependencies' | 'application' | 'data'>(
-  'structure',
-);
+const structureTab = ref<
+  'structure' | 'symbols' | 'dependencies' | 'application' | 'data' | 'configuration'
+>('structure');
 const symbolSearch = ref('');
 const symbolKindFilter = ref<'ALL' | 'FUNCTION' | 'CLASS' | 'METHOD'>('ALL');
 const symbolGroupByFile = ref(false);
@@ -265,6 +327,11 @@ const dataBoundariesAuthorizationId = ref<string | null>(null);
 const dataBoundariesSearch = ref('');
 const dataBoundariesKindFilter = ref('ALL');
 const isAnalyzingDataBoundaries = ref(false);
+const configurationRulesAnalysis = ref<ConfigurationRulesAnalysisResult | null>(null);
+const configurationRulesAuthorizationId = ref<string | null>(null);
+const configurationRulesSearch = ref('');
+const configurationRulesCategory = ref<'ALL' | 'CONFIGURATION' | 'RULES' | 'RUNTIME'>('ALL');
+const isAnalyzingConfigurationRules = ref(false);
 const terminology = TERMINOLOGY;
 const isObserving = ref(false);
 const activeModuleId = ref('01');
@@ -278,6 +345,7 @@ const symbolPage = ref(1);
 const dependencyPage = ref(1);
 const applicationPage = ref(1);
 const dataBoundariesPage = ref(1);
+const configurationPage = ref(1);
 const currentPage = ref(1);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
@@ -409,6 +477,20 @@ function dataBoundaryDisplayName(item: DataBoundaryEvidence): string {
     return `${source}.${field} → ${item.target ?? 'Unresolved target'}`;
   }
   return item.operation ?? item.name ?? item.target ?? '—';
+}
+function configurationEvidenceLabel(
+  item: ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence,
+): string {
+  if ('referenceKind' in item) return item.name;
+  if ('ruleKind' in item) return item.ruleKind;
+  return item.operation ?? item.name ?? item.target ?? item.dependencyKind;
+}
+function configurationEvidenceCategory(
+  item: ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence,
+): string {
+  if ('referenceKind' in item) return 'Configuration and environment';
+  if ('ruleKind' in item) return 'Business-rule candidate';
+  return 'Runtime dependency placeholder';
 }
 function observationLabel(observation: 'OBSERVED' | 'INFERRED'): string {
   return observation === 'OBSERVED' ? 'Detected in source' : 'Inferred from code patterns';
@@ -550,6 +632,38 @@ const visibleDataBoundaries = computed(() => {
     return categoryMatches && (!query || text.includes(query));
   });
 });
+const configurationRows = computed(() => {
+  const result = configurationRulesAnalysis.value;
+  if (!result) return [];
+  return [
+    ...result.configuration.map((item) => ({
+      ...item,
+      category: 'CONFIGURATION' as const,
+      label: item.name,
+    })),
+    ...result.businessRules.map((item) => ({
+      ...item,
+      category: 'RULES' as const,
+      label: item.ruleKind,
+    })),
+    ...result.runtimeDependencies.map((item) => ({
+      ...item,
+      category: 'RUNTIME' as const,
+      label: item.dependencyKind,
+    })),
+  ];
+});
+const visibleConfigurationRows = computed(() => {
+  const query = configurationRulesSearch.value.trim().toLocaleLowerCase();
+  return configurationRows.value.filter((row) => {
+    const categoryMatches =
+      configurationRulesCategory.value === 'ALL' ||
+      row.category === configurationRulesCategory.value;
+    const text =
+      `${row.label} ${row.relativeSourcePath} ${'name' in row ? row.name : ''} ${'explanation' in row ? row.explanation : ''}`.toLocaleLowerCase();
+    return categoryMatches && (!query || text.includes(query));
+  });
+});
 function pageItems<T>(items: T[], page: number): T[] {
   const size = evidencePageSize.value;
   const safePage = Math.max(1, Math.min(page, Math.max(1, Math.ceil(items.length / size))));
@@ -594,7 +708,7 @@ function selectGroupPage(path: string, page: number, count: number): void {
   resetEvidenceScroll();
 }
 function selectEvidencePage(
-  kind: 'symbols' | 'dependencies' | 'application' | 'data',
+  kind: 'symbols' | 'dependencies' | 'application' | 'data' | 'configuration',
   page: number,
 ): void {
   const count =
@@ -604,12 +718,15 @@ function selectEvidencePage(
         ? visibleDependencies.value.length
         : kind === 'application'
           ? visibleApplicationRows.value.length
-          : visibleDataBoundaries.value.length;
+          : kind === 'data'
+            ? visibleDataBoundaries.value.length
+            : visibleConfigurationRows.value.length;
   const next = Math.max(1, Math.min(page, totalEvidencePages(count)));
   if (kind === 'symbols') symbolPage.value = next;
   else if (kind === 'dependencies') dependencyPage.value = next;
   else if (kind === 'application') applicationPage.value = next;
-  else dataBoundariesPage.value = next;
+  else if (kind === 'data') dataBoundariesPage.value = next;
+  else configurationPage.value = next;
   resetEvidenceScroll();
 }
 watch(
@@ -625,6 +742,8 @@ watch(
     applicationSort,
     dataBoundariesSearch,
     dataBoundariesKindFilter,
+    configurationRulesSearch,
+    configurationRulesCategory,
     evidencePageSize,
   ],
   () => {
@@ -632,6 +751,7 @@ watch(
     dependencyPage.value = 1;
     applicationPage.value = 1;
     dataBoundariesPage.value = 1;
+    configurationPage.value = 1;
     symbolGroupPages.value = {};
     resetEvidenceScroll();
   },
@@ -700,6 +820,7 @@ function clearInspectorSelection(): void {
   selectedDependency.value = null;
   selectedApplication.value = null;
   selectedDataBoundary.value = null;
+  selectedConfigurationEvidence.value = null;
 }
 
 function resetAnalysisFilters(): void {
@@ -715,10 +836,13 @@ function resetAnalysisFilters(): void {
   applicationSort.value = 'SOURCE';
   dataBoundariesSearch.value = '';
   dataBoundariesKindFilter.value = 'ALL';
+  configurationRulesSearch.value = '';
+  configurationRulesCategory.value = 'ALL';
   symbolPage.value = 1;
   dependencyPage.value = 1;
   applicationPage.value = 1;
   dataBoundariesPage.value = 1;
+  configurationPage.value = 1;
   resetEvidenceScroll();
 }
 
@@ -784,6 +908,8 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
     applicationAnalysisAuthorizationId.value = null;
     dataBoundariesAnalysis.value = null;
     dataBoundariesAuthorizationId.value = null;
+    configurationRulesAnalysis.value = null;
+    configurationRulesAuthorizationId.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -906,6 +1032,8 @@ async function observeProject(project: ProjectSession): Promise<void> {
   applicationAnalysisAuthorizationId.value = null;
   dataBoundariesAnalysis.value = null;
   dataBoundariesAuthorizationId.value = null;
+  configurationRulesAnalysis.value = null;
+  configurationRulesAuthorizationId.value = null;
   isObserving.value = true;
   operationMessage.value = '';
   operationError.value = '';
@@ -954,6 +1082,8 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   applicationAnalysisAuthorizationId.value = null;
   dataBoundariesAnalysis.value = null;
   dataBoundariesAuthorizationId.value = null;
+  configurationRulesAnalysis.value = null;
+  configurationRulesAuthorizationId.value = null;
   operationMessage.value = '';
   operationError.value = '';
   try {
@@ -1373,6 +1503,97 @@ async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
   }
 }
 
+async function analyzeConfigurationRules(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (
+    !bridge ||
+    typeof bridge.authorizeConfigurationRules !== 'function' ||
+    typeof bridge.analyzeConfigurationRules !== 'function' ||
+    project.sessionState !== 'ACTIVE' ||
+    isAnalyzingConfigurationRules.value
+  ) {
+    operationMessage.value =
+      'Configuration and Rules analysis is unavailable in this desktop build.';
+    return;
+  }
+  const requestGeneration = invalidateInspectorContext();
+  resetAnalysisFilters();
+  isAnalyzingConfigurationRules.value = true;
+  operationError.value = '';
+  operationMessage.value = 'Requesting explicit configuration-and-rules authorization…';
+  try {
+    const authorized = (await bridge.authorizeConfigurationRules({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as {
+      status: string;
+      authorization?: {
+        authorizationId: string;
+        entryIds: string[];
+        snapshot: ProjectStructureSnapshot;
+      };
+      errors?: string[];
+    };
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    if (authorized.status !== 'AUTHORIZED' || !authorized.authorization) {
+      configurationRulesAnalysis.value = {
+        status: authorized.status === 'CANCELLED' ? 'CANCELLED' : 'BLOCKED',
+        configuration: [],
+        businessRules: [],
+        runtimeDependencies: [],
+        unsupportedPatterns: [],
+        counts: {},
+        analyzedFileCount: 0,
+        rejectedEntries: [],
+        diagnostics: authorized.errors ?? ['CONFIGURATION_RULES_ANALYSIS_UNAVAILABLE'],
+        limitations: ['Configuration and Rules analysis requires explicit source authorization.'],
+      };
+      operationMessage.value = 'Configuration and Rules analysis is unavailable for this project.';
+      return;
+    }
+    configurationRulesAuthorizationId.value = authorized.authorization.authorizationId;
+    selectedStructure.value = authorized.authorization.snapshot;
+    structureTab.value = 'configuration';
+    const result = (await bridge.analyzeConfigurationRules({
+      authorizationId: authorized.authorization.authorizationId,
+      entryIds: authorized.authorization.entryIds,
+    })) as ConfigurationRulesAnalysisResult;
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    configurationRulesAnalysis.value = result;
+    operationMessage.value = `Configuration and Rules evidence ${result.status.toLocaleLowerCase()}.`;
+  } catch (error) {
+    if (
+      requestGeneration !== inspectorGeneration.value ||
+      selectedProject.value?.projectId !== project.projectId
+    )
+      return;
+    configurationRulesAnalysis.value = {
+      status: 'FAILED',
+      configuration: [],
+      businessRules: [],
+      runtimeDependencies: [],
+      unsupportedPatterns: [],
+      counts: {},
+      analyzedFileCount: 0,
+      rejectedEntries: [],
+      diagnostics: [sanitizedFailureCode(error)],
+      limitations: [],
+    };
+    operationError.value = `Configuration and Rules analysis failed (${sanitizedFailureCode(error)}).`;
+  } finally {
+    isAnalyzingConfigurationRules.value = false;
+  }
+}
+
 function toggleStructurePath(relativePath: string): void {
   const next = new Set(expandedStructurePaths.value);
   if (next.has(relativePath)) next.delete(relativePath);
@@ -1469,6 +1690,20 @@ function selectDataBoundary(item: DataBoundaryEvidence): void {
   selectedDependency.value = null;
 }
 
+function selectConfigurationEvidence(
+  item: ConfigurationEvidence | BusinessRuleEvidence | RuntimeDependencyEvidence,
+): void {
+  if (!evidenceMatchesCurrentContext(item, 'configuration')) {
+    clearInspectorSelection();
+    return;
+  }
+  selectedConfigurationEvidence.value = item;
+  selectedApplication.value = null;
+  selectedDataBoundary.value = null;
+  selectedSymbol.value = null;
+  selectedDependency.value = null;
+}
+
 function expandAllStructure(): void {
   expandedStructurePaths.value = new Set(
     (selectedStructure.value?.entries ?? [])
@@ -1492,6 +1727,8 @@ function backToWorkspace(): void {
   applicationAnalysisAuthorizationId.value = null;
   dataBoundariesAnalysis.value = null;
   dataBoundariesAuthorizationId.value = null;
+  configurationRulesAnalysis.value = null;
+  configurationRulesAuthorizationId.value = null;
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -1717,6 +1954,16 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >
                   {{ isAnalyzingDataBoundaries ? 'Analyzing…' : 'Analyze data & boundaries' }}
                 </button>
+                <button
+                  type="button"
+                  class="secondary-action"
+                  :disabled="isAnalyzingConfigurationRules"
+                  @click="analyzeConfigurationRules(selectedProject)"
+                >
+                  {{
+                    isAnalyzingConfigurationRules ? 'Analyzing…' : 'Analyze configuration & rules'
+                  }}
+                </button>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -1793,6 +2040,20 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 @click="setStructureTab('data')"
               >
                 Data &amp; Boundaries
+              </button>
+              <button
+                v-if="
+                  configurationRulesAnalysis ||
+                  configurationRulesAuthorizationId ||
+                  isAnalyzingConfigurationRules
+                "
+                type="button"
+                role="tab"
+                :aria-selected="structureTab === 'configuration'"
+                :class="{ active: structureTab === 'configuration' }"
+                @click="setStructureTab('configuration')"
+              >
+                Configuration &amp; Rules
               </button>
             </div>
             <div
@@ -2323,6 +2584,155 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   <p v-else class="inspector-note">No application evidence loaded.</p>
                 </section>
                 <section
+                  v-else-if="structureTab === 'configuration'"
+                  class="symbol-panel application-panel data-panel"
+                  aria-label="Configuration and rules explorer"
+                >
+                  <div class="symbol-panel-header">
+                    <div>
+                      <strong>Configuration &amp; Rules</strong>
+                      <span v-if="configurationRulesAnalysis">
+                        · {{ configurationRulesAnalysis.status }}</span
+                      >
+                      <span v-else> · explicit source-analysis authorization required</span>
+                    </div>
+                    <div class="symbol-filters">
+                      <input
+                        v-model="configurationRulesSearch"
+                        aria-label="Search configuration and rules evidence"
+                        placeholder="Search evidence"
+                      />
+                      <select
+                        v-model="configurationRulesCategory"
+                        aria-label="Filter configuration and rules category"
+                      >
+                        <option value="ALL">All categories</option>
+                        <option value="CONFIGURATION">Configuration and environment</option>
+                        <option value="RULES">Business-rule candidates</option>
+                        <option value="RUNTIME">Runtime dependencies</option>
+                      </select>
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        @click="
+                          configurationRulesSearch = '';
+                          configurationRulesCategory = 'ALL';
+                        "
+                      >
+                        Clear filters
+                      </button>
+                      <button
+                        type="button"
+                        class="primary-action"
+                        :disabled="isAnalyzingConfigurationRules"
+                        @click="analyzeConfigurationRules(selectedProject)"
+                      >
+                        {{ isAnalyzingConfigurationRules ? 'Analyzing…' : 'Reanalyze' }}
+                      </button>
+                    </div>
+                  </div>
+                  <p class="symbol-description">
+                    Static references and bounded rule candidates only. Values, business meaning and
+                    runtime execution are not established.
+                  </p>
+                  <p v-if="configurationRulesAnalysis" class="symbol-summary">
+                    {{ configurationRulesAnalysis.counts.environmentReferences ?? 0 }} environment
+                    references ·
+                    {{ configurationRulesAnalysis.counts.configurationDeclarations ?? 0 }}
+                    configuration declarations ·
+                    {{ configurationRulesAnalysis.counts.businessRuleCandidates ?? 0 }} rule
+                    candidates ·
+                    {{ configurationRulesAnalysis.counts.runtimeDependencyPlaceholders ?? 0 }}
+                    runtime placeholders
+                  </p>
+                  <p
+                    v-if="configurationRulesAnalysis?.unsupportedPatterns.length"
+                    class="inspector-note"
+                  >
+                    Unsupported patterns:
+                    {{ configurationRulesAnalysis.unsupportedPatterns.join(', ') }}
+                  </p>
+                  <p v-if="isAnalyzingConfigurationRules" class="inspector-note" role="status">
+                    Acquiring authorized source bytes and classifying bounded configuration and rule
+                    syntax…
+                  </p>
+                  <p v-if="configurationRulesAnalysis?.diagnostics.length" class="inspector-note">
+                    {{ configurationRulesAnalysis.diagnostics.join(', ') }}
+                  </p>
+                  <div
+                    v-if="configurationRulesAnalysis"
+                    class="symbol-table"
+                    role="table"
+                    aria-label="Configuration and rules evidence"
+                  >
+                    <div class="symbol-table-head application-table-head" role="row">
+                      <span role="columnheader">Category</span>
+                      <span role="columnheader">Candidate</span>
+                      <span role="columnheader">Observation</span>
+                      <span role="columnheader">Source</span>
+                    </div>
+                    <div class="symbol-list">
+                      <button
+                        v-for="row in pageItems(visibleConfigurationRows, configurationPage)"
+                        :key="row.id"
+                        type="button"
+                        class="symbol-row"
+                        :class="{ selected: selectedConfigurationEvidence?.id === row.id }"
+                        :title="`${row.label} · ${row.relativeSourcePath}`"
+                        @click="selectConfigurationEvidence(row)"
+                      >
+                        <span class="symbol-cell">{{ row.category }}</span>
+                        <strong class="symbol-cell symbol-name">{{ row.label }}</strong>
+                        <span class="symbol-cell">{{ row.observation }}</span>
+                        <span class="symbol-cell symbol-file">{{ row.relativeSourcePath }}</span>
+                      </button>
+                      <p v-if="!visibleConfigurationRows.length" class="inspector-note">
+                        No matching configuration, rule or runtime-dependency evidence.
+                      </p>
+                    </div>
+                    <p class="symbol-match-count" role="status">
+                      {{ evidenceRangeLabel(visibleConfigurationRows.length, configurationPage) }} ·
+                      {{ configurationRows.length }} total analyzed evidence items
+                    </p>
+                    <div
+                      class="evidence-pagination"
+                      aria-label="Configuration and rules pagination"
+                    >
+                      <label
+                        >Rows
+                        <select v-model.number="evidencePageSize">
+                          <option :value="25">25</option>
+                          <option :value="50">50</option>
+                          <option :value="100">100</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="configurationPage <= 1"
+                        @click="selectEvidencePage('configuration', configurationPage - 1)"
+                      >
+                        Previous
+                      </button>
+                      <span
+                        >Page {{ configurationPage }} of
+                        {{ totalEvidencePages(visibleConfigurationRows.length) }}</span
+                      >
+                      <button
+                        type="button"
+                        class="secondary-action"
+                        :disabled="
+                          configurationPage >= totalEvidencePages(visibleConfigurationRows.length)
+                        "
+                        @click="selectEvidencePage('configuration', configurationPage + 1)"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                  <p v-else class="inspector-note">No configuration and rules evidence loaded.</p>
+                </section>
+                <section
                   v-else-if="structureTab === 'data'"
                   class="symbol-panel application-panel data-panel"
                   aria-label="Data and boundaries explorer"
@@ -2847,6 +3257,37 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <dd>Read-only · raw source and sensitive values are not exposed</dd>
             <dt>Limitations</dt>
             <dd>{{ selectedDataBoundary.limitations.join(' ') }}</dd>
+          </dl>
+        </template>
+        <template v-else-if="selectedProject && selectedStructure && selectedConfigurationEvidence">
+          <p>
+            <strong>{{ selectedProject.name }}</strong>
+          </p>
+          <p class="inspector-status">
+            {{ configurationEvidenceCategory(selectedConfigurationEvidence) }} ·
+            {{ selectedConfigurationEvidence.observation }}
+          </p>
+          <dl class="observation-details">
+            <dt>Candidate</dt>
+            <dd>{{ configurationEvidenceLabel(selectedConfigurationEvidence) }}</dd>
+            <dt>Source</dt>
+            <dd>{{ selectedConfigurationEvidence.relativeSourcePath }}</dd>
+            <dt>Location</dt>
+            <dd>
+              {{ selectedConfigurationEvidence.sourceLocation.startLine }}:{{
+                selectedConfigurationEvidence.sourceLocation.startColumn
+              }}
+            </dd>
+            <dt>Why was this detected?</dt>
+            <dd>{{ selectedConfigurationEvidence.detectionReason }}</dd>
+            <dt>Revision</dt>
+            <dd :title="selectedConfigurationEvidence.sourceRevision">
+              {{ selectedConfigurationEvidence.sourceRevision.slice(0, 12) }}…
+            </dd>
+            <dt>Access</dt>
+            <dd>Read-only · values, raw source and runtime effects are not exposed</dd>
+            <dt>Limitations</dt>
+            <dd>{{ selectedConfigurationEvidence.limitations.join(' ') }}</dd>
           </dl>
         </template>
         <template v-else-if="selectedProject && selectedStructure && selectedApplication">

@@ -72,4 +72,30 @@ describe('scoped Inspector evidence selection', () => {
       ),
     ).toBe(true);
   });
+
+  it('scopes configuration and rules evidence to the active project and snapshot', () => {
+    expect(
+      isInspectorEvidenceCompatible(
+        {
+          id: 'env-port',
+          projectId: 'project-b',
+          snapshotId: 'snapshot-b',
+          sourceRevision: 'revision-b',
+        },
+        { projectId: 'project-b', snapshotId: 'snapshot-b', analysisKind: 'configuration' },
+        'configuration',
+      ),
+    ).toBe(true);
+    expect(
+      isInspectorEvidenceCompatible(
+        {
+          id: 'other-project-rule',
+          projectId: 'project-a',
+          snapshotId: 'snapshot-a',
+        },
+        { projectId: 'project-b', snapshotId: 'snapshot-b', analysisKind: 'configuration' },
+        'configuration',
+      ),
+    ).toBe(false);
+  });
 });

@@ -1,5 +1,5 @@
 export type InspectorAnalysisKind =
-  'structure' | 'symbols' | 'dependencies' | 'application' | 'data';
+  'structure' | 'symbols' | 'dependencies' | 'application' | 'data' | 'configuration';
 
 export interface InspectorContext {
   projectId: string;

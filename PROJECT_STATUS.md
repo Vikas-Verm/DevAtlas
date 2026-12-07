@@ -166,3 +166,13 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   delayed-result Electron scenarios; do not merge into `dev` or start Task #021.
 - Implementation commit and remote SHA at code push: `bbc5a94dc340ddf9ca84b7daff4f91517cdb25d3`;
   this follow-up is documentation-only. GitHub CI was not observed.
+
+### DEVATLAS-021 — Configuration and learned rules (2026-12-07)
+
+- Gate: Task #020 is merged into `origin/dev` at `1f341619a87e5f5536d21a3ce9d7459b52539ba6`; branch created from that refreshed merge.
+- Scope: feature IDs 2.21–2.23; configuration references/declarations, bounded rule candidates and static runtime-dependency placeholders.
+- Implementation: parser facts, authorized core analysis, trusted IPC/preload bridge, Configuration & Rules tab, filters, pagination and Inspector lifecycle.
+- Security: no environment values, secret files, raw literals, project execution, runtime tracing, database/network calls or new filesystem capabilities; existing source authorization and budgets reused.
+- Evidence: focused core 69 tests, desktop 20 tests, actual Electron counts 3/1/3/6, search/category filtering, reanalysis reset and second-project isolation verified.
+- Learning: `docs/learning/PHASE_2_021_CONFIGURATION_LEARNED_RULES.md`; feature-register rows 2.21–2.23 are `IMPLEMENTED_UNVERIFIED` pending owner acceptance.
+- Next: run the final full check/fresh-checkout verification, commit and push this feature branch; do not merge into `dev` or start Task #022.
