@@ -199,5 +199,5 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Files: `FEATURE_REGISTER.csv`, `scripts/validate_blueprint.py`, `tests/test_validate_blueprint.py`,
   `apps/desktop/src/renderer/App.vue`, `docs/TASK_021_COMPLETION_REPORT.md` and learning notes.
 - Final implementation SHA: `4142dfa1cf8eab281e30b16911822d74fb390dad`; remote branch tip:
-  `8ff665a1c3bd1a17fd4da7b0be2aac48a608bb37`.
+  `1a5219f7eecd0803711e887362867354bd38dfe1`.
 - Next: verify a fresh checkout; do not merge into `dev` or start Task #022.

@@ -173,5 +173,5 @@ unavailable in this environment.
 - GitHub CI status was not observable because GitHub CLI authentication was unavailable; no CI PASS
   is claimed. The final R1 implementation SHA is `4142dfa1cf8eab281e30b16911822d74fb390dad`;
   the current remote branch tip (documentation follow-up included) is
-  `8ff665a1c3bd1a17fd4da7b0be2aac48a608bb37`. Fresh committed-checkout verification follows this
+  `1a5219f7eecd0803711e887362867354bd38dfe1`. Fresh committed-checkout verification follows this
   pushed tip.
