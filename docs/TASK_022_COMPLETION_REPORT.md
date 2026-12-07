@@ -77,4 +77,5 @@ verification.
 - Fresh checkout `/private/tmp/DevAtlas-022-fresh` at that SHA was clean, installed with
   `pnpm install --frozen-lockfile`, and passed full `pnpm check` with 141 tests.
 - The feature branch was pushed to `origin/feature/DEVATLAS-022-incremental-knowledge-updates`.
+  Final remote tip after this report update is `ef9164663a1c766103b6d853dbb6f9b0ba5cd26d`.
   No merge into `dev` was performed and Task #023 was not started.
