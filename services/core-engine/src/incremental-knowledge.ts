@@ -58,6 +58,13 @@ export interface KnowledgeUpdateSummary {
   policy: string;
   diagnostics: string[];
   limitations: string[];
+  changeDetails: Array<{
+    relativePath: string;
+    classification:
+      'BASELINE' | 'ADDED' | 'CHANGED' | 'UNCHANGED' | 'CONFIRMED_REMOVED' | 'UNKNOWN_NOT_OBSERVED';
+    processing: 'REPARSED' | 'REUSED' | 'NOT_OBSERVED';
+    reason: string;
+  }>;
 }
 
 function filesByPath(analysis: SourceSymbolAnalysis): Map<string, CachedFile> {
@@ -117,6 +124,7 @@ export class IncrementalKnowledgeService {
         'Knowledge is session-scoped and is not restored after restart.',
         'Automatic monitoring is deferred; use the explicit authorized refresh action.',
       ],
+      changeDetails: [],
     };
   }
 
@@ -194,6 +202,51 @@ export class IncrementalKnowledgeService {
           previous?.files.has(path) && previous.files.get(path)?.sha256 !== file.sha256,
       ).length;
       const reparsedFiles = Math.max(0, resultFiles.size - reusedFiles);
+      const changeDetails: KnowledgeUpdateSummary['changeDetails'] = [];
+      for (const [path, file] of resultFiles) {
+        const prior = previous?.files.get(path);
+        changeDetails.push({
+          relativePath: path,
+          classification: !previous
+            ? 'BASELINE'
+            : !prior
+              ? 'ADDED'
+              : prior.sha256 === file.sha256
+                ? 'UNCHANGED'
+                : 'CHANGED',
+          processing: reusable?.get(path)?.sha256 === file.sha256 ? 'REUSED' : 'REPARSED',
+          reason: !previous
+            ? 'Initial bounded analysis established the baseline.'
+            : !prior
+              ? 'File is present in the current complete eligible set but not the previous cache.'
+              : prior.sha256 === file.sha256
+                ? 'Current authorized content digest matches the cached fact.'
+                : 'Current authorized content digest differs from the cached fact.',
+        });
+      }
+      if (previous && snapshot.status === 'COMPLETED') {
+        for (const path of previous.files.keys()) {
+          if (!resultFiles.has(path) && !current.has(path)) {
+            changeDetails.push({
+              relativePath: path,
+              classification: 'CONFIRMED_REMOVED',
+              processing: 'NOT_OBSERVED',
+              reason: 'Complete structure enumeration confirmed the file is absent.',
+            });
+          }
+        }
+      } else if (previous && snapshot.status !== 'COMPLETED') {
+        for (const path of previous.files.keys()) {
+          if (!resultFiles.has(path) && !current.has(path)) {
+            changeDetails.push({
+              relativePath: path,
+              classification: 'UNKNOWN_NOT_OBSERVED',
+              processing: 'NOT_OBSERVED',
+              reason: 'The structure scan was incomplete; absence was not established.',
+            });
+          }
+        }
+      }
       const summary: KnowledgeUpdateSummary = {
         ...base,
         state:
@@ -210,7 +263,7 @@ export class IncrementalKnowledgeService {
         changedFiles,
         confirmedRemovedFiles,
         unknownFiles,
-        invalidatedFacts: changedFiles + confirmedRemovedFiles + addedFiles,
+        invalidatedFacts: previous ? changedFiles + confirmedRemovedFiles + addedFiles : 0,
         publishedFiles:
           analysis.status === 'COMPLETED' ? resultFiles.size : (previous?.files.size ?? 0),
         cacheEntries:
@@ -222,6 +275,7 @@ export class IncrementalKnowledgeService {
             ? ['The structure scan was incomplete; deletions are unknown and were not published.']
             : []),
         ],
+        changeDetails: changeDetails.slice(0, MAX_CACHED_FILES),
       };
       if (analysis.status === 'COMPLETED' && snapshot.status === 'COMPLETED') {
         this.cache.set(key, {

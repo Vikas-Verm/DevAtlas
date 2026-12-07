@@ -44,6 +44,15 @@ package identity and a supported external dependency match; ambiguity and revoca
 No persistence migration, Git operation, network request, runtime instrumentation or graph/vector store is
 added.
 
+### Architecture Explorer Phase 3 clarification
+
+The mandatory One-click Architecture Explorer addendum is documentation-only during Task #022-R1. It maps
+exact existing Module 04 requirements to acceptance scenarios without changing IDs or statuses. A future
+Phase 3 plan must stage the connected-project entry, evidence projections, progressive drill-down,
+accessible table alternative, compatible before/after comparison and redacted filtered export. It must
+depend on validated Modules 01–03 evidence and keep Modules 09–11/15, Git, runtime and graph persistence
+separately gated. No Phase 3 implementation is authorized by this entry.
+
 ## Common requirements for each task
 
 Each task must name exact feature IDs from the catalogue and relevant learning material already present in `docs/learning/`, add typed contracts and deterministic tests, use synthetic projects, preserve read-only defaults, and record owner desktop acceptance. Resource budgets must be suitable for an 8 GiB Apple Silicon laptop: bounded depth/entries/bytes, incremental iteration, cancellation, concurrency caps and no unbounded `Promise.all`. Every evidence item must retain project scope, revision/source location where available, status and limitations.

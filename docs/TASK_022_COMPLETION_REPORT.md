@@ -79,3 +79,54 @@ verification.
 - The feature branch was pushed to `origin/feature/DEVATLAS-022-incremental-knowledge-updates`.
   Final remote tip after this report update is `ef9164663a1c766103b6d853dbb6f9b0ba5cd26d`.
   No merge into `dev` was performed and Task #023 was not started.
+
+## DEVATLAS-022-R1 — Shared workspace consistency and acceptance correction
+
+### Confirmed root causes and implementation
+
+- The shared registered workspace shell used `display: block` while the child `.structure-view` relied
+  on a height-constrained grid. Different content heights therefore caused excess blank space and made
+  Structure controls compete with the tab/content flow. The correction makes `.workspace.registered` a
+  one-row grid with `minmax(0, 1fr)`, bounded overflow and stretch sizing; `.structure-view` uses the
+  same constrained grid for every project and tab. No project-specific selector or spacer was added.
+- Knowledge summaries were aggregate-only and global in the renderer. The correction adds a bounded,
+  project-keyed `changeDetails` DTO and renderer disclosure. Each detail is produced by core evidence:
+  `BASELINE`, `ADDED`, `CHANGED`, `UNCHANGED`, `CONFIRMED_REMOVED` or `UNKNOWN_NOT_OBSERVED`, with
+  `REUSED`, `REPARSED` or `NOT_OBSERVED` processing and a reason. Initial baseline files no longer count
+  as invalidated facts; invalidation counts are only for a prior published cache. Project switching clears
+  the summary and cross-project disclosure, and refresh invalidates existing analysis views before the
+  new structure is shown.
+- Cross-project presentation now appears in Dependencies after trusted analysis. It displays the supported
+  package identity, source relative path, target project identity and both revision prefixes, with an
+  explicit static-only limitation. The core service suppresses ambiguous matches (rather than publishing
+  competing candidates) and filters inactive or revoked endpoints. No runtime communication is implied.
+
+### Documentation-only Architecture Explorer clarification
+
+Added exact per-requirement mappings and future acceptance gates in:
+
+- `MASTER_PRODUCT_BLUEPRINT.md`
+- `docs/MODULE_SPECIFICATIONS.md`
+- `docs/ENGINEERING_SPEC.md`
+- `docs/PHASE_0_3_TRACEABILITY.md`
+- `docs/PHASE_2_IMPLEMENTATION_PLAN.md`
+- `docs/PHASE_3_IMPLEMENTATION_PLAN.md`
+- `docs/adr/ADR-0048-architecture-explorer-documentation-boundary.md`
+
+Module 04 IDs remain planned. The clarification maps 4.01–4.04/4.09, 4.05–4.08/4.14/4.17,
+4.18–4.20, 4.21–4.22 and 4.24, while preserving 4.10, 4.12–4.16 and 4.23. It authorizes no graph
+visualizer, Neo4j, Git operation, runtime instrumentation or new technical scope.
+
+### R1 verification status
+
+- Focused post-change core tests: 72 passed, including baseline/reuse/reparse/removal detail assertions,
+  project-scoped invalidation semantics and ambiguous cross-project suppression; desktop tests: 20 passed.
+  Full validation and fresh-checkout
+  results are recorded after the R1 commit.
+- Electron attempts were repeated with the owner fixture root `/Users/apple/DevAtlas-Test/task022` kept
+  unchanged. The supported launcher failed with `Error: No available loopback port in 5173-5192` even
+  after the identified 5173 listener (PID 4409, a node process rooted in `apps/desktop`) was terminated.
+  No GUI PASS, screenshot or 1280×800/1440×900 measurement is claimed. Manual Vite on port 5201 started,
+  but direct Electron attempts ended with `SIGABRT` or Electron's default app page. All owner GUI cases
+  are therefore NOT VERIFIED, including six tabs, project switching and cross-project presentation.
+- The owner fixture was inspected read-only; no files were overwritten and fixture source was not executed.

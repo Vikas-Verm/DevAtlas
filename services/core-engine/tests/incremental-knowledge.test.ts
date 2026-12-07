@@ -38,6 +38,11 @@ describe('session-scoped incremental knowledge', () => {
       );
       expect(first.state).toBe('CURRENT');
       expect(first.reparsedFiles).toBe(3);
+      expect(first.invalidatedFacts).toBe(0);
+      expect(first.changeDetails).toHaveLength(3);
+      expect(first.changeDetails.every((detail) => detail.classification === 'BASELINE')).toBe(
+        true,
+      );
       await writeFile(join(root, 'src', 'changed.ts'), 'export function after() {}');
       await unlink(join(root, 'src', 'removed.ts'));
       const second = await service.update(
@@ -54,6 +59,25 @@ describe('session-scoped incremental knowledge', () => {
       expect(second.invalidatedFacts).toBe(2);
       expect(second.previousSnapshotId).toBeDefined();
       expect(second.currentSnapshotId).not.toBe(second.previousSnapshotId);
+      expect(second.changeDetails).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            relativePath: 'src/stable.ts',
+            classification: 'UNCHANGED',
+            processing: 'REUSED',
+          }),
+          expect.objectContaining({
+            relativePath: 'src/changed.ts',
+            classification: 'CHANGED',
+            processing: 'REPARSED',
+          }),
+          expect.objectContaining({
+            relativePath: 'src/removed.ts',
+            classification: 'CONFIRMED_REMOVED',
+            processing: 'NOT_OBSERVED',
+          }),
+        ]),
+      );
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -94,6 +118,7 @@ describe('session-scoped incremental knowledge', () => {
     const manager = new WorkspaceSessionManager();
     const leftRoot = await mkdtemp(join(tmpdir(), 'devatlas-cross-left-'));
     const rightRoot = await mkdtemp(join(tmpdir(), 'devatlas-cross-right-'));
+    const duplicateRoot = await mkdtemp(join(tmpdir(), 'devatlas-cross-duplicate-'));
     try {
       const left = await manager.registerSelectedFolder(leftRoot, { projectName: 'Consumer' });
       const right = await manager.registerSelectedFolder(rightRoot, { projectName: 'Library' });
@@ -201,11 +226,54 @@ describe('session-scoped incremental knowledge', () => {
           status: 'SUPPORTED',
         },
       ]);
+      const duplicate = await manager.registerSelectedFolder(duplicateRoot, {
+        projectName: 'Duplicate Library',
+      });
+      if (duplicate.status !== 'REGISTERED') throw new Error('expected duplicate registration');
+      service.registerObservation({
+        observationId: 'duplicate-revision',
+        projectId: duplicate.project.projectId,
+        status: 'COMPLETED',
+        startedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
+        fileCount: 1,
+        directoryCount: 0,
+        extensionDistribution: {},
+        languageHints: [],
+        manifests: [
+          {
+            path: 'package.json',
+            kind: 'package.json',
+            packageIdentity: '@demo/library',
+            declaredFrameworks: [],
+            declaredLanguages: [],
+          },
+        ],
+        declaredFrameworks: [],
+        gitMarkerPresent: false,
+        evidence: [],
+        adapterEvidence: [],
+        extensionEvidence: {},
+        limits: {
+          maxDepth: 8,
+          maxEntries: 2000,
+          maxManifestBytes: 1,
+          maxTotalManifestBytes: 1,
+          deadlineMs: 1,
+        },
+        errors: [],
+      });
+      expect(service.list(left.project.workspaceId, left.project.projectId)).toEqual([]);
+      await manager.revokeProject(duplicate.project.workspaceId, duplicate.project.projectId);
+      expect(service.list(left.project.workspaceId, left.project.projectId)).toMatchObject([
+        expect.objectContaining({ status: 'SUPPORTED', targetProjectId: right.project.projectId }),
+      ]);
       await manager.revokeProject(right.project.workspaceId, right.project.projectId);
       expect(service.list(left.project.workspaceId, left.project.projectId)).toEqual([]);
     } finally {
       await rm(leftRoot, { recursive: true, force: true });
       await rm(rightRoot, { recursive: true, force: true });
+      await rm(duplicateRoot, { recursive: true, force: true });
     }
   });
 });

@@ -171,4 +171,15 @@ watchers are deferred. Cross-project relationships require independently authori
 package identity and unambiguous supported dependency evidence. No persistence migration, Git mutation,
 network request or runtime tracing is part of this slice.
 
+### Architecture Explorer documentation boundary
+
+The Phase 3 Architecture Explorer is a planned projection over versioned evidence, not a new source
+scanner. A one-click entry point navigates only after compatible authorized knowledge is available;
+otherwise it presents stale, partial, unavailable or not-analyzed state and an explicit action. Projection
+queries are bounded and progressively expanded. Every node/edge retains project, revision, provenance,
+coverage and observed/inferred/unresolved status. A table view is an accessibility alternative. Export is
+of the selected filtered view and preserves redaction and evidence metadata. Runtime observations, Git
+branch operations, graph persistence and future API/debug/change-impact integrations remain separately
+authorized by later phases.
+
 Unit: parser, resolver, graph queries, diff logic, vector math, redaction. Integration: Neo4j transactions, SQLite migration, Qdrant adapter, actual Git fixture, local Express/Mongoose trace, debugger snapshots, runner. E2E: folder wizard, API trace, branch dashboard, preview, report export. Security: traversal, malicious archive, shell metacharacters, secret leakage, IPC authorization, cross-workspace queries, trace caps and sandbox network. Performance: reference repo and machine recorded, cold/warm indexing, incremental update, query p50/p95, trace overhead, memory and disk. CI uses synthetic projects, no company code; run lint/typecheck/unit/integration and targeted E2E; dependency/license scan. Packaging tests for supported OS; macOS first proposed. Collect actual test evidence before marking VERIFIED. Recovery: interrupted job resume/retry, graph/vector rebuild from source, DB migration recovery, graceful shutdown and diagnostic export redacted.

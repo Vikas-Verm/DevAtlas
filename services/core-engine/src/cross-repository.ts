@@ -81,8 +81,7 @@ export class CrossRepositoryRelationshipService {
           activeProjectIds.has(fact.projectId) &&
           fact.packageIdentities.has(relationship.dependencyTarget),
       );
-      if (!candidates.length) continue;
-      const status = candidates.length === 1 ? 'SUPPORTED' : 'AMBIGUOUS';
+      if (candidates.length !== 1) continue;
       for (const target of candidates) {
         result.push({
           id: `${workspaceId}:${projectId}:${target.projectId}:${relationship.relativeSourcePath}:${relationship.sourceLocation.startOffset}`,
@@ -95,13 +94,10 @@ export class CrossRepositoryRelationshipService {
           packageIdentity: relationship.dependencyTarget,
           dependencyTarget: relationship.dependencyTarget,
           sourceRelativePath: relationship.relativeSourcePath,
-          status,
+          status: 'SUPPORTED',
           detectionReason: 'explicit-package-identity-and-supported-external-dependency-match',
           limitations: [
             'Static package identity and dependency evidence only; no network, installation or execution occurred.',
-            ...(status === 'AMBIGUOUS'
-              ? ['Multiple authorized projects provide the same package identity.']
-              : []),
           ],
         });
       }

@@ -244,5 +244,18 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Implementation commit `73fd7852c3c8aef8183868a0a594dce7be3fe0b1` is pushed. A clean fresh checkout
   passed frozen-lockfile install and full `pnpm check` with 141 tests. Electron GUI remains NOT VERIFIED
   because the local launcher could not obtain a loopback port and direct launches terminated.
+
+### DEVATLAS-022-R1 — Shared workspace consistency
+
+- Root cause: `.workspace.registered` was block layout while the child structure view depended on a
+  height-constrained grid. Shared shell is now a bounded one-row grid; no project-specific CSS was added.
+- Knowledge state now carries bounded project-scoped change details and clears on project switch/revocation.
+  Initial baseline is not reported as invalidation. Dependencies disclose supported cross-project evidence
+  with endpoint revisions and static-only limitations.
+- Architecture Explorer clarification is documentation-only and mapped to exact Module 04 IDs in the
+  blueprint, module/engineering specs, traceability, Phase 2/3 plan and ADR-0048.
+- Core 72 and desktop 20 focused tests pass. Electron GUI is NOT VERIFIED: launcher error was no available
+  port in 5173–5192; manual Vite/direct Electron attempts failed to yield the app window. Owner fixtures
+  were not modified.
 - Fresh checkout `/private/tmp/DevAtlas-021-R2-fresh` at `aff9ba14d2f7632f5fee41fa933deb8a94873eab` was
   clean after `pnpm install --frozen-lockfile` and passed the full `pnpm check`.

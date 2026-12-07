@@ -122,6 +122,19 @@ interface DependencyAnalysisResult {
   diagnostics: string[];
   limitations: string[];
 }
+interface CrossRepositoryEvidence {
+  id: string;
+  sourceProjectId: string;
+  targetProjectId: string;
+  sourceRevision: string;
+  targetRevision: string;
+  packageIdentity: string;
+  dependencyTarget: string;
+  sourceRelativePath: string;
+  status: 'SUPPORTED' | 'AMBIGUOUS' | 'UNRESOLVED' | 'INVALIDATED';
+  detectionReason: string;
+  limitations: string[];
+}
 interface ApplicationEvidenceRow {
   id: string;
   projectId: string;
@@ -281,6 +294,12 @@ interface KnowledgeUpdateSummary {
   cacheEntries: number;
   diagnostics: string[];
   limitations: string[];
+  changeDetails: Array<{
+    relativePath: string;
+    classification: string;
+    processing: string;
+    reason: string;
+  }>;
 }
 
 const collapsed = ref(false);
@@ -337,6 +356,7 @@ const symbolGroupByFile = ref(false);
 const symbolGroupPages = ref<Record<string, number>>({});
 const isAnalyzingSymbols = ref(false);
 const dependencyAnalysis = ref<DependencyAnalysisResult | null>(null);
+const crossRepositoryEvidence = ref<CrossRepositoryEvidence[]>([]);
 const dependencyAnalysisAuthorizationId = ref<string | null>(null);
 const dependencySearch = ref('');
 const isAnalyzingDependencies = ref(false);
@@ -359,6 +379,7 @@ const configurationRulesSearch = ref('');
 const configurationRulesCategory = ref<'ALL' | 'CONFIGURATION' | 'RULES' | 'RUNTIME'>('ALL');
 const isAnalyzingConfigurationRules = ref(false);
 const knowledgeStatus = ref<KnowledgeUpdateSummary | null>(null);
+const knowledgeStatusProjectId = ref<string | null>(null);
 const isUpdatingKnowledge = ref(false);
 const terminology = TERMINOLOGY;
 const isObserving = ref(false);
@@ -966,6 +987,7 @@ async function refreshKnowledge(project: ProjectSession): Promise<void> {
     })) as KnowledgeUpdateSummary;
     if (generation !== inspectorGeneration.value) return;
     knowledgeStatus.value = result;
+    knowledgeStatusProjectId.value = project.projectId;
     if (result.state === 'CURRENT') {
       operationMessage.value = `${project.name} knowledge is current: ${result.reusedFiles} reused, ${result.reparsedFiles} reparsed, ${result.confirmedRemovedFiles} removed.`;
       selectedStructure.value = null;
@@ -1108,6 +1130,9 @@ async function observeProject(project: ProjectSession): Promise<void> {
   const requestGeneration = invalidateInspectorContext();
   resetAnalysisFilters();
   selectedProject.value = project;
+  knowledgeStatus.value = null;
+  knowledgeStatusProjectId.value = null;
+  crossRepositoryEvidence.value = [];
   selectedObservation.value = null;
   selectedStructure.value = null;
   selectedStructureEntryId.value = null;
@@ -1157,6 +1182,10 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   const requestGeneration = invalidateInspectorContext();
   resetAnalysisFilters();
   selectedProject.value = project;
+  if (knowledgeStatusProjectId.value !== project.projectId) {
+    knowledgeStatus.value = null;
+    knowledgeStatusProjectId.value = null;
+  }
   selectedObservation.value = null;
   selectedStructure.value = null;
   isObserving.value = true;
@@ -1164,6 +1193,7 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   selectedSymbol.value = null;
   selectedDependency.value = null;
   dependencyAnalysis.value = null;
+  crossRepositoryEvidence.value = [];
   dependencyAnalysisAuthorizationId.value = null;
   applicationAnalysis.value = null;
   applicationAnalysisAuthorizationId.value = null;
@@ -1374,6 +1404,10 @@ async function analyzeDependencies(project: ProjectSession): Promise<void> {
     )
       return;
     dependencyAnalysis.value = result;
+    crossRepositoryEvidence.value = (await bridge.listCrossRepositoryEvidence({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+    })) as CrossRepositoryEvidence[];
     operationMessage.value = `Dependency evidence ${dependencyAnalysis.value.status.toLocaleLowerCase()}.`;
   } catch (error) {
     if (
@@ -2020,7 +2054,11 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >Branch-aware workspace · branch selection planned</span
               >
             </div>
-            <p v-if="knowledgeStatus" class="knowledge-status" role="status">
+            <p
+              v-if="knowledgeStatus && knowledgeStatusProjectId === selectedProject.projectId"
+              class="knowledge-status"
+              role="status"
+            >
               Knowledge {{ knowledgeStatus.state.toLocaleLowerCase() }} ·
               {{ knowledgeStatus.reusedFiles }} reused ·
               {{ knowledgeStatus.reparsedFiles }} reparsed ·
@@ -2029,6 +2067,28 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 · {{ knowledgeStatus.unknownFiles }} unknown</span
               >
             </p>
+            <details
+              v-if="
+                knowledgeStatus &&
+                knowledgeStatusProjectId === selectedProject.projectId &&
+                knowledgeStatus.changeDetails.length
+              "
+              class="knowledge-changes"
+            >
+              <summary>View changes ({{ knowledgeStatus.changeDetails.length }})</summary>
+              <div class="knowledge-change-list" role="list" aria-label="Knowledge changes">
+                <div
+                  v-for="change in knowledgeStatus.changeDetails"
+                  :key="`${change.relativePath}:${change.classification}`"
+                  class="knowledge-change"
+                  role="listitem"
+                >
+                  <strong>{{ change.classification.replaceAll('_', ' ') }}</strong>
+                  <span>{{ change.relativePath }}</span>
+                  <span>{{ change.processing.toLocaleLowerCase() }} · {{ change.reason }}</span>
+                </div>
+              </div>
+            </details>
             <div class="structure-tabs" role="tablist" aria-label="Project evidence views">
               <button
                 type="button"
@@ -2392,6 +2452,29 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   <p v-if="dependencyAnalysis?.diagnostics.length" class="inspector-note">
                     {{ dependencyAnalysis.diagnostics.join(', ') }}
                   </p>
+                  <details v-if="crossRepositoryEvidence.length" class="cross-project-evidence">
+                    <summary>
+                      Supported cross-project evidence ({{ crossRepositoryEvidence.length }})
+                    </summary>
+                    <div
+                      v-for="evidence in crossRepositoryEvidence"
+                      :key="evidence.id"
+                      class="cross-project-row"
+                    >
+                      <strong>{{ evidence.packageIdentity }}</strong>
+                      <span
+                        >{{ evidence.sourceRelativePath }} → {{ evidence.targetProjectId }}</span
+                      >
+                      <span
+                        >{{ evidence.status }} · {{ evidence.sourceRevision.slice(0, 12) }}… →
+                        {{ evidence.targetRevision.slice(0, 12) }}…</span
+                      >
+                      <small
+                        >Static package identity/dependency evidence only; runtime communication is
+                        not verified.</small
+                      >
+                    </div>
+                  </details>
                   <div
                     v-if="dependencyAnalysis"
                     class="symbol-table"
@@ -3971,12 +4054,16 @@ button {
   padding: 12px 32px 8px;
 }
 .workspace.registered {
-  display: block;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  justify-items: stretch;
+  overflow: hidden;
   padding: 8px 16px 6px;
 }
 .structure-view {
   width: 100%;
-  height: 100%;
+  height: auto;
   min-width: 0;
   min-height: 0;
   display: grid;
@@ -4079,6 +4166,64 @@ button {
   color: var(--amber-300, #f4b740);
   font-size: 12px;
   line-height: 1.35;
+}
+
+.knowledge-changes {
+  min-width: 0;
+  margin: 0;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.knowledge-changes summary {
+  width: fit-content;
+  color: var(--da-color-primary);
+  cursor: pointer;
+}
+.knowledge-change-list {
+  display: grid;
+  gap: 4px;
+  max-height: 120px;
+  margin-top: 5px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+}
+.knowledge-change {
+  display: grid;
+  grid-template-columns: 130px minmax(120px, 0.8fr) minmax(180px, 1.4fr);
+  gap: 8px;
+  min-width: 0;
+}
+.knowledge-change span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cross-project-evidence {
+  flex: 0 0 auto;
+  margin-top: 6px;
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.cross-project-evidence summary {
+  width: fit-content;
+  color: var(--da-color-primary);
+  cursor: pointer;
+}
+.cross-project-row {
+  display: grid;
+  gap: 2px;
+  margin-top: 5px;
+  padding: 6px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+}
+.cross-project-row small {
+  color: var(--da-color-text-secondary);
 }
 
 .compact-header-action {

@@ -34,3 +34,12 @@
 
 Review on Day 1, 3, 7, 14 and 30. On each review, explain digest-vs-metadata identity, complete-vs-partial
 coverage and authorization-scoped cross-project evidence before revisiting the code exercises.
+
+## R1 correction exercises
+
+- Use browser devtools or Vue inspection to explain why a block child with `height: 100%` can lose its
+  height constraint inside a grid parent, and identify the `min-height: 0` boundaries that restore it.
+- Given two projects with identical counters, identify the project, grant, snapshot and generation fields
+  required before showing a refresh reply.
+- Inspect a supported cross-project row and separate package identity, source location, endpoint revision,
+  static provenance and runtime claims.
