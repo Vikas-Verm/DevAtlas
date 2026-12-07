@@ -239,3 +239,6 @@ protection. Feature-register counts and statuses remain unchanged.
   was unavailable; no CI PASS is claimed.
 - No Git checkout/mutation, HTTP request execution, runtime instrumentation or persistent indexing was
   added. The branch remains unmerged and Task #022 was not started.
+- Final implementation commit and remote branch tip before this report-only follow-up: `aff9ba14d2f7632f5fee41fa933deb8a94873eab`.
+  A fresh clone at that exact SHA was clean after `pnpm install --frozen-lockfile` and passed the full
+  `pnpm check`. The final report follow-up commit is the new remote tip listed in the handoff.

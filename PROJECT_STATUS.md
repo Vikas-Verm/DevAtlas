@@ -232,3 +232,5 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   20 passed. Node 20.19.0 and pnpm 11.25.0 were used; Node 24.15.0 and GitHub CI status were unavailable.
 - Next: commit and push this branch, verify a fresh committed checkout, and await owner review. Do not
   merge into `dev` or start Task #022.
+- Fresh checkout `/private/tmp/DevAtlas-021-R2-fresh` at `aff9ba14d2f7632f5fee41fa933deb8a94873eab` was
+  clean after `pnpm install --frozen-lockfile` and passed the full `pnpm check`.
