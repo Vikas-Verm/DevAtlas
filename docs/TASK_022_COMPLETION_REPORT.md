@@ -70,3 +70,11 @@ verification.
   boundary. No universal security claim is made.
 - Latest remote CI was not observable because GitHub CLI authentication was unavailable; no CI PASS is
   claimed.
+
+### Delivery
+
+- Implementation commit: `73fd7852c3c8aef8183868a0a594dce7be3fe0b1`.
+- Fresh checkout `/private/tmp/DevAtlas-022-fresh` at that SHA was clean, installed with
+  `pnpm install --frozen-lockfile`, and passed full `pnpm check` with 141 tests.
+- The feature branch was pushed to `origin/feature/DEVATLAS-022-incremental-knowledge-updates`.
+  No merge into `dev` was performed and Task #023 was not started.
