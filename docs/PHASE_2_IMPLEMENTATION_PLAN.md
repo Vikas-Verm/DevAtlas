@@ -19,6 +19,20 @@ This document plans the Phase 2 catalogue entries in `FEATURE_REGISTER.csv`. Tas
 | #022 Incremental knowledge updates     | 2.24–2.26              | Cross-repository relationships, incremental indexing and change invalidation.                                                                                                                                    | #021 plus later Git scope; bounded queues and rebuild safety.                                                      |
 | #023 Coverage and unsupported patterns | 2.27–2.28              | Unsupported-pattern records and honest analysis coverage reports.                                                                                                                                                | #015–#022; no claim of universal language support.                                                                 |
 
+### Task #021-R2 documentation clarification
+
+Task #021-R2 adds no feature IDs and does not promote Module 13 Local Git intelligence, Module 14
+Release branch intelligence or Module 15 API workbench entries. It clarifies their future design,
+security boundaries and acceptance language: registered project, worktree, branch, commit and actual
+working-tree revision are distinct; static API predictions are separate from explicitly authorized
+runtime requests and telemetry. Git checkout/mutation, HTTP execution, runtime instrumentation and
+persistent incremental indexing remain unimplemented.
+
+Task #022 must reconcile incremental knowledge updates with the later Git Intelligence phase. Revision
+invalidation and bounded re-analysis require validated identities, explicit authorization and stale-
+result suppression. A branch switch does not prove server restart or deployment parity. Module 13/14
+and ADR-0046 remain the future boundary for branch mutation and remote-ref operations.
+
 ## Common requirements for each task
 
 Each task must name exact feature IDs from the catalogue and relevant learning material already present in `docs/learning/`, add typed contracts and deterministic tests, use synthetic projects, preserve read-only defaults, and record owner desktop acceptance. Resource budgets must be suitable for an 8 GiB Apple Silicon laptop: bounded depth/entries/bytes, incremental iteration, cancellation, concurrency caps and no unbounded `Promise.all`. Every evidence item must retain project scope, revision/source location where available, status and limitations.

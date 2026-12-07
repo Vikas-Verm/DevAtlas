@@ -100,9 +100,9 @@ Each module below supplements its numbered requirements in FEATURE_CATALOGUE.md.
 
 ## 13 — Local Git intelligence
 
-**Design:** Native Git ref reader, snapshot store, fetch policy, diffs and patch equivalence; no provider credentials copied.
+**Design:** Native Git ref reader, snapshot store, fetch policy, diffs and patch equivalence; no provider credentials copied. A project identity, authorized worktree, branch, commit and actual working-tree revision are distinct. The workspace supports one connected Git project with explicitly authorized branch context, cached remote refs, dirty/untracked protection, detached HEAD and conflict states, external branch-change detection, revision-aware invalidation and optional independently authorized worktrees.
 
-**Acceptance gate:** Local bare remote advances dev; fetch updates remote refs without working-tree changes; stage/master remain distinguishable; failed fetch and force-push handled.
+**Acceptance gate:** Local bare remote advances dev; fetch updates remote refs without working-tree changes; stage/master remain distinguishable; failed fetch and force-push handled. A dirty or untracked worktree is protected; no automatic checkout, stash, reset, merge, push, fetch or code execution occurs. External branch changes invalidate stale analysis, graph knowledge, Inspector selections and pending results. Cached knowledge is reused only after revision validation. A branch switch is never treated as proof of server restart or deployment parity.
 
 **Traceability:** 13.01–13.35. Priority P0; primary phase 4.
 
@@ -116,9 +116,9 @@ Each module below supplements its numbered requirements in FEATURE_CATALOGUE.md.
 
 ## 15 — API workbench
 
-**Design:** Catalogue derived from routes; local HTTP client, saved requests, schemas, contract diff and trace correlation.
+**Design:** A project-aware Postman-like workbench whose catalogue is derived from authorized static route evidence. It provides searchable routes, method/URL construction, supported path/query/body/header discovery with provenance and limitations, schema/validator-backed required/optional/unknown classification, manual field editing, JSON and supported body formats, authentication references, local/development/QA/staging/production profiles, collections, history, cURL import/export and OpenAPI integration. Later bounded capabilities include local/hosted execution, response status/body/headers/timing, mocks, response comparison, performance tests, regression assertions, execution-flow visualization, function-level debugging, source/exception mapping, database-operation tracing, test discovery and change impact.
 
-**Acceptance gate:** Send local request, view response and trace; detect removed required contract field; secret headers redacted; external target needs permission.
+**Acceptance gate:** With explicit execution authorization and target validation, send a bounded local request, view response and HTTP timing, and correlate a compatible trace; detect a removed required contract field; redact secret headers; require permission for external/hosted targets. Static predictions and runtime telemetry are separate. Unsupported or uninstrumented hosted APIs show HTTP-level observations only. No discovered route runs automatically, production targets require safeguards, credentials are never exposed, and source mapping requires deployed/runtime revision compatibility. Planned only; no API execution, runtime instrumentation or network capability is implemented in Task #021-R2.
 
 **Traceability:** 15.01–15.26. Priority P0; primary phase 7.
 
@@ -361,4 +361,3 @@ Each module below supplements its numbered requirements in FEATURE_CATALOGUE.md.
 **Acceptance gate:** Contract tests use synthetic Jira responses to verify pagination, rate-limit retry/backoff, incremental cursoring, Cloud/Data Center capability flags, project scoping, cache freshness, offline behavior, redaction, mapping and write-preview denial. No real Jira connection is part of Phase 0.1.
 
 **Traceability:** 45.01–45.32. Priority P1 proposed; primary phase 13 proposed.
-

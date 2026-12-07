@@ -1924,12 +1924,16 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <button type="button" class="secondary-action" @click="backToWorkspace">
                   ← Back to Workspace
                 </button>
-                <p class="eyebrow">PROJECT STRUCTURE</p>
                 <h1 id="structure-view-title">{{ selectedProject.name }}</h1>
-                <p class="structure-subtitle">
-                  <span class="project-status connected"><i aria-hidden="true"></i> Connected</span>
-                  · {{ selectedStructure.status }} · metadata-only, read-only access
-                </p>
+                <span class="project-status connected"><i aria-hidden="true"></i> Connected</span>
+              </div>
+              <div class="structure-header-meta">
+                <span>{{ selectedStructure.status }}</span>
+                <span>Read-only</span>
+                <details>
+                  <summary>Metadata</summary>
+                  <span>metadata-only, read-only access · no source contents exposed</span>
+                </details>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -1945,6 +1949,9 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               <span
                 >Depth ≤ {{ selectedStructure.limits.maxDepth }} · Entry limit
                 {{ selectedStructure.limits.maxEntries }}</span
+              >
+              <span class="future-branch-slot"
+                >Branch-aware workspace · branch selection planned</span
               >
             </div>
             <div class="structure-tabs" role="tablist" aria-label="Project evidence views">
@@ -3898,37 +3905,62 @@ button {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto auto 40px minmax(0, 1fr);
-  gap: 6px;
+  grid-template-rows: auto auto 36px minmax(0, 1fr);
+  gap: 4px;
   overflow: hidden;
 }
 .structure-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 12px;
   min-width: 0;
-  padding: 0 4px 6px;
+  padding: 0 4px 4px;
   border-bottom: 1px solid var(--da-color-border);
 }
 .structure-header-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
 }
 .structure-header-copy .secondary-action {
-  margin-bottom: 10px;
+  margin: 0;
 }
 .structure-header h1 {
-  margin: 3px 0 4px;
-  font-size: 25px;
+  margin: 0;
+  font-size: 21px;
   line-height: 1.15;
 }
-.structure-subtitle {
-  margin: 0;
+.structure-header-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
   color: var(--da-color-text-secondary);
   font-size: 12px;
 }
-.structure-subtitle .project-status {
-  font-size: 12px;
+.structure-header-meta details {
+  position: relative;
+}
+.structure-header-meta summary {
+  color: var(--da-color-primary);
+  cursor: pointer;
+}
+.structure-header-meta details > span {
+  position: absolute;
+  z-index: 3;
+  top: 22px;
+  right: 0;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-secondary);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
 }
 .structure-header-actions {
   display: flex;
@@ -3961,14 +3993,18 @@ button {
 .structure-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 5px 14px;
   padding: 0 4px;
   color: var(--da-color-text-secondary);
-  font-size: 12px;
+  font-size: 11px;
 }
 .structure-summary strong {
   color: var(--da-color-text-primary);
   font-size: 14px;
+}
+.future-branch-slot {
+  color: var(--da-color-text-secondary);
+  font-style: italic;
 }
 .structure-tabs {
   display: flex;
@@ -4157,6 +4193,7 @@ button {
   outline-offset: 1px;
 }
 .symbol-table {
+  --evidence-grid: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -4168,7 +4205,7 @@ button {
 .symbol-row {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(160px, 1.1fr) 100px minmax(160px, 1fr) 90px;
+  grid-template-columns: var(--evidence-grid);
   column-gap: 10px;
 }
 .symbol-table-head {
@@ -4198,7 +4235,7 @@ button {
 .application-table-head,
 .application-panel .symbol-row {
   min-width: 760px;
-  grid-template-columns: 110px minmax(180px, 1fr) 90px minmax(180px, 1fr) minmax(150px, 1fr);
+  --evidence-grid: 110px minmax(180px, 1fr) 90px minmax(180px, 1fr) minmax(150px, 1fr);
 }
 .application-panel .symbol-cell {
   font-size: 14px;
@@ -4206,7 +4243,7 @@ button {
 .data-table-head,
 .data-panel .symbol-row {
   min-width: 680px;
-  grid-template-columns: 180px minmax(180px, 1fr) minmax(160px, 1fr) 100px;
+  --evidence-grid: 180px minmax(180px, 1fr) minmax(160px, 1fr) 100px;
 }
 .application-panel .symbol-name {
   font-size: 14px;
@@ -5040,6 +5077,23 @@ button {
   font: inherit;
   cursor: pointer;
 }
+.inspector.collapsed .inspector-toggle {
+  width: 32px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .inspector p {
   color: var(--da-color-text-secondary);
   font-size: 13px;
@@ -5065,6 +5119,10 @@ button {
   }
   .body.sidebar-collapsed {
     grid-template-columns: 64px minmax(0, 1fr) 200px;
+  }
+  .body.inspector-collapsed,
+  .body.sidebar-collapsed.inspector-collapsed {
+    grid-template-columns: 176px minmax(0, 1fr) 48px;
   }
   .workspace {
     padding: 18px 24px 10px;

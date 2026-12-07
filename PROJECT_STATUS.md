@@ -201,3 +201,34 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Final implementation SHA: `4142dfa1cf8eab281e30b16911822d74fb390dad`; remote branch tip:
   `1a5219f7eecd0803711e887362867354bd38dfe1`.
 - Next: verify a fresh checkout; do not merge into `dev` or start Task #022.
+
+### DEVATLAS-021-R2 — Final compact layout and blueprint clarification (2026-12-07)
+
+- Scope: focused layout correction plus documentation-only clarification for existing planned Module
+  13/14/15 requirements. No new feature IDs and no Git/HTTP/runtime capability.
+- UI: compact project header, planned branch-selector slot, disclosure metadata, fixed icon-only
+  Inspector rail, shared header/body table grids and compact readable rows.
+- Blueprint: updated master blueprint, module specifications, engineering spec, Phase 2 plan,
+  Phase 0.3 traceability and ADR-0046. Existing mappings are 13.01–13.35, 14.01–14.16 and
+  15.01–15.26; all remain planned.
+- Verification: renderer test initially caught the moved security wording and was corrected. Full
+  Electron and `pnpm check` remain to be rerun after the R2 changes. No 1280×800 or post-change GUI
+  result is claimed yet.
+- Boundary: do not implement Git checkout/mutation, HTTP request execution, runtime instrumentation,
+  persistent indexing, merge into `dev` or Task #022.
+
+### DEVATLAS-021-R2 — Final verification status (2026-12-07)
+
+- R2 layout is implemented in `apps/desktop/src/renderer/App.vue`: compact header, disclosure metadata,
+  planned branch slot, aligned shared table grids, dense readable rows and fixed icon-only Inspector rail.
+- Blueprint/architecture documentation maps the planned branch-aware workspace to Module 13 / 13.01–13.35
+  and Module 14 / 14.01–14.16, and the complete planned API Workbench to Module 15 / 15.01–15.26. No
+  Git mutation, HTTP execution, runtime instrumentation or persistent indexing was implemented.
+- Actual Electron post-change evidence at 1440×900: 10 complete Configuration & Rules rows with the
+  Inspector open and collapsed; row selection populated the Inspector. 1280×800 could not be set with
+  the available native helper, so it is unclaimed. The session fixture yielded 13 records, not the
+  owner-confirmed 16-record fixture.
+- Final elevated `pnpm check`: 138 tests passed. Python focused validation: 11 passed. Desktop tests:
+  20 passed. Node 20.19.0 and pnpm 11.25.0 were used; Node 24.15.0 and GitHub CI status were unavailable.
+- Next: commit and push this branch, verify a fresh committed checkout, and await owner review. Do not
+  merge into `dev` or start Task #022.

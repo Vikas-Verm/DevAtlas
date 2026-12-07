@@ -112,3 +112,36 @@ Spaced revision:
 - Day 7: review project/snapshot/revision/generation guards and filter reset watchers.
 - Day 14: measure visible rows at 1280×800 and 1440×900 with Inspector open and collapsed.
 - Day 30: design a new shared table projection while preserving source sanitization and pagination.
+
+## R2 architecture learning
+
+Code-reading references:
+
+- `MASTER_PRODUCT_BLUEPRINT.md`: branch-aware project workspace and API Workbench contracts.
+- `docs/ENGINEERING_SPEC.md`: Git algorithm, revision identity and bounded request-execution boundary.
+- `docs/adr/ADR-0046-branch-aware-workspace-api-workbench-boundaries.md`: security consequences.
+- `apps/desktop/src/renderer/App.vue`: responsive header, Inspector rail and shared table grid.
+
+Three concepts to revise:
+
+1. A Git commit is not a complete source identity when a worktree contains uncommitted or untracked
+   files; project, worktree, branch, commit and working-tree revision must remain distinct.
+2. Static API discovery predicts request structure and provenance. It does not authorize a request or
+   prove an internal execution trace, database operation or deployed source match.
+3. A compact table is an interaction contract: header/body columns must share definitions, the result
+   region must scroll independently, and visible rows must be measured at each target viewport.
+
+Exercises:
+
+- Draw the state transition when an IDE changes branches while an analysis job is pending. Identify
+  every stale object that must be invalidated.
+- Design a request template for a route with one path parameter, one optional query field and an
+  unknown body field. Label provenance and explain why none is automatically required without schema
+  evidence.
+- Measure eight visible rows with the Inspector open and collapsed at 1280×800 and 1440×900 without
+  reducing text below the readable design token size.
+
+Spaced revision for R2: Day 1 review identity separation; Day 3 review static-vs-runtime API evidence;
+Day 7 review explicit Git/request authorization; Day 14 review stale invalidation and redaction; Day 30
+write a small acceptance matrix mapping Module 13/14/15 IDs to evidence without marking planned work
+implemented.

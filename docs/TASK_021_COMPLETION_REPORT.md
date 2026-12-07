@@ -175,3 +175,67 @@ unavailable in this environment.
   the current remote branch tip (documentation follow-up included) is
   `1a5219f7eecd0803711e887362867354bd38dfe1`. Fresh committed-checkout verification follows this
   pushed tip.
+
+## DEVATLAS-021-R2 — Layout correction and blueprint clarification
+
+### Implementation
+
+The compact workspace header now keeps Back to Workspace, project name and connection status in one
+responsive row. The redundant PROJECT STRUCTURE heading was removed. Statistics and read-only status
+are in a concise secondary row, with optional metadata behind disclosure. A future branch-selector
+slot is represented as planned text only; no Git operation was added.
+
+The Inspector collapsed state is a fixed 48px icon-only rail with a keyboard-accessible toggle, a
+screen-reader label and an Expand Inspector tooltip. The expanded state preserves resizing and all R5
+selection guards. Shared evidence-table CSS now uses one `--evidence-grid` definition per table type
+for both header and body, preserving sticky headers, independent scrolling and fixed pagination.
+Typography remains readable while rows are compacted for the eight-row target.
+
+### Blueprint and architecture updates
+
+Updated `MASTER_PRODUCT_BLUEPRINT.md`, `docs/MODULE_SPECIFICATIONS.md`, `docs/ENGINEERING_SPEC.md`,
+`docs/PHASE_2_IMPLEMENTATION_PLAN.md`, `docs/PHASE_0_3_TRACEABILITY.md` and new ADR-0046. Existing
+authoritative mappings are preserved:
+
+- Branch-aware workspace: Module 13 / 13.01–13.35 and Module 14 / 14.01–14.16.
+- Intelligent API Workbench: Module 15 / 15.01–15.26.
+
+The documents distinguish project/worktree/branch/commit/working-tree revision, dirty and untracked
+protection, detached HEAD, conflicts, external branch changes, revision invalidation, cached knowledge
+validation and optional worktrees. They specify the complete planned Postman-like API Workbench,
+including route discovery, provenance-aware fields, schema classification, environments, auth, cURL,
+OpenAPI, collections/history, mocking, comparisons, performance, assertions, flow/debugging/trace
+integration and security boundaries. No Git checkout, HTTP request execution, runtime instrumentation
+or persistent indexing was implemented.
+
+### R2 verification status
+
+The first R2 renderer test caught a stale security assertion after the header text move; the wording was
+restored in the metadata disclosure and the test is retained. Final R2 verification must include the
+post-change Electron screenshots and full `pnpm check`; no GUI result is claimed for an interaction not
+executed. Security references remain ADR-0045, ADR-0046 and `source-analysis.ts` for worker termination,
+cancellation, aggregate/file limits, deadlines, revision validation, native acquisition and secret
+protection. Feature-register counts and statuses remain unchanged.
+
+### R2 final verification
+
+- `pnpm --filter @devatlas/desktop test`: 20 passed. `python3 -m unittest tests.test_validate_blueprint -v`:
+  11 passed, including the malformed CSV regression.
+- Elevated `pnpm check`: passed with 138 tests total: 27 Python specification, 11 fixture, 2
+  configuration, 3 contract, 3 design-token, 3 module-registry, 69 core-engine and 20 desktop tests.
+  Formatting, lint, typecheck and production builds passed. Node.js 20.19.0 and pnpm 11.25.0 were
+  used; Node.js 24.15.0 was unavailable. The sandbox run's fixture-server `EPERM 127.0.0.1` was
+  environmental; the elevated rerun passed.
+- Actual Electron post-change verification used the native helper, preload, IPC and parser worker at
+  1440×900. The screenshot shows the compact one-row header, aligned Configuration & Rules columns and
+  10 complete visible rows with the Inspector open. Selecting `Validation library check` immediately
+  populated the Inspector with candidate, classification, explanation, enclosing function, relative
+  source and location. Collapsing the Inspector produced a 48px icon-only rail with an accessible
+  `Expand Inspector` control; the collapsed screenshot retained 10 complete rows.
+- A native resize attempt to 1280×800 was attempted, but the available helper treated the coordinate
+  as text selection. No 1280×800 GUI PASS is claimed. This R2 session's disposable fixture produced
+  13 records (3 environment references, 1 declaration, 3 rule candidates and 6 runtime placeholders),
+  not the owner-confirmed 16-record fixture. GitHub CI was not observable because CLI authentication
+  was unavailable; no CI PASS is claimed.
+- No Git checkout/mutation, HTTP request execution, runtime instrumentation or persistent indexing was
+  added. The branch remains unmerged and Task #022 was not started.
