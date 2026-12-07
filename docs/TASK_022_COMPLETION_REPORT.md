@@ -130,3 +130,14 @@ visualizer, Neo4j, Git operation, runtime instrumentation or new technical scope
   but direct Electron attempts ended with `SIGABRT` or Electron's default app page. All owner GUI cases
   are therefore NOT VERIFIED, including six tabs, project switching and cross-project presentation.
 - The owner fixture was inspected read-only; no files were overwritten and fixture source was not executed.
+
+### R1 final delivery
+
+- R1 implementation commit: `53804b772645bed13ec958c42d28a317f78af5a3`.
+- The pushed feature branch currently points to that commit; no merge into `dev` was performed and Task
+  #023 was not started.
+- Fresh checkout: `/private/tmp/DevAtlas-022-R1-fresh` at `53804b7`, clean before dependency installation;
+  `pnpm install --frozen-lockfile` and `pnpm check` both passed. The fresh check reported 27 Python tests,
+  11 fixture tests, 2 configuration tests, 3 contract tests, 3 design-token tests, 3 module-registry
+  tests, 72 core-engine tests and 20 desktop tests: 141 tests total.
+- Remote branch SHA verified after push: `53804b772645bed13ec958c42d28a317f78af5a3`.
