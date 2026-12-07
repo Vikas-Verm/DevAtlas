@@ -140,4 +140,4 @@ visualizer, Neo4j, Git operation, runtime instrumentation or new technical scope
   `pnpm install --frozen-lockfile` and `pnpm check` both passed. The fresh check reported 27 Python tests,
   11 fixture tests, 2 configuration tests, 3 contract tests, 3 design-token tests, 3 module-registry
   tests, 72 core-engine tests and 20 desktop tests: 141 tests total.
-- Remote branch SHA verified after final report push: `38e575c6a67d507b77c04ee1fb717186d2b0921e`.
+- Remote branch SHA verified before this final report-only commit: `bf1c9de1fc71711bdd744207d7c8e6224e8d37d4`.
