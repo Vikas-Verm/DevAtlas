@@ -171,5 +171,7 @@ unavailable in this environment.
   authorization revocation, revision validation and stale-result suppression. No source values,
   secrets, project execution, network/database access or filesystem capability was added.
 - GitHub CI status was not observable because GitHub CLI authentication was unavailable; no CI PASS
-  is claimed. The final R1 implementation and remote branch SHA is `4142dfa1cf8eab281e30b16911822d74fb390dad`.
-  Fresh committed-checkout verification follows this pushed commit.
+  is claimed. The final R1 implementation SHA is `4142dfa1cf8eab281e30b16911822d74fb390dad`;
+  the current remote branch tip (documentation follow-up included) is
+  `8ff665a1c3bd1a17fd4da7b0be2aac48a608bb37`. Fresh committed-checkout verification follows this
+  pushed tip.
