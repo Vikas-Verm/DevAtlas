@@ -11,6 +11,8 @@ import {
   type ApplicationAnalysisService,
   type DataBoundariesAnalysisService,
   type ConfigurationRulesAnalysisService,
+  type IncrementalKnowledgeService,
+  type CrossRepositoryRelationshipService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -46,6 +48,9 @@ export interface WorkspaceIpcHandlers {
   analyzeDataBoundaries(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   authorizeConfigurationRules(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   analyzeConfigurationRules(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  updateKnowledge(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  getKnowledgeStatus(event: WorkspaceIpcEvent, input: unknown): unknown;
+  listCrossRepositoryEvidence(event: WorkspaceIpcEvent, input: unknown): unknown;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
 
@@ -156,6 +161,8 @@ export function createWorkspaceIpcHandlers(
   applications?: ApplicationAnalysisService,
   dataBoundaries?: DataBoundariesAnalysisService,
   configurationRules?: ConfigurationRulesAnalysisService,
+  knowledge?: IncrementalKnowledgeService,
+  crossRepository?: CrossRepositoryRelationshipService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -189,6 +196,8 @@ export function createWorkspaceIpcHandlers(
       if (!(await manager.revokeProject(workspaceId, projectId))) {
         throw new Error('NOT_FOUND: project is not registered in this workspace');
       }
+      knowledge?.invalidate(workspaceId, projectId);
+      crossRepository?.invalidateProject(workspaceId, projectId);
       return manager.getState();
     },
     async reconnect(event, input) {
@@ -201,7 +210,7 @@ export function createWorkspaceIpcHandlers(
       if (!observations) throw new Error('NOT_CONFIGURED: observation service unavailable');
       if (!validObservationInput(input))
         throw new Error('VALIDATION_ERROR: invalid observation request');
-      return observations.observe(
+      const result = await observations.observe(
         input.grantId,
         manager.getSessionId(),
         input.workspaceId,
@@ -209,6 +218,8 @@ export function createWorkspaceIpcHandlers(
         undefined,
         input.maxDepth,
       );
+      crossRepository?.registerObservation(result);
+      return result;
     },
     async discoverStructure(event, input) {
       assertTrusted(event);
@@ -260,7 +271,9 @@ export function createWorkspaceIpcHandlers(
       if (!dependencies) throw new Error('NOT_CONFIGURED: dependency analysis unavailable');
       if (!validSourceAnalysisInput(input))
         throw new Error('VALIDATION_ERROR: invalid dependency analysis request');
-      return dependencies.analyze(input.authorizationId, input.entryIds);
+      const result = await dependencies.analyze(input.authorizationId, input.entryIds);
+      crossRepository?.registerDependencies(result);
+      return result;
     },
     async authorizeApplicationAnalysis(event, input) {
       assertTrusted(event);
@@ -320,6 +333,33 @@ export function createWorkspaceIpcHandlers(
       if (!validSourceAnalysisInput(input))
         throw new Error('VALIDATION_ERROR: invalid configuration and rules analysis request');
       return configurationRules.analyze(input.authorizationId, input.entryIds);
+    },
+    async updateKnowledge(event, input) {
+      assertTrusted(event);
+      if (!knowledge) throw new Error('NOT_CONFIGURED: incremental knowledge unavailable');
+      if (!validSourceAuthorizationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid incremental knowledge request');
+      return knowledge.update(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+      );
+    },
+    getKnowledgeStatus(event, input) {
+      assertTrusted(event);
+      if (!knowledge) throw new Error('NOT_CONFIGURED: incremental knowledge unavailable');
+      if (!validProjectInput(input))
+        throw new Error('VALIDATION_ERROR: invalid incremental knowledge status request');
+      return knowledge.getStatus(input.workspaceId, input.projectId);
+    },
+    listCrossRepositoryEvidence(event, input) {
+      assertTrusted(event);
+      if (!crossRepository)
+        throw new Error('NOT_CONFIGURED: cross-repository evidence unavailable');
+      if (!validProjectInput(input))
+        throw new Error('VALIDATION_ERROR: invalid cross-repository evidence request');
+      return crossRepository.list(input.workspaceId, input.projectId);
     },
     coreStatus(event) {
       assertTrusted(event);

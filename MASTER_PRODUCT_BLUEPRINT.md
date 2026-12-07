@@ -89,6 +89,17 @@ feature IDs 15.01–15.26 and remains planned.
 
 ## 4. Product success and release gates
 
+### Incremental knowledge updates
+
+The approved 2.24–2.26 slice uses bounded session knowledge over the existing trusted source boundary.
+It reports acquired, reused, reparsed, added, changed, confirmed removed and unknown facts with precise
+limits. Complete scans can publish confirmed deletion; incomplete scans cannot. Explicit authorized refresh
+is supported, while automatic filesystem monitoring remains deferred. Cross-project evidence is published
+only for independently authorized projects with explicit package identity and an unambiguous supported
+dependency match. Cached facts are invalidated by project/revision/policy/parser incompatibility, grant
+revocation or source identity change. Git operations, network access and persistent indexing remain outside
+this task.
+
 Proposed pilot targets (not validated): first useful deterministic finding within 5 minutes on a reference repository; no paid API calls in core flows; no unexpected external traffic; median incremental update under 2 seconds for a small edit on a documented reference machine; at least 90% precision on curated supported route extraction fixtures; all confirmed bug reports have reproducible evidence; at least 3 of 5 pilot developers choose to return weekly. Track actual results and revise. Record hardware, sample sizes and fixtures with metrics. No artificial confidence score or green status for untested work.
 
 MVP vertical slice: local folder → Express route extraction → Neo4j graph → two local API traces (success/failure) → exact stack/source location → local Git diff → execute existing test → evidence report, entirely without paid APIs. Add Vue/Mongoose adapters, deeper debugger, daily workbench and regression workflows before expanding language support. Feature register remains full backlog.

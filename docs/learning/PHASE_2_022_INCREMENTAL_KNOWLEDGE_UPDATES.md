@@ -1,0 +1,36 @@
+# Phase 2.022 — Incremental knowledge updates
+
+## Core concepts
+
+1. A content digest is evidence about bytes that were actually acquired; a commit or mtime is not a hash
+   for unread content. Reuse therefore acquires current authorized bytes first.
+2. A complete enumeration can establish a confirmed removal. A partial enumeration cannot prove absence,
+   so the result is unknown and the prior publication is not relabeled current.
+3. Cross-project evidence needs two independently authorized project identities, compatible revisions and
+   explicit package/dependency provenance. Names, paths and co-location alone are insufficient.
+
+## Code-reading references
+
+- `services/core-engine/src/incremental-knowledge.ts`: cache compatibility, counters, coalescing and
+  atomic publication.
+- `services/core-engine/src/source-analysis.ts`: descriptor-relative acquisition and bounded worker parse.
+- `services/core-engine/src/cross-repository.ts`: package identity matching and revocation filtering.
+- `apps/desktop/src/renderer/App.vue`: explicit refresh control and honest update status.
+
+## Exercises
+
+- Add a test showing a partial structure scan reports unknown deletion rather than confirmed removal.
+- Explain why a reused parser fact must receive the new snapshot identity while retaining its content digest.
+- Add an ambiguous two-provider fixture and verify no supported relationship is published.
+
+## Interview questions
+
+1. What makes an incremental result trustworthy when the filesystem changes during acquisition?
+2. Which guarantees can a static cross-repository import provide, and which require runtime evidence?
+3. How would you bound a watcher queue on a large repository without turning dropped events into false
+   deletion claims?
+
+## Spaced revision
+
+Review on Day 1, 3, 7, 14 and 30. On each review, explain digest-vs-metadata identity, complete-vs-partial
+coverage and authorization-scoped cross-project evidence before revisiting the code exercises.

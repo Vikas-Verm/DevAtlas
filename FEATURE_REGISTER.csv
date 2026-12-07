@@ -42,9 +42,9 @@ id,module,requirement,priority,phase,status,acceptance_test,evidence
 2.21,Self-learning project intelligence,Configuration/environment,P0,2,IMPLEMENTED_UNVERIFIED,configuration-rules parser/service/renderer regression tests,docs/TASK_021_COMPLETION_REPORT.md;services/core-engine/tests/parser-adapters.test.ts;services/core-engine/tests/configuration-rules-analysis.test.ts;apps/desktop/tests/workspace-ipc.test.ts
 2.22,Self-learning project intelligence,Business rule extraction,P0,2,IMPLEMENTED_UNVERIFIED,configuration-rules parser/service/renderer regression tests,docs/TASK_021_COMPLETION_REPORT.md;services/core-engine/tests/parser-adapters.test.ts;services/core-engine/tests/configuration-rules-analysis.test.ts;apps/desktop/tests/inspector-selection.test.ts
 2.23,Self-learning project intelligence,Runtime dependency learning,P0,2,IMPLEMENTED_UNVERIFIED,configuration-rules parser/service/renderer regression tests,docs/TASK_021_COMPLETION_REPORT.md;services/core-engine/tests/configuration-rules-analysis.test.ts;apps/desktop/tests/workspace-ipc.test.ts
-2.24,Self-learning project intelligence,Cross-repository relationships,P0,2,PLANNED,,
-2.25,Self-learning project intelligence,Incremental indexing,P0,2,PLANNED,,
-2.26,Self-learning project intelligence,Automatic knowledge updates,P0,2,PLANNED,,
+2.24,Self-learning project intelligence,Cross-repository relationships,P0,2,IMPLEMENTED_UNVERIFIED,cross-repository authorization and revocation tests,docs/TASK_022_COMPLETION_REPORT.md;services/core-engine/tests/incremental-knowledge.test.ts
+2.25,Self-learning project intelligence,Incremental indexing,P0,2,IMPLEMENTED_UNVERIFIED,incremental reuse/change/delete equivalence tests,docs/TASK_022_COMPLETION_REPORT.md;services/core-engine/tests/incremental-knowledge.test.ts
+2.26,Self-learning project intelligence,Automatic knowledge updates,P0,2,IMPLEMENTED_UNVERIFIED,explicit refresh invalidation and stale-publication tests,docs/TASK_022_COMPLETION_REPORT.md;services/core-engine/tests/incremental-knowledge.test.ts
 2.27,Self-learning project intelligence,Unsupported pattern detection,P0,2,PLANNED,,
 2.28,Self-learning project intelligence,Analysis coverage report,P0,2,PLANNED,,
 3.01,Digital twin and knowledge graph,Neo4j graph,P0,3,PLANNED,,

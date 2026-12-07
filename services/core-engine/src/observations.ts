@@ -21,6 +21,7 @@ export interface ObservationLimits {
 export interface ObservationManifest {
   path: string;
   kind: 'package.json' | 'pyproject.toml' | 'requirements.txt';
+  packageIdentity?: string;
   declaredFrameworks: string[];
   declaredLanguages: string[];
 }
@@ -190,11 +191,19 @@ function clearUntrustedEvidence(result: ProjectObservation): void {
   result.extensionEvidence = {};
 }
 
-function parsePackageManifest(content: string): { frameworks: string[]; languages: string[] } {
+function parsePackageManifest(content: string): {
+  frameworks: string[];
+  languages: string[];
+  packageIdentity?: string;
+} {
   try {
     const parsed: unknown = JSON.parse(content);
     if (typeof parsed !== 'object' || parsed === null) return { frameworks: [], languages: [] };
     const record = parsed as Record<string, unknown>;
+    const packageIdentity =
+      typeof record.name === 'string' && /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(record.name)
+        ? record.name
+        : undefined;
     const dependencies = [record.dependencies, record.devDependencies, record.peerDependencies]
       .filter(
         (value): value is Record<string, unknown> => typeof value === 'object' && value !== null,
@@ -204,13 +213,21 @@ function parsePackageManifest(content: string): { frameworks: string[]; language
       .map((dependency) => frameworkDependencies[dependency])
       .filter((value): value is string => Boolean(value));
     const languages = dependencies.includes('typescript') ? ['TypeScript'] : [];
-    return { frameworks: [...new Set(frameworks)], languages };
+    return {
+      frameworks: [...new Set(frameworks)],
+      languages,
+      ...(packageIdentity ? { packageIdentity } : {}),
+    };
   } catch {
     return { frameworks: [], languages: [] };
   }
 }
 
-function parsePythonManifest(content: string): { frameworks: string[]; languages: string[] } {
+function parsePythonManifest(content: string): {
+  frameworks: string[];
+  languages: string[];
+  packageIdentity?: string;
+} {
   const frameworks: string[] = [];
   for (const line of content.split(/\r?\n/)) {
     const name = line
@@ -518,6 +535,7 @@ export class ProjectObservationService {
             const manifest: ObservationManifest = {
               path: relativePath,
               kind: entry.name,
+              ...(parsed.packageIdentity ? { packageIdentity: parsed.packageIdentity } : {}),
               declaredFrameworks: parsed.frameworks,
               declaredLanguages: parsed.languages,
             };
@@ -655,6 +673,7 @@ export class ProjectObservationService {
           result.manifests.push({
             path: record.relativePath,
             kind,
+            ...(parsed.packageIdentity ? { packageIdentity: parsed.packageIdentity } : {}),
             declaredFrameworks: parsed.frameworks,
             declaredLanguages: parsed.languages,
           });

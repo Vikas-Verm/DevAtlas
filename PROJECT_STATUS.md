@@ -232,5 +232,14 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   20 passed. Node 20.19.0 and pnpm 11.25.0 were used; Node 24.15.0 and GitHub CI status were unavailable.
 - Next: commit and push this branch, verify a fresh committed checkout, and await owner review. Do not
   merge into `dev` or start Task #022.
+
+### DEVATLAS-022 — Incremental knowledge updates
+
+- Branch: `feature/DEVATLAS-022-incremental-knowledge-updates`; scope 2.24–2.26.
+- Implemented bounded session-scoped reuse/reparse/invalidation, explicit refresh-driven updates and
+  conservative cross-project package/dependency evidence. Automatic watchers and durable indexing remain
+  deferred.
+- Tests and Electron verification remain to be completed before status is promoted beyond
+  `IMPLEMENTED_UNVERIFIED`. Do not merge into `dev` or start Task #023.
 - Fresh checkout `/private/tmp/DevAtlas-021-R2-fresh` at `aff9ba14d2f7632f5fee41fa933deb8a94873eab` was
   clean after `pnpm install --frozen-lockfile` and passed the full `pnpm check`.

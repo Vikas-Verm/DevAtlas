@@ -257,6 +257,31 @@ interface ConfigurationRulesAnalysisResult {
   diagnostics: string[];
   limitations: string[];
 }
+interface KnowledgeUpdateSummary {
+  state:
+    | 'CURRENT'
+    | 'STALE'
+    | 'UPDATING'
+    | 'PARTIAL'
+    | 'FAILED'
+    | 'CANCELLED'
+    | 'PERMISSION_DENIED'
+    | 'NOT_ANALYZED';
+  previousSnapshotId?: string;
+  currentSnapshotId?: string;
+  acquiredFiles: number;
+  reusedFiles: number;
+  reparsedFiles: number;
+  addedFiles: number;
+  changedFiles: number;
+  confirmedRemovedFiles: number;
+  unknownFiles: number;
+  invalidatedFacts: number;
+  publishedFiles: number;
+  cacheEntries: number;
+  diagnostics: string[];
+  limitations: string[];
+}
 
 const collapsed = ref(false);
 const inspectorCollapsed = ref(false);
@@ -333,6 +358,8 @@ const configurationRulesAuthorizationId = ref<string | null>(null);
 const configurationRulesSearch = ref('');
 const configurationRulesCategory = ref<'ALL' | 'CONFIGURATION' | 'RULES' | 'RUNTIME'>('ALL');
 const isAnalyzingConfigurationRules = ref(false);
+const knowledgeStatus = ref<KnowledgeUpdateSummary | null>(null);
+const isUpdatingKnowledge = ref(false);
 const terminology = TERMINOLOGY;
 const isObserving = ref(false);
 const activeModuleId = ref('01');
@@ -567,6 +594,8 @@ const requiredBridgeMethods = [
   'observeProject',
   'discoverStructure',
   'getCoreStatus',
+  'updateKnowledge',
+  'getKnowledgeStatus',
 ] as const;
 const groupIcons: Record<NavigationGroup, string> = {
   Workspace: '⌂',
@@ -919,6 +948,35 @@ async function refreshWorkspace(): Promise<void> {
     applyWorkspaceState((await bridge.listWorkspace()) as WorkspaceState);
   } catch {
     operationError.value = 'The workspace session could not be read.';
+  }
+}
+
+async function refreshKnowledge(project: ProjectSession): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge || isUpdatingKnowledge.value || project.sessionState !== 'ACTIVE') return;
+  const generation = invalidateInspectorContext();
+  isUpdatingKnowledge.value = true;
+  operationMessage.value = `Refreshing bounded knowledge for ${project.name}…`;
+  operationError.value = '';
+  try {
+    const result = (await bridge.updateKnowledge({
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      grantId: project.grantId,
+    })) as KnowledgeUpdateSummary;
+    if (generation !== inspectorGeneration.value) return;
+    knowledgeStatus.value = result;
+    if (result.state === 'CURRENT') {
+      operationMessage.value = `${project.name} knowledge is current: ${result.reusedFiles} reused, ${result.reparsedFiles} reparsed, ${result.confirmedRemovedFiles} removed.`;
+      selectedStructure.value = null;
+      await discoverStructure(project, false);
+    } else {
+      operationMessage.value = `${project.name} knowledge update ${result.state.toLocaleLowerCase()}.`;
+    }
+  } catch (error) {
+    operationError.value = `Knowledge update failed (${sanitizedFailureCode(error)}).`;
+  } finally {
+    isUpdatingKnowledge.value = false;
   }
 }
 
@@ -1934,6 +1992,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   <summary>Metadata</summary>
                   <span>metadata-only, read-only access · no source contents exposed</span>
                 </details>
+                <button
+                  type="button"
+                  class="secondary-action compact-header-action"
+                  :disabled="isUpdatingKnowledge"
+                  @click="refreshKnowledge(selectedProject)"
+                >
+                  {{ isUpdatingKnowledge ? 'Updating…' : 'Refresh knowledge' }}
+                </button>
               </div>
             </header>
             <div class="structure-summary" aria-label="Project structure summary">
@@ -1954,6 +2020,15 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >Branch-aware workspace · branch selection planned</span
               >
             </div>
+            <p v-if="knowledgeStatus" class="knowledge-status" role="status">
+              Knowledge {{ knowledgeStatus.state.toLocaleLowerCase() }} ·
+              {{ knowledgeStatus.reusedFiles }} reused ·
+              {{ knowledgeStatus.reparsedFiles }} reparsed ·
+              {{ knowledgeStatus.invalidatedFacts }} invalidated
+              <span v-if="knowledgeStatus.unknownFiles">
+                · {{ knowledgeStatus.unknownFiles }} unknown</span
+              >
+            </p>
             <div class="structure-tabs" role="tablist" aria-label="Project evidence views">
               <button
                 type="button"
@@ -3997,6 +4072,17 @@ button {
   padding: 0 4px;
   color: var(--da-color-text-secondary);
   font-size: 11px;
+}
+
+.knowledge-status {
+  margin: 0;
+  color: var(--amber-300, #f4b740);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.compact-header-action {
+  white-space: nowrap;
 }
 .structure-summary strong {
   color: var(--da-color-text-primary);

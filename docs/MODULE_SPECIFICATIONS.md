@@ -16,6 +16,13 @@ Each module below supplements its numbered requirements in FEATURE_CATALOGUE.md.
 
 **Acceptance gate:** Fixture Express route, Vue component and Mongoose field resolve with file/line; edit/delete invalidates only affected facts; no project execution during scan.
 
+Task #022 evidence is session-scoped and bounded. Unchanged files are reused only after secure current
+content acquisition and digest comparison; changed/new files are reparsed; complete scans may confirm
+deletions; partial scans retain unknown status. Cross-project relationships require explicit package
+identity and supported dependency evidence from independently active authorized projects. Automatic
+watchers, persistent indexes, Git operations, network access and runtime execution are not implemented in
+this slice.
+
 **Traceability:** 2.01–2.28. Priority P0; primary phase 2.
 
 ## 03 — Digital twin and knowledge graph

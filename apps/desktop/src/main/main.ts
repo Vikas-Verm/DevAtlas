@@ -16,6 +16,8 @@ import {
   ApplicationAnalysisService,
   DataBoundariesAnalysisService,
   ConfigurationRulesAnalysisService,
+  IncrementalKnowledgeService,
+  CrossRepositoryRelationshipService,
   WorkspaceSessionManager,
 } from '@devatlas/core-engine';
 import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
@@ -35,6 +37,8 @@ let dependencyAnalysisService: DependencyAnalysisService;
 let applicationAnalysisService: ApplicationAnalysisService;
 let dataBoundariesAnalysisService: DataBoundariesAnalysisService;
 let configurationRulesAnalysisService: ConfigurationRulesAnalysisService;
+let incrementalKnowledgeService: IncrementalKnowledgeService;
+let crossRepositoryRelationshipService: CrossRepositoryRelationshipService;
 let shuttingDown = false;
 
 function configureDevelopmentUserData(): void {
@@ -135,6 +139,11 @@ app.whenReady().then(async () => {
       configurationRulesAnalysisService = new ConfigurationRulesAnalysisService(
         sourceAnalysisService,
       );
+      incrementalKnowledgeService = new IncrementalKnowledgeService(
+        workspaceManager,
+        sourceAnalysisService,
+      );
+      crossRepositoryRelationshipService = new CrossRepositoryRelationshipService(workspaceManager);
       const handlers = createWorkspaceIpcHandlers(
         workspaceManager,
         dialog,
@@ -148,6 +157,8 @@ app.whenReady().then(async () => {
         applicationAnalysisService,
         dataBoundariesAnalysisService,
         configurationRulesAnalysisService,
+        incrementalKnowledgeService,
+        crossRepositoryRelationshipService,
       );
       ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
       ipcMain.handle('workspace.list', handlers.list);
@@ -168,6 +179,9 @@ app.whenReady().then(async () => {
       ipcMain.handle('workspace.analyzeDataBoundaries', handlers.analyzeDataBoundaries);
       ipcMain.handle('workspace.authorizeConfigurationRules', handlers.authorizeConfigurationRules);
       ipcMain.handle('workspace.analyzeConfigurationRules', handlers.analyzeConfigurationRules);
+      ipcMain.handle('workspace.updateKnowledge', handlers.updateKnowledge);
+      ipcMain.handle('workspace.getKnowledgeStatus', handlers.getKnowledgeStatus);
+      ipcMain.handle('workspace.listCrossRepositoryEvidence', handlers.listCrossRepositoryEvidence);
       ipcMain.handle('core.status', handlers.coreStatus);
       workspaceIpcRegistered = true;
     }

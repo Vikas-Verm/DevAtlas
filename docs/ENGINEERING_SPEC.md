@@ -158,4 +158,17 @@ Threats: malicious project files, symlink escapes, poisoned dependencies, IPC in
 
 ## Testing and operational quality
 
+### Incremental knowledge update contract
+
+Task #022 reuses the trusted descriptor-relative source acquisition and bounded parser worker. Its
+session-scoped cache is keyed by workspace/project identity and stores only redacted parser facts,
+content digests, parser version, policy fingerprint and the published snapshot identity. A digest match
+permits reuse only after current content is acquired and validated; metadata alone is insufficient. A
+complete structure scan may confirm removals, while a partial scan reports unknown files and retains the
+previous publication as stale rather than presenting it as current. Publication is atomic, generation-safe
+and authorization/revision checked. The explicit refresh action is the current update trigger; unrestricted
+watchers are deferred. Cross-project relationships require independently authorized projects, explicit
+package identity and unambiguous supported dependency evidence. No persistence migration, Git mutation,
+network request or runtime tracing is part of this slice.
+
 Unit: parser, resolver, graph queries, diff logic, vector math, redaction. Integration: Neo4j transactions, SQLite migration, Qdrant adapter, actual Git fixture, local Express/Mongoose trace, debugger snapshots, runner. E2E: folder wizard, API trace, branch dashboard, preview, report export. Security: traversal, malicious archive, shell metacharacters, secret leakage, IPC authorization, cross-workspace queries, trace caps and sandbox network. Performance: reference repo and machine recorded, cold/warm indexing, incremental update, query p50/p95, trace overhead, memory and disk. CI uses synthetic projects, no company code; run lint/typecheck/unit/integration and targeted E2E; dependency/license scan. Packaging tests for supported OS; macOS first proposed. Collect actual test evidence before marking VERIFIED. Recovery: interrupted job resume/retry, graph/vector rebuild from source, DB migration recovery, graceful shutdown and diagnostic export redacted.

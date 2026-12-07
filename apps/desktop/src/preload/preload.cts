@@ -54,5 +54,11 @@ contextBridge.exposeInMainWorld('devatlas', {
   }) => ipcRenderer.invoke('workspace.authorizeConfigurationRules', input),
   analyzeConfigurationRules: (input: { authorizationId: string; entryIds: string[] }) =>
     ipcRenderer.invoke('workspace.analyzeConfigurationRules', input),
+  updateKnowledge: (input: { workspaceId: string; projectId: string; grantId: string }) =>
+    ipcRenderer.invoke('workspace.updateKnowledge', input),
+  getKnowledgeStatus: (input: { workspaceId: string; projectId: string }) =>
+    ipcRenderer.invoke('workspace.getKnowledgeStatus', input),
+  listCrossRepositoryEvidence: (input: { workspaceId: string; projectId: string }) =>
+    ipcRenderer.invoke('workspace.listCrossRepositoryEvidence', input),
   getCoreStatus: () => ipcRenderer.invoke('core.status'),
 });

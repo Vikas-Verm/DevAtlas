@@ -232,6 +232,7 @@ export class SourceAnalysisService {
     authorizationId: string,
     entryIds: string[],
     signal?: AbortSignal,
+    reusableFiles?: ReadonlyMap<string, { sha256: string; parser: ParserResult }>,
   ): Promise<SourceSymbolAnalysis> {
     const authorization = this.authorizations.get(authorizationId);
     const result: SourceSymbolAnalysis = {
@@ -370,19 +371,23 @@ export class SourceAnalysisService {
         result.diagnostics.push('SOURCE_AGGREGATE_SIZE');
         break;
       }
-      const parsed = await parseWithBoundedWorker(
-        this.parser,
-        {
-          sourceKind: 'IN_MEMORY_SYNTHETIC',
-          projectId: authorization.projectId,
-          relativePath: acquired.relativePath,
-          snapshotId: authorization.snapshotId,
-          language: pathLanguage,
-          content: acquired.content,
-        },
-        this.limits,
-        signal,
-      );
+      const reusable = reusableFiles?.get(acquired.relativePath);
+      const parsed =
+        reusable?.sha256 === acquired.sha256
+          ? { ...reusable.parser, snapshotId: authorization.snapshotId }
+          : await parseWithBoundedWorker(
+              this.parser,
+              {
+                sourceKind: 'IN_MEMORY_SYNTHETIC',
+                projectId: authorization.projectId,
+                relativePath: acquired.relativePath,
+                snapshotId: authorization.snapshotId,
+                language: pathLanguage,
+                content: acquired.content,
+              },
+              this.limits,
+              signal,
+            );
       result.files.push({
         entryId: entryId(authorization.projectId, acquired.relativePath),
         relativePath: acquired.relativePath,
