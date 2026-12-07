@@ -105,3 +105,70 @@ The follow-up documentation commit records the final verification; GitHub CI rem
 
 No persistent indexing, Neo4j, Git intelligence, runtime tracing, vectors, RAG, AI agents, MCP, Jira,
 project execution, network access, database connection, Task #022 work or merge into `dev` was done.
+
+## DEVATLAS-021-R1 — Blueprint integrity and shared analysis workspace
+
+### Confirmed CSV root cause and correction
+
+The failing validator regression was reproducible before correction with:
+
+```sh
+python3 -m unittest tests.test_validate_blueprint -v
+```
+
+Six tests failed in `mutate_csv()` at `writer.writerows(rows)` with `ValueError: dict contains
+fields not in fieldnames: None`. `FEATURE_REGISTER.csv` has eight columns, but records on lines 42–44
+(feature IDs 2.21, 2.22 and 2.23) had a trailing ninth comma. `csv.DictReader` therefore stored an
+extra field under the `None` key. The records were repaired using CSV-aware serialization. The
+validator now checks the exact header, rejects unexpected extra fields with the record line number,
+rejects missing fields and uses `extrasaction="raise"` in the mutation helper. The new malformed-record
+regression test passes. No requirements, IDs, counts or evidence were discarded.
+
+### Shared workspace implementation
+
+`apps/desktop/src/renderer/App.vue` now provides a compact project header, six discoverable tabs before
+analysis, tab-local Analyze/Reanalyze actions, Structure-only discovery controls, horizontally
+overflowing tab navigation, shared scrollable evidence tables, sticky headers, fixed pagination and a
+collapsible/resizable Inspector. Configuration rows use readable labels, retain technical kinds as
+secondary diagnostics, show rule classifications/explanations and show runtime placeholders as
+“Not runtime verified”. Unsupported-pattern detail is behind contextual disclosure. Existing R5
+selection validation, project isolation, revision/snapshot checks, authorization, stale-result
+suppression and filter/page/selection reset behavior were preserved.
+
+### Actual Electron verification
+
+The actual Electron app was launched with native helper, preload, IPC and parser worker against
+disposable projects. At the available 1440×900 viewport I verified pre-analysis empty states, all six
+tabs, per-tab authorization, completion, search/filter controls, pagination controls, two changing row
+selections in Symbols, Dependencies, Application, Data & Boundaries and Configuration & Rules,
+Inspector collapse/restore, reanalysis lifecycle and switching to `DevAtlas-Task021-Other` without
+cross-project evidence. The captured screenshots show the Inspector open and collapsed. A native
+window resize to 1280×800 was attempted but the helper treated the coordinate as text selection rather
+than a window resize; no 1280×800 GUI PASS is claimed.
+
+The available disposable `task021` fixture produced 4 environment references, 1 configuration
+declaration, 3 rule candidates and 10 runtime placeholders (18 rows); the available
+`DevAtlas-Task021-Other` fixture produced 1 environment reference, 1 declaration, 1 rule candidate
+and 1 runtime placeholder (4 rows). These are fixture-specific counts and are not relabeled as the
+owner-confirmed 16/2 fixtures. The owner-confirmed 3/1/3/9/16 Configuration-Demo result remains an
+acceptance target to be rerun with that exact fixture copy. The first compact-density screenshot
+showed fewer than eight complete rows at 1440×900, so the R1 stylesheet was tightened and renderer
+tests/build were rerun; a post-density Electron screenshot at both requested viewport sizes remains
+unavailable in this environment.
+
+### R1 verification and security
+
+- `python3 -m unittest tests.test_validate_blueprint -v`: 11 passed, including the malformed CSV
+  regression.
+- Elevated `pnpm check`: passed; 27 Python specification tests, 11 fixture tests, 2 configuration
+  tests, 3 contract tests, 3 design-token tests, 3 module-registry tests, 69 core-engine tests and
+  20 desktop tests: **138 tests total**. Formatting, lint, typecheck and production builds passed.
+- Sandboxed `pnpm check` failure was environmental only: fixture server bind `EPERM 127.0.0.1`; the
+  elevated rerun passed. Node.js 24.15.0 was unavailable; Node.js 20.19.0 and pnpm 11.25.0 were used.
+- Security references remain ADR-0045 and `services/core-engine/src/source-analysis.ts`: worker
+  termination/cancellation, concurrency one, 128 KiB individual / 512 KiB aggregate / 32-file
+  source budgets, overall deadline, descriptor-relative native acquisition, symlink/hard-link rejection,
+  authorization revocation, revision validation and stale-result suppression. No source values,
+  secrets, project execution, network/database access or filesystem capability was added.
+- GitHub CI status was not observable because GitHub CLI authentication was unavailable; no CI PASS
+  is claimed. Fresh committed-checkout verification is pending the final R1 commit.

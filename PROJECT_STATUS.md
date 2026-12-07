@@ -122,6 +122,7 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Validation: `pnpm check` passed with 26 Python and 64 TypeScript tests (90 total). Electron smoke was attempted but could not start because ports 5173–5192 were unavailable in the managed environment; this is reported as NOT VERIFIED, not passed.
 - Security boundary: observations remain read-only, capability-scoped and bounded. Descriptor/no-follow protections and complete TOCTOU elimination are not claimed; unsupported platform protections remain fail-closed/deferred.
 - Final evidence: implementation/security correction commit `5a61c55c73b58b776f276e2097588c1c1f7d67d8` was pushed to `origin/feature/DEVATLAS-012-phase-one-integration-security`; an isolated worktree and final local check passed with 93 tests. Remote CI was not observed. Next: independent review before merge; do not start Task #013.
+
 ## Task #019 — application discovery (authorized, in progress)
 
 - Baseline: origin/dev Task #018 merge `d684a58`; feature branch `feature/DEVATLAS-019-application-discovery`.
@@ -177,3 +178,24 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Learning: `docs/learning/PHASE_2_021_CONFIGURATION_LEARNED_RULES.md`; feature-register rows 2.21–2.23 are `IMPLEMENTED_UNVERIFIED` pending owner acceptance.
 - Next: run the final full check/fresh-checkout verification, commit and push this feature branch; do not merge into `dev` or start Task #022.
 - Final: `pnpm check` passed with 137 tests; implementation and code-push remote SHA is `23f343d7a39d8c1345f403062c353813b134d4ab`. Fresh local clone was clean; GitHub CI was not observed.
+
+### DEVATLAS-021-R1 — Blueprint integrity and shared analysis workspace (2026-12-07)
+
+- Scope: repair malformed feature-register CSV records and refactor the existing workspace layout;
+  no new analysis capability or security boundary.
+- Root cause: trailing commas on feature-register lines 42–44 created an unexpected `None` field in
+  `csv.DictReader`; strict header/record validation and CSV-aware test mutation now catch this.
+- UI: all six analysis tabs are discoverable before authorization; actions are tab-local; Structure
+  controls are scoped to Structure; tables use sticky headers, scroll regions and 25/50/100 paging;
+  Inspector collapse/resize and readable Configuration & Rules diagnostics were added without
+  changing R5 selection validation.
+- Actual Electron: native helper/preload/IPC/parser-worker verification passed at 1440×900 for all
+  six tabs, two-row Inspector updates, reanalysis, collapse/restore and project isolation. Available
+  fixtures yielded 18 and 4 rows; exact owner 16/2 fixture copies were not available. 1280×800 resize
+  and post-density screenshots were not completed, so those GUI cases remain unclaimed.
+- Verification: elevated `pnpm check` passed with 138 tests; Node 20.19.0/pnpm 11.25.0 used, Node
+  24.15.0 unavailable. GitHub CI status not observed. Fresh committed-checkout verification remains
+  before final handoff.
+- Files: `FEATURE_REGISTER.csv`, `scripts/validate_blueprint.py`, `tests/test_validate_blueprint.py`,
+  `apps/desktop/src/renderer/App.vue`, `docs/TASK_021_COMPLETION_REPORT.md` and learning notes.
+- Next: commit, push and verify a fresh checkout; do not merge into `dev` or start Task #022.

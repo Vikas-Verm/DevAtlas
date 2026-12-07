@@ -31,12 +31,25 @@ class BlueprintValidationTests(unittest.TestCase):
     def mutate_csv(self, root, transform):
         path = root / "FEATURE_REGISTER.csv"
         with path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
+            reader = csv.DictReader(handle)
+            self.assertEqual(reader.fieldnames, MODULE.CSV_FIELDS)
+            rows = list(reader)
+            self.assertTrue(all(None not in row for row in rows))
         transform(rows)
         with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
+            writer = csv.DictWriter(handle, fieldnames=MODULE.CSV_FIELDS, extrasaction="raise")
             writer.writeheader()
             writer.writerows(rows)
+
+    def test_malformed_csv_record_is_reported(self):
+        temp, root = self.copy_fixture()
+        self.addCleanup(temp.cleanup)
+        path = root / "FEATURE_REGISTER.csv"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        lines[41] = f"{lines[41]},unexpected"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        errors = MODULE.validate(root)
+        self.assertTrue(any("malformed CSV record at line 42" in error for error in errors))
 
     def test_valid_baseline(self):
         self.assertEqual(MODULE.validate(ROOT), [])

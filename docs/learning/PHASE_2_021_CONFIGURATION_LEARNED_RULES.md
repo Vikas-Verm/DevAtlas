@@ -69,3 +69,46 @@ Code-reading references:
 - Day 14: compare static dependency identity with source revision and snapshot validation.
 - Day 30: extend the synthetic fixture with one supported and one unsupported configuration pattern,
   then update the expected evidence without exposing a sentinel value.
+
+## R1 engineering learning
+
+### Blueprint data integrity and shared workspace state
+
+Code-reading references:
+
+- `scripts/validate_blueprint.py`: exact CSV header and record-shape validation.
+- `tests/test_validate_blueprint.py`: CSV-aware mutation and malformed-record regression.
+- `apps/desktop/src/renderer/App.vue`: shared tab navigation, evidence tables, pagination and
+  collapsible Inspector.
+
+The R1 CSV failure demonstrates that a declared header is not enough: a trailing delimiter creates a
+runtime `None` field in Python's `DictReader`. The safe pattern is to validate the header and every
+record before mutation, then serialize with an explicit field list and `extrasaction="raise"`.
+
+The shared workspace also separates navigation state from analysis state. Tabs can be visible before
+authorization, while each tab owns its Analyze/Reanalyze action. Result rows remain projections of
+trusted response identities; changing tabs, projects or analysis generations must clear obsolete
+selection and filters. A compact table is useful only when it remains readable and its actual visible
+row count is measured at the target viewport.
+
+Independent exercises:
+
+1. Add a quoted comma inside one evidence field and verify the CSV validator preserves it as one field.
+2. Add a ninth field to a fixture row and predict the exact line-numbered validation error.
+3. Add a new evidence tab with an empty pre-authorization state and explain which selection identities
+   must be checked before its Inspector can render.
+
+Open-ended interview questions:
+
+1. Why should CSV validation reject an unexpected field instead of silently truncating it?
+2. Which state belongs to a tab, and which state must be shared across all analysis tabs?
+3. How would you prove that a compact workspace is more usable without hiding evidence or shrinking
+   text below an accessible size?
+
+Spaced revision:
+
+- Day 1: reproduce the `DictReader` `None` field from an extra delimiter.
+- Day 3: trace a trusted evidence row from IPC response to Inspector selection.
+- Day 7: review project/snapshot/revision/generation guards and filter reset watchers.
+- Day 14: measure visible rows at 1280×800 and 1440×900 with Inspector open and collapsed.
+- Day 30: design a new shared table projection while preserving source sanitization and pagination.

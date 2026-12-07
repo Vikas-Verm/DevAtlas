@@ -30,6 +30,7 @@ EXPECTED_TOKENS = {
     "Information": "#60A5FA",
 }
 VALID_STATUSES = {"PLANNED", "IN_PROGRESS", "BLOCKED", "IMPLEMENTED_UNVERIFIED", "VERIFIED", "DEFERRED"}
+CSV_FIELDS = ["id", "module", "requirement", "priority", "phase", "status", "acceptance_test", "evidence"]
 REQUIRED_DOCS = {
     "MASTER_PRODUCT_BLUEPRINT.md",
     "FEATURE_REGISTER.csv",
@@ -79,7 +80,17 @@ def validate(root: Path) -> list[str]:
 
     try:
         with csv_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
+            reader = csv.DictReader(handle)
+            if reader.fieldnames != CSV_FIELDS:
+                fail(errors, f"CSV header mismatch: expected {CSV_FIELDS}, got {reader.fieldnames}")
+            rows = []
+            for line_number, row in enumerate(reader, 2):
+                if row.get(None) is not None:
+                    fail(errors, f"malformed CSV record at line {line_number}: unexpected extra fields")
+                missing = [field for field in CSV_FIELDS if row.get(field) is None]
+                if missing:
+                    fail(errors, f"malformed CSV record at line {line_number}: missing fields {', '.join(missing)}")
+                rows.append(row)
     except OSError as exc:
         fail(errors, f"cannot read CSV: {exc}")
         rows = []
