@@ -10,7 +10,7 @@ canonical Task #024. Implement only the smallest secure end-to-end Architecture 
 typed evidence/projection prerequisite:
 
 - P3-0: existing IDs `3.13`, `3.14`, `3.19`, `3.20`.
-- P3-1: existing IDs `3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19`; `4.20` is limited to basic search/type filtering and one bounded expansion, with the full requirement deferred to P3-2.
+- P3-1: existing IDs `3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19`; `3.01` is graph-adapter groundwork only, actual Neo4j integration remains pending separate authorization; `4.20` is limited to basic search/type filtering and one bounded expansion, with the full requirement deferred to P3-2.
 - Reuse Phase 2 evidence IDs `2.01–2.04`, `2.06–2.14`, `2.24–2.28` without widening source access.
 
 Do not implement `3.06–3.12`, `3.15–3.17`, `4.02`, `4.04–4.06`, `4.10–4.17`, `4.20–4.24` beyond the explicitly permitted `4.20` subset, Git operations,
@@ -21,8 +21,8 @@ HTTP execution, runtime instrumentation, vectors, RAG, AI/MCP, or OrionAI integr
 From a connected authorized project, one explicit View Architecture action opens a compact Obsidian Amber
 Architecture Explorer. It displays a bounded File→Function→supported API projection and accessible table
 alternative. Clicking a node opens the existing Inspector with the correct project, revision, relative file
-and line/column provenance. Search/filter and one level of progressive expansion work without losing the
-active selection. Partial, stale, revoked and unavailable states are visible and never become fabricated
+and line/column provenance. Basic zoom/pan, node selection, search/filter and one level of progressive
+expansion work without losing the active selection. Partial, stale, revoked and unavailable states are visible and never become fabricated
 empty or complete graphs.
 
 The first fixture demonstrates only supported file/function/API relationships: `GET /users → listUsers`,
@@ -71,7 +71,7 @@ Automated tests must prove:
 6. bounded depth/result caps and rejection of arbitrary query input;
 7. redaction of raw source, secrets and absolute paths;
 8. typed unavailable projection state and retry path;
-9. renderer selection/Inspector identity and accessible table parity.
+9. renderer node selection/Inspector identity, basic zoom/pan, search/filter, one-hop expansion and accessible table parity.
 
 Run, record actual versions and do not claim unavailable checks:
 

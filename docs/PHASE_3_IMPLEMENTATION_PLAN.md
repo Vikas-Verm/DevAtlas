@@ -5,13 +5,15 @@ entry review and separate owner approval.
 
 ## Existing feature mapping
 
-- 4.01–4.04, 4.09: connected-project one-click entry and system/frontend/backend/repository/module views.
-- 4.05–4.08, 4.14, 4.17: API/function/database/event/lineage relationships in the later P3-3 slice.
-- 4.18–4.19: P3-1 clickable nodes/source navigation; 4.20 basic search/filter and one bounded expansion in P3-1, with the full requirement owned by P3-2.
+- 4.01, 4.03, 4.07–4.09: P3-1 connected-project one-click entry, adapter-groundwork-backed system/API/function/repository/module views.
+- 4.02, 4.04, 4.20: P3-2 frontend/backend/microservice views and full progressive exploration; P3-1 owns only basic zoom/pan, node selection, search/filter and one bounded expansion.
+- 4.05–4.06, 4.14, 4.17: API/function/database/event/lineage relationships in the later P3-3 slice.
+- 4.18–4.19: P3-1 clickable nodes/source navigation.
 - 4.21–4.22: revision-compatible before/after comparison and architecture drift.
 - 4.24: filtered diagram/report export with provenance, coverage and redaction.
-- 4.10, 4.12–4.16 and 4.23 remain preserved planned requirements for business processes,
-  authentication/permission, n8n, infrastructure and Feature DNA.
+- 4.10–4.13, 4.15–4.16 and 4.23 remain preserved planned requirements for business processes,
+  authentication/permission, n8n, infrastructure and Feature DNA; `4.11` remains explicitly planned and
+  `4.14` is owned only by P3-3.
 
 ## Staged future gates
 
@@ -42,7 +44,8 @@ remain unverified until a separately approved implementation check.
 
 The complete ID mapping, visible outcome, acceptance criteria, owner fixture and first implementation-ready
 prompt are recorded in `docs/PHASE_3_ENTRY_REVIEW.md` and
-`docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md`. Module 40 (`40.01–40.24`) is reconciled there: P3-0/P3-1
+`docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md`. Feature `3.01` receives adapter-contract groundwork only;
+actual Neo4j integration remains pending separate authorization. Module 40 (`40.01–40.24`) is reconciled there: P3-0/P3-1
 cover only the typed in-memory foundation, evidence and visualization; Cypher, Neo4j transactions/indexes,
 durable backup/restore, multi-hop/shortest-path/impact operations and GraphRAG remain later dependencies.
 Module 15 (`15.01–15.26`), branch-aware Modules 13/14, future API Workbench/Debugging/Change Impact
