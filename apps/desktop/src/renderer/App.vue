@@ -324,6 +324,12 @@ interface KnowledgeUpdateSummary {
   invalidatedFacts: number;
   publishedFiles: number;
   cacheEntries: number;
+  cacheLimit: number;
+  cacheBytes: number;
+  cacheByteLimit: number;
+  cachedProjects: number;
+  cachedProjectLimit: number;
+  queuedRefreshes: number;
   diagnostics: string[];
   limitations: string[];
   changeDetails: Array<{

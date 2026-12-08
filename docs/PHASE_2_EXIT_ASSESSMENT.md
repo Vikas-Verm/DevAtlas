@@ -6,7 +6,7 @@ Assessment branch: `feature/DEVATLAS-phase2-exit-review`
 
 ## Recommendation
 
-**NOT READY for Phase 2 exit.** The repository has a reproducible 148-test automated baseline and the
+**NOT READY for Phase 2 exit.** The repository has a reproducible 152-test automated baseline and the
 Task #023-R2 merge is present on `origin/dev`, but mandatory independent acceptance evidence is incomplete.
 This assessment does not promote `IMPLEMENTED_UNVERIFIED` or `PLANNED` feature-register rows and does not
 authorize Phase 3 implementation.
@@ -20,6 +20,9 @@ authorize Phase 3 implementation.
 - An unprivileged `git fetch origin` initially failed at `.git/FETCH_HEAD` with `Operation not permitted`;
   the authorized escalated fetch and branch creation succeeded. No source or fixture was changed.
 - `pnpm install --frozen-lockfile`: PASS, pnpm `11.25.0`.
+- R1 focused core suite: 81 tests passed. Full `pnpm check`: 27 Python tests plus 125 Vitest tests
+  (11 fixture, 2 configuration, 3 contracts, 3 design-token, 3 module-registry, 81 core-engine and 22
+  desktop), for 152 automated tests; lint, typecheck and builds also passed.
 - Node.js `v20.19.0` was available; required Node.js `24.15.0` was unavailable.
 - GitHub Actions/remote CI status was not accessible from this environment; no CI PASS is claimed.
 - A clean clone at `/private/tmp/DevAtlas-phase2-exit-fresh-20261208` reached commit `e09f2fe`, but its
@@ -44,8 +47,8 @@ evidence.
 | 2.15–2.20 | Data/execution boundaries; Task #020 report                                           | `data-boundaries.test.ts`, parser and IPC suites                                          | NOT VERIFIED            | Static facts and authorization tests pass; actual renderer acceptance and Linux CI remain unavailable.                                               |
 | 2.21–2.23 | Configuration, learned rules and runtime placeholders; Task #021 report               | `configuration-rules-analysis.test.ts`, parser and IPC suites                             | NOT VERIFIED            | Owner reports the required counts and sanitization; local Electron interaction and CI evidence are absent.                                           |
 | 2.24      | Cross-repository relationships; `cross-repository.ts`, Task #022 report               | `incremental-knowledge.test.ts` explicit package identity, ambiguity and revocation cases | NOT VERIFIED            | Static relationship behavior is tested; cross-project GUI presentation and CI are unavailable.                                                       |
-| 2.25      | Incremental indexing                                                                  | `incremental-knowledge.test.ts` unchanged reuse, changed reparse and complete deletion    | NOT VERIFIED            | Semantic equivalence, bounded cache eviction and fresh-checkout evidence at merged tip require owner/CI verification.                                |
-| 2.26      | Automatic knowledge updates                                                           | Explicit refresh, invalidation and stale-publication tests                                | DEFERRED / NOT VERIFIED | The plan explicitly defers unrestricted filesystem watchers and durable restart recovery; coalescing and cache bounds are not evidenced as complete. |
+| 2.25      | Incremental indexing                                                                  | `incremental-knowledge.test.ts` five-view equivalence, add/edit/delete/rename and cache-capacity cases | NOT VERIFIED | Clean/incremental facts and coverage now compare deterministically; GUI, owner-sized fixtures and fresh-checkout evidence remain unavailable. |
+| 2.26      | Automatic knowledge updates                                                           | `incremental-knowledge.test.ts` coalescing, bounded scheduling, cancellation, invalidation and stale-publication cases | NOT VERIFIED | Explicit refresh is serialized with four queued jobs and same-project requests coalesce; automatic monitoring and durable restart recovery remain authorized deferrals. |
 | 2.27      | Unsupported pattern detection; `coverage.ts`, Task #023 report                        | `coverage.test.ts`, parser/configuration tests                                            | NOT VERIFIED            | Sanitized diagnostics and partial/unsupported cases pass; actual Electron disclosure acceptance is owner-reported, not independently verified.       |
 | 2.28      | Analysis coverage report; `coverage.ts`, App.vue and Task #023-R2 report              | coverage, source-analysis and desktop security tests                                      | NOT VERIFIED            | Empty scope, root semantics and accessible control are automated; viewport measurements, screenshots and GUI matrix are unavailable.                 |
 
@@ -66,15 +69,31 @@ Verified in repository tests and implementation:
 - Cross-project relationships require independently active authorized projects, explicit package identity and
   supported dependency evidence; ambiguous and revoked endpoints are suppressed.
 
+Closed by this R1 remediation:
+
+- Clean versus incremental parser facts and coverage are compared for `SYMBOLS`, `DEPENDENCIES`,
+  `APPLICATION`, `DATA_BOUNDARIES` and `CONFIGURATION_RULES`; the only normalized difference is the
+  documented `reusedCompatibleFacts` coverage metric.
+- Additions, edits, deletions, rename-shaped changes and dependent import edits are covered. Complete scans
+  confirm removals; partial scans retain unknowns. Aborted refreshes do not publish cache entries.
+- The session cache now exposes and enforces eight cached projects, 32 files per project and an aggregate
+  byte bound derived from the existing eight 512 KiB source-analysis budgets. Eviction is deterministic LRU
+  by access timestamp and never evicts the project currently being published.
+- Same-project refreshes coalesce to one promise. Different-project refreshes serialize at concurrency one
+  with a maximum of four queued jobs and an explicit `REFRESH_QUEUE_FULL` result beyond that bound.
+
 Not established as complete:
 
-- Full semantic equivalence of incremental versus clean analysis across all five analysis tabs and the
-  owner-sized 200-route/400-function fixtures.
-- Explicit cache capacity bounds, eviction behavior and coalescing under concurrent refresh requests.
+- Full renderer-level equivalence across all five analysis tabs and the owner-sized 200-route/400-function
+  fixtures. The deterministic core comparison covers all five parser-backed view kinds, not Electron UI.
+- Actual owner-sized fixture coverage under the supported 32-file/512 KiB source budgets; no limits were
+  widened for this remediation.
 - Automatic filesystem monitoring and durable restart recovery. The Phase 2 plan explicitly records
   unrestricted watchers and durable indexing as outside this slice; they remain permitted deferrals, not
   completed requirements.
-- Actual Electron cross-repository presentation, project switching and target viewport measurements.
+- Actual Electron cross-repository presentation, project switching and target viewport measurements. The R1
+  launcher retry reproduced `No available loopback port in 5173-5192` under Node `v20.19.0`; neither
+  1280×800 nor 1440×900 GUI interaction was independently captured.
 
 ## Task #023 reconciliation
 
@@ -158,13 +177,13 @@ not a Phase 3 implementation branch.
   collapse/focus, Inspector open/collapsed, project switching, incremental refresh, cross-project evidence,
   Empty-Demo, Partial-Demo and large owner fixtures at 1280×800 and 1440×900; capture rectangles and
   screenshots.
-- Add focused Task #022 evidence for cache bounds/eviction and coalescing, or explicitly authorize those as a
-  later correction slice. Confirm automatic monitoring/restart behavior remains a documented deferral.
+- Supply owner/Electron evidence for the refreshed cache and equivalence behavior, including the large
+  fixtures, while retaining the documented monitoring/restart deferral.
 - Re-review the Phase 3 prerequisite matrix and explicitly approve or reject the NOT READY recommendation.
 
 ## Final record
 
-- Assessment implementation SHA: `e09f2feb7602856106d3a5f59cea2f3aea6beed7`.
+- Assessment implementation SHA: recorded after the R1 commit.
 - Clean-checkout evidence correction commit: `1e030f8`.
 - Remote assessment branch SHA at the completed push: `1e030f8`.
 - Final documentation publication SHA: `3d7dace`.
