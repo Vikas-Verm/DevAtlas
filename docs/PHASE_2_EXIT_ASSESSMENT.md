@@ -164,7 +164,8 @@ not a Phase 3 implementation branch.
 
 ## Final record
 
-- Assessment implementation SHA: recorded after commit.
-- Remote assessment branch SHA: recorded after push.
+- Assessment implementation SHA: `e09f2feb7602856106d3a5f59cea2f3aea6beed7`.
+- Clean-checkout evidence correction commit: `1e030f8`.
+- Remote assessment branch SHA at the completed push: `1e030f8`.
 - CI: NOT OBSERVED.
 - Phase 2 exit: NOT APPROVED by this assessment; no merge or Phase 3 implementation performed.
