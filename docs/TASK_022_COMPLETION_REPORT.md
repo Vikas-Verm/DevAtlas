@@ -191,3 +191,18 @@ Run `pnpm install --frozen-lockfile && pnpm dev:desktop`, then use the untouched
 the same disclosure and Inspector states: header, overview, tabs and Structure controls should remain
 top-aligned with no content-sized gap; only the tree/table region should consume remaining height.
 Open View changes, switch all six tabs, collapse/resize Inspector and switch projects repeatedly.
+
+### R2 final verification record
+
+- Local `pnpm check` passed after the R2 change. Fresh committed checkout
+  `/private/tmp/DevAtlas-022-R2-fresh` at `00397e9c703cfa9b5bd91141063aa1450e537938` passed
+  `pnpm install --frozen-lockfile` and elevated `pnpm check`.
+- Fresh counts: 27 Python tests, 11 fixture tests, 2 configuration tests, 3 contract tests, 3 design-token
+  tests, 3 module-registry tests, 72 core-engine tests and 21 desktop tests: **142 tests total**. Blueprint
+  and Phase 0.3 validators, formatting, lint, typecheck and production build passed. Node.js `v20.19.0`
+  and pnpm `11.25.0` were used; Node.js `24.15.0` was unavailable.
+- The unprivileged fresh run recorded `listen EPERM: operation not permitted 127.0.0.1` in fixture tests;
+  the elevated rerun passed, confirming an execution-environment restriction rather than a repository
+  regression.
+- R2 implementation commit: `00397e9c703cfa9b5bd91141063aa1450e537938`. The final report-only push
+  follows this commit; the branch remains unmerged and Task #023 was not started.
