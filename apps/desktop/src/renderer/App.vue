@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import { buildDependencyAnalysisRequest } from './dependency-contract';
+import {
+  buildArchitectureProjection,
+  oneHopNodeIds,
+  type ArchitectureNode,
+  type ArchitectureProjection,
+} from './architecture-graph';
 import { isInspectorEvidenceCompatible, type InspectorAnalysisKind } from './inspector-selection';
 import { TERMINOLOGY } from './terminology';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -434,6 +440,15 @@ const applicationPage = ref(1);
 const dataBoundariesPage = ref(1);
 const configurationPage = ref(1);
 const currentPage = ref(1);
+const architectureProjection = ref<ArchitectureProjection | null>(null);
+const architectureVisible = ref(false);
+const architectureSearch = ref('');
+const architectureKindFilter = ref<'ALL' | 'PROJECT' | 'FILE' | 'FUNCTION' | 'API'>('ALL');
+const architectureSelectedNodeId = ref<string | null>(null);
+const architectureZoom = ref(1);
+const architecturePan = ref({ x: 0, y: 0 });
+const architectureExpandedNodeId = ref<string | null>(null);
+const architectureLoading = ref(false);
 const activeCoverage = computed<CoverageReport | null>(() => {
   if (structureTab.value === 'symbols') return symbolAnalysis.value?.coverage ?? null;
   if (structureTab.value === 'dependencies') return dependencyAnalysis.value?.coverage ?? null;
@@ -449,6 +464,31 @@ const emptySourceScope = computed(
     activeCoverage.value?.state === 'COMPLETE_WITHIN_SCOPE' &&
     activeCoverage.value.counts.eligibleSourceFiles === 0,
 );
+const visibleArchitectureNodes = computed(() => {
+  const projection = architectureProjection.value;
+  if (!projection) return [];
+  const query = architectureSearch.value.trim().toLocaleLowerCase();
+  const expanded = architectureExpandedNodeId.value
+    ? oneHopNodeIds(projection, architectureExpandedNodeId.value)
+    : null;
+  return projection.nodes.filter((node) => {
+    if (expanded && !expanded.has(node.id)) return false;
+    if (architectureKindFilter.value !== 'ALL' && node.kind !== architectureKindFilter.value)
+      return false;
+    return (
+      !query ||
+      `${node.kind} ${node.label} ${node.location?.relativePath ?? ''}`
+        .toLocaleLowerCase()
+        .includes(query)
+    );
+  });
+});
+const visibleArchitectureEdges = computed(() => {
+  const ids = new Set(visibleArchitectureNodes.value.map((node) => node.id));
+  return (architectureProjection.value?.edges ?? []).filter(
+    (edge) => ids.has(edge.source) && ids.has(edge.target),
+  );
+});
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
 );
@@ -1073,6 +1113,8 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
     dataBoundariesAuthorizationId.value = null;
     configurationRulesAnalysis.value = null;
     configurationRulesAuthorizationId.value = null;
+    architectureVisible.value = false;
+    architectureProjection.value = null;
   }
   if (navigateToLastPage) currentPage.value = totalPages.value;
   else currentPage.value = Math.min(currentPage.value, totalPages.value);
@@ -1189,6 +1231,9 @@ async function observeProject(project: ProjectSession): Promise<void> {
   crossRepositoryEvidence.value = [];
   selectedObservation.value = null;
   selectedStructure.value = null;
+  architectureVisible.value = false;
+  architectureProjection.value = null;
+  architectureSelectedNodeId.value = null;
   selectedStructureEntryId.value = null;
   selectedSymbol.value = null;
   selectedDependency.value = null;
@@ -1242,6 +1287,9 @@ async function discoverStructure(project: ProjectSession, resetTree = true): Pro
   }
   selectedObservation.value = null;
   selectedStructure.value = null;
+  architectureVisible.value = false;
+  architectureProjection.value = null;
+  architectureSelectedNodeId.value = null;
   isObserving.value = true;
   structureTab.value = 'structure';
   selectedSymbol.value = null;
@@ -1594,6 +1642,130 @@ async function analyzeApplication(project: ProjectSession): Promise<void> {
   }
 }
 
+function rebuildArchitectureProjection(): void {
+  const project = selectedProject.value;
+  const snapshot = selectedStructure.value;
+  if (!project || !snapshot) return;
+  const symbolFiles = (symbolAnalysis.value?.files ?? []).map((file) => ({
+    relativePath: file.relativePath,
+    symbols: file.parser.symbols.map((symbol) => ({
+      ...symbol,
+      span: {
+        relativePath: file.relativePath,
+        startLine: symbol.span.startLine,
+        startColumn: symbol.span.startColumn,
+        endLine: symbol.span.endLine,
+        endColumn: symbol.span.endColumn,
+      },
+    })),
+  }));
+  const dependencies = (dependencyAnalysis.value?.relationships ?? []).map((relationship) => ({
+    relativeSourcePath: relationship.relativeSourcePath,
+    resolvedTarget: relationship.resolvedTarget,
+    relationshipType: relationship.relationshipType,
+    sourceLocation: {
+      relativePath: relationship.relativeSourcePath,
+      ...relationship.sourceLocation,
+    },
+    resolutionStatus: relationship.resolutionStatus,
+  }));
+  const routes = (applicationAnalysis.value?.routes ?? []).map((route) => ({
+    relativeSourcePath: route.relativeSourcePath,
+    method: route.method,
+    declaredPath: route.declaredPath,
+    composedPath: route.composedPath,
+    handler: route.handler,
+    sourceLocation: { relativePath: route.relativeSourcePath, ...route.sourceLocation },
+    resolutionStatus: route.resolutionStatus,
+  }));
+  architectureProjection.value = buildArchitectureProjection({
+    workspaceId: project.workspaceId,
+    projectId: project.projectId,
+    projectName: project.name,
+    snapshotId: snapshot.snapshotId,
+    sourceRevision: snapshot.snapshotId,
+    status: [
+      symbolAnalysis.value?.status,
+      dependencyAnalysis.value?.status,
+      applicationAnalysis.value?.status,
+    ].includes('PARTIAL')
+      ? 'PARTIAL'
+      : 'COMPLETED',
+    files: symbolFiles,
+    dependencies,
+    routes,
+  });
+}
+
+async function viewArchitecture(project: ProjectSession): Promise<void> {
+  if (project.sessionState !== 'ACTIVE' || architectureLoading.value) return;
+  architectureVisible.value = true;
+  architectureLoading.value = true;
+  architectureSearch.value = '';
+  architectureKindFilter.value = 'ALL';
+  architectureSelectedNodeId.value = null;
+  architectureExpandedNodeId.value = null;
+  architectureZoom.value = 1;
+  architecturePan.value = { x: 0, y: 0 };
+  operationError.value = '';
+  operationMessage.value = 'Building a bounded, read-only architecture projection…';
+  try {
+    if (!selectedStructure.value) await discoverStructure(project);
+    await analyzeSymbols(project);
+    await analyzeDependencies(project);
+    await analyzeApplication(project);
+    rebuildArchitectureProjection();
+    structureTab.value = 'structure';
+    operationMessage.value =
+      architectureProjection.value?.status === 'PARTIAL'
+        ? 'Architecture Explorer is partial; unknown relationships remain visible as unknown.'
+        : 'Architecture Explorer is ready from authorized static evidence.';
+  } catch (error) {
+    architectureProjection.value = null;
+    operationError.value = `Architecture Explorer unavailable (${sanitizedFailureCode(error)}).`;
+  } finally {
+    architectureLoading.value = false;
+  }
+}
+
+function selectArchitectureNode(node: ArchitectureNode): void {
+  architectureSelectedNodeId.value = node.id;
+  clearInspectorSelection();
+  if (node.kind === 'FILE') {
+    selectedStructureEntryId.value =
+      selectedStructure.value?.entries.find(
+        (entry) => entry.relativePath === node.location?.relativePath,
+      )?.entryId ?? null;
+  } else if (node.kind === 'FUNCTION') {
+    const symbol = (symbolAnalysis.value?.files ?? [])
+      .flatMap((file) =>
+        file.parser.symbols.map((item) => ({ ...item, relativePath: file.relativePath })),
+      )
+      .find(
+        (item) => item.name === node.label && item.relativePath === node.location?.relativePath,
+      );
+    if (symbol) selectSymbol(symbol);
+  } else if (node.kind === 'API') {
+    const application = applicationRows.value.find(
+      (row) =>
+        row.relativeSourcePath === node.location?.relativePath &&
+        row.sourceLocation.startLine === node.location?.startLine,
+    );
+    if (application) selectApplication(application);
+  }
+}
+
+function resetArchitectureView(): void {
+  architectureZoom.value = 1;
+  architecturePan.value = { x: 0, y: 0 };
+  architectureExpandedNodeId.value = null;
+}
+
+function expandArchitectureNode(): void {
+  if (architectureSelectedNodeId.value)
+    architectureExpandedNodeId.value = architectureSelectedNodeId.value;
+}
+
 async function analyzeDataBoundaries(project: ProjectSession): Promise<void> {
   const bridge = getDesktopBridge();
   if (
@@ -1895,6 +2067,9 @@ function backToWorkspace(): void {
   invalidateInspectorContext();
   resetAnalysisFilters();
   selectedStructure.value = null;
+  architectureVisible.value = false;
+  architectureProjection.value = null;
+  architectureSelectedNodeId.value = null;
   expandedStructurePaths.value = new Set(['']);
   symbolAnalysis.value = null;
   symbolAnalysisAuthorizationId.value = null;
@@ -2088,6 +2263,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 >
                   {{ isUpdatingKnowledge ? 'Updating…' : 'Refresh knowledge' }}
                 </button>
+                <button
+                  type="button"
+                  class="primary-action compact-header-action"
+                  :disabled="architectureLoading"
+                  @click="viewArchitecture(selectedProject)"
+                >
+                  {{ architectureLoading ? 'Building…' : 'View Architecture' }}
+                </button>
               </div>
             </header>
             <div class="structure-overview">
@@ -2195,6 +2378,158 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 Configuration &amp; Rules
               </button>
             </div>
+            <section
+              v-if="architectureVisible"
+              class="architecture-explorer"
+              aria-labelledby="architecture-explorer-title"
+            >
+              <div class="architecture-header">
+                <div>
+                  <strong id="architecture-explorer-title">Architecture Explorer</strong>
+                  <span v-if="architectureProjection">
+                    · {{ architectureProjection.status }} ·
+                    {{ architectureProjection.nodes.length }} nodes ·
+                    {{ architectureProjection.edges.length }} relationships</span
+                  >
+                  <span v-else> · authorize a project to build the bounded projection</span>
+                </div>
+                <div class="architecture-controls">
+                  <input
+                    v-model="architectureSearch"
+                    aria-label="Search architecture"
+                    placeholder="Search nodes"
+                  />
+                  <select
+                    v-model="architectureKindFilter"
+                    aria-label="Filter architecture node type"
+                  >
+                    <option value="ALL">All types</option>
+                    <option value="PROJECT">Projects</option>
+                    <option value="FILE">Files</option>
+                    <option value="FUNCTION">Functions</option>
+                    <option value="API">Supported APIs</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="secondary-action"
+                    @click="architectureZoom = Math.min(1.5, architectureZoom + 0.1)"
+                  >
+                    Zoom in
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary-action"
+                    @click="architectureZoom = Math.max(0.7, architectureZoom - 0.1)"
+                  >
+                    Zoom out
+                  </button>
+                  <button type="button" class="secondary-action" @click="resetArchitectureView">
+                    Reset view
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary-action"
+                    :disabled="!architectureSelectedNodeId"
+                    @click="expandArchitectureNode"
+                  >
+                    Expand one hop
+                  </button>
+                </div>
+              </div>
+              <p class="architecture-note">
+                Static, read-only projection. Nodes and relationships carry the authorized snapshot
+                and relative source provenance; runtime behavior is not established.
+              </p>
+              <div v-if="architectureProjection" class="architecture-layout">
+                <div
+                  class="architecture-canvas"
+                  role="img"
+                  aria-label="Interactive architecture graph"
+                >
+                  <div
+                    class="architecture-graph-viewport"
+                    :style="{
+                      transform: `translate(${architecturePan.x}px, ${architecturePan.y}px) scale(${architectureZoom})`,
+                    }"
+                  >
+                    <svg class="architecture-edges" viewBox="0 0 720 250" aria-hidden="true">
+                      <line
+                        v-for="edge in visibleArchitectureEdges"
+                        :key="edge.id"
+                        x1="40"
+                        y1="24"
+                        x2="680"
+                        y2="24"
+                        :class="`edge-${edge.kind.toLowerCase()}`"
+                      />
+                    </svg>
+                    <div class="architecture-node-list">
+                      <button
+                        v-for="(node, index) in visibleArchitectureNodes"
+                        :key="node.id"
+                        type="button"
+                        class="architecture-node"
+                        :class="{ selected: architectureSelectedNodeId === node.id }"
+                        :style="{ '--node-index': index }"
+                        :aria-label="`${node.kind}: ${node.label}`"
+                        @click="selectArchitectureNode(node)"
+                      >
+                        <span class="architecture-node-kind">{{ node.kind }}</span>
+                        <strong>{{ node.label }}</strong>
+                        <small>{{ node.evidenceState.replaceAll('_', ' ') }}</small>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div class="architecture-table-wrap">
+                  <table class="architecture-table">
+                    <caption>
+                      Accessible architecture evidence table
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th>Type</th>
+                        <th>Evidence</th>
+                        <th>Source</th>
+                        <th>State</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        v-for="node in visibleArchitectureNodes"
+                        :key="`table-${node.id}`"
+                        tabindex="0"
+                        @click="selectArchitectureNode(node)"
+                        @keydown.enter="selectArchitectureNode(node)"
+                      >
+                        <td>{{ node.kind }}</td>
+                        <td>{{ node.label }}</td>
+                        <td>
+                          {{ node.location?.relativePath ?? 'Project metadata'
+                          }}<span v-if="node.location"
+                            >:{{ node.location.startLine }}:{{ node.location.startColumn }}</span
+                          >
+                        </td>
+                        <td>{{ node.evidenceState.replaceAll('_', ' ') }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p v-if="!visibleArchitectureNodes.length" class="analysis-empty-state">
+                    <strong>No architecture evidence matches.</strong
+                    ><span
+                      >Change the filter or authorize a compatible source-analysis snapshot.</span
+                    >
+                  </p>
+                </div>
+              </div>
+              <div v-else class="analysis-empty-state">
+                <strong>Architecture projection unavailable.</strong
+                ><span
+                  >No graph is fabricated when authorization, revision or source evidence is
+                  unavailable.</span
+                >
+              </div>
+            </section>
             <div
               class="structure-main"
               :class="{ 'has-limitation': selectedStructure.limitReached }"
@@ -4449,6 +4784,148 @@ button {
 .structure-tabs button:focus-visible {
   border-bottom-color: var(--da-color-primary);
   color: var(--da-color-text-primary);
+  outline: none;
+}
+.architecture-explorer {
+  min-width: 0;
+  max-height: 360px;
+  overflow: hidden;
+  padding: 7px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+}
+.architecture-header,
+.architecture-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.architecture-header {
+  justify-content: space-between;
+  color: var(--da-color-text-primary);
+  font-size: 13px;
+}
+.architecture-header > div:first-child span,
+.architecture-note {
+  color: var(--da-color-text-secondary);
+}
+.architecture-controls input,
+.architecture-controls select {
+  min-height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-background);
+  color: var(--da-color-text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.architecture-note {
+  margin: 5px 0;
+  font-size: 11px;
+}
+.architecture-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+.architecture-canvas {
+  min-height: 178px;
+  overflow: hidden;
+  border: 1px solid var(--da-color-border);
+  background: #121212;
+}
+.architecture-graph-viewport {
+  min-height: 176px;
+  transform-origin: top left;
+  transition: transform 120ms ease;
+}
+.architecture-edges {
+  position: absolute;
+  width: 100%;
+  height: 40px;
+  opacity: 0.65;
+}
+.architecture-edges line {
+  stroke: var(--da-color-primary);
+  stroke-width: 1.5;
+}
+.architecture-node-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 5px;
+  min-height: 176px;
+  padding: 12px;
+}
+.architecture-node {
+  display: grid;
+  gap: 2px;
+  min-width: 110px;
+  max-width: 190px;
+  padding: 6px 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.architecture-node:hover,
+.architecture-node:focus-visible,
+.architecture-node.selected {
+  border-color: var(--da-color-primary);
+  outline: none;
+}
+.architecture-node-kind {
+  color: var(--da-color-primary);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.architecture-node strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.architecture-node small {
+  color: var(--da-color-text-secondary);
+  font-size: 9px;
+}
+.architecture-table-wrap {
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--da-color-border);
+}
+.architecture-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.architecture-table caption {
+  padding: 6px;
+  color: var(--da-color-text-secondary);
+  text-align: left;
+}
+.architecture-table th,
+.architecture-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--da-color-border);
+  text-align: left;
+}
+.architecture-table th {
+  color: var(--da-color-text-secondary);
+  font-weight: 500;
+  text-transform: uppercase;
+}
+.architecture-table tbody tr {
+  cursor: pointer;
+}
+.architecture-table tbody tr:hover,
+.architecture-table tbody tr:focus-visible {
+  background: var(--da-color-hover);
   outline: none;
 }
 .structure-limitation {

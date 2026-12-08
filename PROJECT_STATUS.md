@@ -2,8 +2,8 @@
 
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
-Current phase: 3 entry review — Architecture Explorer planning only.
-Current increment: `feature/DEVATLAS-phase3-entry-plan` from merged `origin/dev` `dcb83d3`.
+Current phase: 3 restricted local macOS implementation — P3-0/P3-1 Architecture Explorer.
+Current increment: `feature/DEVATLAS-phase3-architecture-explorer` from verified merged `origin/dev` `c26e7907f9b59a2ef37233b123718d4fec853cc0`.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
@@ -30,9 +30,17 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Current blockers: Phase 2 exit remains NOT READY pending owner Electron acceptance, exact CI/Linux/native-helper evidence, and clean-clone verification. Task #022 incremental evidence now includes deterministic equivalence, cache bounds/eviction, coalescing, bounded scheduling and cancellation tests. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals. Phase 3 graph implementation and Neo4j installation are not authorized.
+Current gate amendment: restricted local macOS development is CONDITIONALLY READY by explicit owner approval. Production and cross-platform distribution remain NOT READY; Electron viewport, Linux native-helper, exact CI and packaged-helper evidence are NOT VERIFIED and remain mandatory for the relevant release. Remaining Electron acceptance tests are included in the P3-0/P3-1 owner cycle. No filesystem, authorization, isolation, revision, cancellation, redaction or fail-closed security protection may be weakened. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals.
 
-Next approved step: owner/architect review of the Phase 2 exit evidence and this Phase 3 entry review. No Task #024 is defined; Phase 3 Architecture Explorer (Module 04) requires explicit approval and its documented prerequisites. Do not merge into `dev` or begin Phase 3 implementation.
+### P3-0 + P3-1 — One-click Architecture Explorer (implementation in progress)
+
+- Branch: `feature/DEVATLAS-phase3-architecture-explorer`, based on verified `origin/dev` `c26e7907f9b59a2ef37233b123718d4fec853cc0`.
+- Implemented: bounded in-memory, revision/project-scoped Project/File/Function/API projection; explicit authorization orchestration; provenance; Inspector selection; search/type filtering; zoom/reset; one-hop expansion; accessible table parity; honest unavailable/partial handling.
+- Evidence: `docs/TASK_023_P3_0_P3_1_COMPLETION_REPORT.md`, `docs/learning/PHASE_3_P3_0_P3_1_ARCHITECTURE_EXPLORER.md`, `apps/desktop/src/renderer/architecture-graph.ts`.
+- Verification: final `pnpm check` passed with 27 Python + 125 Vitest tests; actual macOS Electron smoke observed a fresh synthetic fixture and `GET /users` Inspector provenance. The required viewport matrix, Linux native-helper, packaged-helper and exact remote CI remain NOT VERIFIED.
+- Next: owner acceptance and review; do not merge into `dev` or start P3-2.
+
+Next approved step: implement the authorized P3-0/P3-1 Architecture Explorer on the current feature branch. Preserve the outstanding release evidence and do not merge into `dev` or start P3-2.
 
 ### DEVATLAS-018 — dependency relationships (authorized)
 
