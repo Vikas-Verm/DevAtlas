@@ -92,6 +92,16 @@ export type {
   SourceSymbolAnalysis,
 } from './source-analysis.js';
 export {
+  IncrementalKnowledgeService,
+  INCREMENTAL_KNOWLEDGE_SCHEMA_VERSION,
+} from './incremental-knowledge.js';
+export type { KnowledgeUpdateState, KnowledgeUpdateSummary } from './incremental-knowledge.js';
+export {
+  CrossRepositoryRelationshipService,
+  CROSS_REPOSITORY_SCHEMA_VERSION,
+} from './cross-repository.js';
+export type { CrossRepositoryEvidence } from './cross-repository.js';
+export {
   PROJECT_STRUCTURE_DEPTH_OPTIONS,
   PROJECT_STRUCTURE_SCHEMA_VERSION,
   ProjectStructureService,

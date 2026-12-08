@@ -16,6 +16,13 @@ Each module below supplements its numbered requirements in FEATURE_CATALOGUE.md.
 
 **Acceptance gate:** Fixture Express route, Vue component and Mongoose field resolve with file/line; edit/delete invalidates only affected facts; no project execution during scan.
 
+Task #022 evidence is session-scoped and bounded. Unchanged files are reused only after secure current
+content acquisition and digest comparison; changed/new files are reparsed; complete scans may confirm
+deletions; partial scans retain unknown status. Cross-project relationships require explicit package
+identity and supported dependency evidence from independently active authorized projects. Automatic
+watchers, persistent indexes, Git operations, network access and runtime execution are not implemented in
+this slice.
+
 **Traceability:** 2.01–2.28. Priority P0; primary phase 2.
 
 ## 03 — Digital twin and knowledge graph
@@ -31,6 +38,26 @@ Each module below supplements its numbered requirements in FEATURE_CATALOGUE.md.
 **Design:** Cytoscape/Vue Flow/Mermaid views from graph projections, source navigator and export; observed and inferred links visibly distinct.
 
 **Acceptance gate:** Open graph, select node and correct source version; filter and export same data; show unknown edge and accessible table alternative.
+
+### Mandatory One-click Architecture Explorer clarification
+
+This documentation-only clarification does not authorize graph storage, Neo4j, a new renderer, Git
+operations or runtime instrumentation. Exact mappings are:
+
+- 4.01–4.04 and 4.09: one-click connected-project entry with system, frontend, backend, repository and
+  module-dependency projections, depending on Module 01 connectivity, 2.01–2.03, 2.24 and 3.11.
+- 4.05–4.08, 4.14 and 4.17: API, function, database, event and lineage relationships from supported
+  static evidence in 2.06–2.20, 2.24 and 3.03–3.06/3.11–3.13.
+- 4.18–4.20: hierarchical drill-down, interactive nodes, zoom/pan, search/filter, expandable groups,
+  accessible table alternative and contextual source Inspector.
+- 4.21–4.22: authorized before/after comparison and architecture drift using 2.25–2.26 and 3.15–3.16.
+- 4.24: filtered diagram/report export with matching revision, provenance, coverage and redaction.
+
+The planned View Architecture action never implies source authorization. Current, stale, unavailable and
+partial states require an explicit authorized Analyze/Refresh action. Observed, inferred, unresolved and
+runtime-observed facts are distinct; static predictions are not traces. Integrations with Modules 09–11,
+15 and change-impact requirements remain planned. Requirements 4.10, 4.12–4.16 and 4.23 remain preserved
+and planned.
 
 **Traceability:** 4.01–4.24. Priority P1; primary phase 3.
 

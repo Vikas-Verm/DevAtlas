@@ -33,6 +33,26 @@ invalidation and bounded re-analysis require validated identities, explicit auth
 result suppression. A branch switch does not prove server restart or deployment parity. Module 13/14
 and ADR-0046 remain the future boundary for branch mutation and remote-ref operations.
 
+### Task #022 implementation boundary
+
+Task #022 adds only session-scoped, bounded incremental knowledge over the existing descriptor-relative
+source acquisition and parser worker. It distinguishes reused, reparsed, added, changed, confirmed
+removed and unknown files; incomplete scans do not establish deletion. Explicit refresh is the supported
+update trigger in this slice. Automatic filesystem monitoring remains deferred because no new watcher or
+OS capability is authorized. Cross-project evidence requires independently active projects, explicit
+package identity and a supported external dependency match; ambiguity and revocation suppress publication.
+No persistence migration, Git operation, network request, runtime instrumentation or graph/vector store is
+added.
+
+### Architecture Explorer Phase 3 clarification
+
+The mandatory One-click Architecture Explorer addendum is documentation-only during Task #022-R1. It maps
+exact existing Module 04 requirements to acceptance scenarios without changing IDs or statuses. A future
+Phase 3 plan must stage the connected-project entry, evidence projections, progressive drill-down,
+accessible table alternative, compatible before/after comparison and redacted filtered export. It must
+depend on validated Modules 01–03 evidence and keep Modules 09–11/15, Git, runtime and graph persistence
+separately gated. No Phase 3 implementation is authorized by this entry.
+
 ## Common requirements for each task
 
 Each task must name exact feature IDs from the catalogue and relevant learning material already present in `docs/learning/`, add typed contracts and deterministic tests, use synthetic projects, preserve read-only defaults, and record owner desktop acceptance. Resource budgets must be suitable for an 8 GiB Apple Silicon laptop: bounded depth/entries/bytes, incremental iteration, cancellation, concurrency caps and no unbounded `Promise.all`. Every evidence item must retain project scope, revision/source location where available, status and limitations.

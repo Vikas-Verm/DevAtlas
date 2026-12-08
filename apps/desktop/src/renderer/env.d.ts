@@ -84,6 +84,16 @@ declare global {
         authorizationId: string;
         entryIds: string[];
       }) => Promise<unknown>;
+      updateKnowledge: (input: {
+        workspaceId: string;
+        projectId: string;
+        grantId: string;
+      }) => Promise<unknown>;
+      getKnowledgeStatus: (input: { workspaceId: string; projectId: string }) => Promise<unknown>;
+      listCrossRepositoryEvidence: (input: {
+        workspaceId: string;
+        projectId: string;
+      }) => Promise<unknown>;
     };
   }
 }
