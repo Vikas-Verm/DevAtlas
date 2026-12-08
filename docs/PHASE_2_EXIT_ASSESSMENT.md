@@ -25,7 +25,7 @@ authorize Phase 3 implementation.
   desktop), for 152 automated tests; lint, typecheck and builds also passed.
 - Node.js `v20.19.0` was available; required Node.js `24.15.0` was unavailable.
 - GitHub Actions/remote CI status was not accessible from this environment; no CI PASS is claimed.
-- A clean clone at `/private/tmp/DevAtlas-phase2-exit-fresh-20261208` reached commit `e09f2fe`, but its
+- A clean R1 clone at `/private/tmp/DevAtlas-phase2-r1-fresh-20261208` reached commit `99b21a1`, but its
   `pnpm install --frozen-lockfile` could not complete because registry access failed with repeated
   `https://registry.npmjs.org/...` `ENOTFOUND` errors. Fresh-checkout verification is therefore NOT VERIFIED.
 
@@ -183,9 +183,8 @@ not a Phase 3 implementation branch.
 
 ## Final record
 
-- Assessment implementation SHA: recorded after the R1 commit.
-- Clean-checkout evidence correction commit: `1e030f8`.
-- Remote assessment branch SHA at the completed push: `1e030f8`.
-- Final documentation publication SHA: `3d7dace`.
+- Assessment implementation SHA: `99b21a15fe2fce682eeb2335d2f78a69f95fae25`.
+- Prior assessment publication SHA: `7a706c7643e7c8b7a073af97053664fcc1f3a606`.
+- R1 remote branch SHA: recorded after the final documentation push.
 - CI: NOT OBSERVED.
 - Phase 2 exit: NOT APPROVED by this assessment; no merge or Phase 3 implementation performed.

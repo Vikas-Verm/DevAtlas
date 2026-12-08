@@ -306,6 +306,7 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 
 - Scope: evidence closure for feature IDs 2.24–2.26; no new filesystem capability, watcher, persistence
   migration, semantic analysis or Phase 3 implementation.
+- Implementation commit: `99b21a15fe2fce682eeb2335d2f78a69f95fae25` on the existing review branch; not merged.
 - Changes: incremental refreshes now coalesce per project, serialize across projects with one active job and
   four queued jobs, return an explicit bounded queue-full result, honor pre-aborted cancellation, and expose
   project/file/byte cache bounds. Cache eviction is deterministic LRU and preserves the project being published.
