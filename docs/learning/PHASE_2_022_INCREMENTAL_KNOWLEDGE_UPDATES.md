@@ -43,3 +43,14 @@ coverage and authorization-scoped cross-project evidence before revisiting the c
   required before showing a refresh reply.
 - Inspect a supported cross-project row and separate package identity, source location, endpoint revision,
   static provenance and runtime claims.
+
+## R2 layout and regression exercises
+
+- Draw the actual `.structure-view` DOM as grid items. Explain how optional siblings create implicit
+  rows when fewer explicit tracks are declared, and why wrapping them into one auto-sized overview
+  track leaves only the content region flexible.
+- At 1280×800 and 1440×900, record `getBoundingClientRect()` for the header, overview, tabs, local
+  toolbar and scroll region in a small and a 40-file project. Check the tab/toolbar coordinates after
+  opening and closing the bounded knowledge disclosure.
+- Build a renderer interaction regression that switches projects and all six tabs, then verifies the
+  same overview-to-tabs geometry while preserving Inspector selection and project-scoped knowledge.

@@ -46,6 +46,14 @@ describe('desktop boundary policy', () => {
     expect(source).toContain('source contents are not exposed');
   });
 
+  it('keeps knowledge disclosure in the compact overview track', () => {
+    const source = readFileSync(new URL('../src/renderer/App.vue', import.meta.url), 'utf8');
+    expect(source).toContain('class="structure-overview"');
+    expect(source).toContain('class="structure-knowledge"');
+    expect(source).toContain('grid-template-rows: auto auto 36px minmax(0, 1fr)');
+    expect(source).toContain('flex: 1 1 560px');
+  });
+
   it('accepts only loopback HTTP renderer URLs and same-origin navigation', () => {
     expect(getApprovedDevelopmentRendererUrl('http://127.0.0.1:5173')?.origin).toBe(
       'http://127.0.0.1:5173',

@@ -141,3 +141,53 @@ visualizer, Neo4j, Git operation, runtime instrumentation or new technical scope
   11 fixture tests, 2 configuration tests, 3 contract tests, 3 design-token tests, 3 module-registry
   tests, 72 core-engine tests and 20 desktop tests: 141 tests total.
 - Remote branch SHA verified before this final report-only commit: `bf1c9de1fc71711bdd744207d7c8e6224e8d37d4`.
+
+## DEVATLAS-022-R2 — Final shared workspace layout correction
+
+### Root cause
+
+The supplied Consumer-Demo and Partial-Demo screenshots show the same shared DOM with different
+knowledge disclosure states. In `App.vue`, `.structure-view` had four explicit grid rows, but the
+optional `knowledge-status` and `knowledge-changes` elements were separate siblings. CSS grid placed
+those optional siblings into implicit rows. The fourth explicit `minmax(0, 1fr)` row could therefore
+absorb the remaining height before the tab row, producing the Consumer-Demo blank region; when the
+available content height changed, the same implicit-row arrangement pushed the tabs close to the
+knowledge disclosure in Partial-Demo. This is content-state dependent, not a project-specific size
+problem.
+
+### R2 implementation
+
+- `apps/desktop/src/renderer/App.vue`: grouped structure statistics, knowledge summary and View changes
+  under one `.structure-overview` normal-flow row. The `.structure-knowledge` group wraps deliberately
+  when width is constrained; the bounded change list remains keyboard-accessible and scrollable.
+- The structure shell remains `auto auto 36px minmax(0, 1fr)`, but now its four children are exactly
+  header, overview, tabs and content. Only the content track is flexible. No absolute positioning,
+  project-specific selector, spacer or arbitrary content height was introduced.
+- Added a focused desktop regression assertion for the overview-track structure. Existing Inspector,
+  project isolation, cross-project evidence, security boundaries and Architecture Explorer documentation
+  were not changed.
+- `docs/learning/PHASE_2_022_INCREMENTAL_KNOWLEDGE_UPDATES.md`: added computed-track, implicit-row,
+  wrapping and measurement exercises.
+
+### R2 verification
+
+- Owner screenshots were inspected at `/Users/apple/Desktop/Screenshot 2026-12-07 at 10.43.31 PM.png`
+  and `/Users/apple/Desktop/Screenshot 2026-12-07 at 10.44.47 PM.png`; the fixture root
+  `/Users/apple/DevAtlas-Test/task022` was not modified or executed.
+- Focused desktop typecheck and tests passed after the R2 markup/CSS change. Full `pnpm check` and a
+  fresh-checkout run are required after the final R2 commit and will be recorded below.
+- Actual Electron attempt:
+  `env DEVATLAS_USER_DATA_DIR=/private/tmp/DevAtlas-Task022-R2-UserData pnpm dev:desktop` failed with
+  `Error: No available loopback port in 5173-5192`. A manually started Vite renderer on port 5201
+  succeeded, but the supported Electron binary launched against that renderer terminated with `SIGABRT`.
+  No Electron DOM rectangles, computed-style measurements, screenshots, viewport measurements or GUI
+  PASS are claimed for R2. The required small/40-file/large project and six-tab interactions are
+  therefore NOT VERIFIED in this environment.
+
+### R2 owner retest
+
+Run `pnpm install --frozen-lockfile && pnpm dev:desktop`, then use the untouched fixtures under
+`$HOME/DevAtlas-Test/task022`. At 1280×800 and 1440×900, compare Consumer-Demo and Partial-Demo with
+the same disclosure and Inspector states: header, overview, tabs and Structure controls should remain
+top-aligned with no content-sized gap; only the tree/table region should consume remaining height.
+Open View changes, switch all six tabs, collapse/resize Inspector and switch projects repeatedly.

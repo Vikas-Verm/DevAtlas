@@ -2036,59 +2036,55 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 </button>
               </div>
             </header>
-            <div class="structure-summary" aria-label="Project structure summary">
-              <span
-                ><strong>{{ structureFileCount }}</strong> files</span
-              >
-              <span
-                ><strong>{{ structureDirectoryCount }}</strong> directories</span
-              >
-              <span
-                ><strong>{{ structureEntryCount }}</strong> total entries</span
-              >
-              <span
-                >Depth ≤ {{ selectedStructure.limits.maxDepth }} · Entry limit
-                {{ selectedStructure.limits.maxEntries }}</span
-              >
-              <span class="future-branch-slot"
-                >Branch-aware workspace · branch selection planned</span
-              >
-            </div>
-            <p
-              v-if="knowledgeStatus && knowledgeStatusProjectId === selectedProject.projectId"
-              class="knowledge-status"
-              role="status"
-            >
-              Knowledge {{ knowledgeStatus.state.toLocaleLowerCase() }} ·
-              {{ knowledgeStatus.reusedFiles }} reused ·
-              {{ knowledgeStatus.reparsedFiles }} reparsed ·
-              {{ knowledgeStatus.invalidatedFacts }} invalidated
-              <span v-if="knowledgeStatus.unknownFiles">
-                · {{ knowledgeStatus.unknownFiles }} unknown</span
-              >
-            </p>
-            <details
-              v-if="
-                knowledgeStatus &&
-                knowledgeStatusProjectId === selectedProject.projectId &&
-                knowledgeStatus.changeDetails.length
-              "
-              class="knowledge-changes"
-            >
-              <summary>View changes ({{ knowledgeStatus.changeDetails.length }})</summary>
-              <div class="knowledge-change-list" role="list" aria-label="Knowledge changes">
-                <div
-                  v-for="change in knowledgeStatus.changeDetails"
-                  :key="`${change.relativePath}:${change.classification}`"
-                  class="knowledge-change"
-                  role="listitem"
+            <div class="structure-overview">
+              <div class="structure-summary" aria-label="Project structure summary">
+                <span
+                  ><strong>{{ structureFileCount }}</strong> files</span
                 >
-                  <strong>{{ change.classification.replaceAll('_', ' ') }}</strong>
-                  <span>{{ change.relativePath }}</span>
-                  <span>{{ change.processing.toLocaleLowerCase() }} · {{ change.reason }}</span>
-                </div>
+                <span
+                  ><strong>{{ structureDirectoryCount }}</strong> directories</span
+                >
+                <span
+                  ><strong>{{ structureEntryCount }}</strong> total entries</span
+                >
+                <span
+                  >Depth ≤ {{ selectedStructure.limits.maxDepth }} · Entry limit
+                  {{ selectedStructure.limits.maxEntries }}</span
+                >
+                <span class="future-branch-slot"
+                  >Branch-aware workspace · branch selection planned</span
+                >
               </div>
-            </details>
+              <div
+                v-if="knowledgeStatus && knowledgeStatusProjectId === selectedProject.projectId"
+                class="structure-knowledge"
+              >
+                <p class="knowledge-status" role="status">
+                  Knowledge {{ knowledgeStatus.state.toLocaleLowerCase() }} ·
+                  {{ knowledgeStatus.reusedFiles }} reused ·
+                  {{ knowledgeStatus.reparsedFiles }} reparsed ·
+                  {{ knowledgeStatus.invalidatedFacts }} invalidated
+                  <span v-if="knowledgeStatus.unknownFiles">
+                    · {{ knowledgeStatus.unknownFiles }} unknown</span
+                  >
+                </p>
+                <details v-if="knowledgeStatus.changeDetails.length" class="knowledge-changes">
+                  <summary>View changes ({{ knowledgeStatus.changeDetails.length }})</summary>
+                  <div class="knowledge-change-list" role="list" aria-label="Knowledge changes">
+                    <div
+                      v-for="change in knowledgeStatus.changeDetails"
+                      :key="`${change.relativePath}:${change.classification}`"
+                      class="knowledge-change"
+                      role="listitem"
+                    >
+                      <strong>{{ change.classification.replaceAll('_', ' ') }}</strong>
+                      <span>{{ change.relativePath }}</span>
+                      <span>{{ change.processing.toLocaleLowerCase() }} · {{ change.reason }}</span>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
             <div class="structure-tabs" role="tablist" aria-label="Project evidence views">
               <button
                 type="button"
@@ -4152,13 +4148,32 @@ button {
   outline: 2px solid var(--da-color-primary);
   outline-offset: 1px;
 }
+.structure-overview {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-width: 0;
+  padding: 0 4px;
+}
 .structure-summary {
   display: flex;
+  flex: 1 1 560px;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 5px 14px;
-  padding: 0 4px;
+  min-width: 0;
   color: var(--da-color-text-secondary);
   font-size: 11px;
+}
+
+.structure-knowledge {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
 }
 
 .knowledge-status {
