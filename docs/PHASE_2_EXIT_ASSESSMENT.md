@@ -22,6 +22,9 @@ authorize Phase 3 implementation.
 - `pnpm install --frozen-lockfile`: PASS, pnpm `11.25.0`.
 - Node.js `v20.19.0` was available; required Node.js `24.15.0` was unavailable.
 - GitHub Actions/remote CI status was not accessible from this environment; no CI PASS is claimed.
+- A clean clone at `/private/tmp/DevAtlas-phase2-exit-fresh-20261208` reached commit `e09f2fe`, but its
+  `pnpm install --frozen-lockfile` could not complete because registry access failed with repeated
+  `https://registry.npmjs.org/...` `ENOTFOUND` errors. Fresh-checkout verification is therefore NOT VERIFIED.
 
 ## Phase 2 feature gate matrix
 
