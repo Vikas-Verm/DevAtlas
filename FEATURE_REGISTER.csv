@@ -45,8 +45,8 @@ id,module,requirement,priority,phase,status,acceptance_test,evidence
 2.24,Self-learning project intelligence,Cross-repository relationships,P0,2,IMPLEMENTED_UNVERIFIED,cross-repository authorization and revocation tests,docs/TASK_022_COMPLETION_REPORT.md;services/core-engine/tests/incremental-knowledge.test.ts
 2.25,Self-learning project intelligence,Incremental indexing,P0,2,IMPLEMENTED_UNVERIFIED,incremental reuse/change/delete equivalence tests,docs/TASK_022_COMPLETION_REPORT.md;services/core-engine/tests/incremental-knowledge.test.ts
 2.26,Self-learning project intelligence,Automatic knowledge updates,P0,2,IMPLEMENTED_UNVERIFIED,explicit refresh invalidation and stale-publication tests,docs/TASK_022_COMPLETION_REPORT.md;services/core-engine/tests/incremental-knowledge.test.ts
-2.27,Self-learning project intelligence,Unsupported pattern detection,P0,2,PLANNED,,
-2.28,Self-learning project intelligence,Analysis coverage report,P0,2,PLANNED,,
+2.27,Self-learning project intelligence,Unsupported pattern detection,P0,2,IMPLEMENTED_UNVERIFIED,coverage diagnostics and unsupported-pattern regression tests,docs/TASK_023_COMPLETION_REPORT.md;services/core-engine/src/coverage.ts;services/core-engine/tests/coverage.test.ts
+2.28,Self-learning project intelligence,Analysis coverage report,P0,2,IMPLEMENTED_UNVERIFIED,bounded coverage DTO and renderer disclosure,docs/TASK_023_COMPLETION_REPORT.md;services/core-engine/src/coverage.ts;apps/desktop/src/renderer/App.vue
 3.01,Digital twin and knowledge graph,Neo4j graph,P0,3,PLANNED,,
 3.02,Digital twin and knowledge graph,Automatic nodes/edges,P0,3,PLANNED,,
 3.03,Digital twin and knowledge graph,File graph,P0,3,PLANNED,,

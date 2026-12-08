@@ -259,3 +259,11 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   were not modified.
 - Fresh checkout `/private/tmp/DevAtlas-021-R2-fresh` at `aff9ba14d2f7632f5fee41fa933deb8a94873eab` was
   clean after `pnpm install --frozen-lockfile` and passed the full `pnpm check`.
+
+### DEVATLAS-023 — coverage and unsupported patterns (authorized)
+
+- Baseline: Task #022/R2 is merged into `origin/dev` at `a471d77d87479fb29e24c06693e05f2cbed9d98c`; its second parent is `2db14d4633f7c7581af17f546d6460bbdf937617`, and R2 implementation `00397e9c` is an ancestor.
+- Scope: feature IDs 2.27–2.28 only. Add a bounded `CoverageReport` DTO derived from actual structure, native acquisition, parser and adapter outcomes; expose sanitized unsupported diagnostics in the existing workspace content disclosure.
+- Security: no new source capability, parser breadth, watcher, network, Git, runtime instrumentation, persistence migration or project execution. Existing authorization, revision, worker, cancellation and source budgets remain the boundary.
+- Evidence: `services/core-engine/src/coverage.ts`, `services/core-engine/src/source-analysis.ts`, analysis services, `apps/desktop/src/renderer/App.vue`, ADR-0049 and `docs/TASK_023_COMPLETION_REPORT.md`.
+- Status: `IMPLEMENTED_UNVERIFIED` pending actual Electron interaction evidence. Do not declare Phase 2 exit complete or start Phase 3.

@@ -1,0 +1,112 @@
+# DEVATLAS-023 — Coverage and Unsupported Patterns
+
+## Scope and baseline
+
+Task #022/R2 was accepted and merged before implementation. Refreshed `origin/dev` is
+`a471d77d87479fb29e24c06693e05f2cbed9d98c`, a merge of the Task #022 branch whose second parent is
+`2db14d4633f7c7581af17f546d6460bbdf937617`. R2 implementation `00397e9c703cfa9b5bd91141063aa1450e537938`
+is an ancestor. The Task #022 baseline was 142 tests.
+
+Feature IDs in scope are 2.27 Unsupported pattern detection and 2.28 Analysis coverage report. Both
+remain `IMPLEMENTED_UNVERIFIED` until owner Electron acceptance is completed. Phase 3 was not started.
+
+## Implementation
+
+- `services/core-engine/src/coverage.ts` defines the versioned bounded `CoverageReport`, explicit coverage
+  states, denominators, optional complete-scope ratio and sanitized diagnostic categories.
+- `services/core-engine/src/source-analysis.ts` attaches coverage to actual authorized acquisition/parser
+  outcomes, preserving the existing native helper, source hash, snapshot, revision and budget checks.
+- `dependency-analysis.ts`, `application-analysis.ts`, `data-boundaries.ts` and
+  `configuration-rules-analysis.ts` preserve the shared report and add unresolved static relationships
+  where the existing adapters establish them.
+- `apps/desktop/src/renderer/App.vue` displays a bounded keyboard-accessible Coverage disclosure inside
+  the existing content track. No seventh tab, new source capability or R2 layout track was added. The
+  direct structure children remain header, overview, tabs and content; only content is flexible.
+- `FEATURE_REGISTER.csv`, `PROJECT_STATUS.md`, `docs/PHASE_2_IMPLEMENTATION_PLAN.md`, ADR-0049 and the
+  learning note record the implementation and its honest acceptance state.
+
+## Coverage semantics
+
+The report distinguishes observed structure entries, eligible source files, acquired inputs, parsed inputs,
+reused compatible facts, policy exclusions, unsupported inputs, unavailable inputs, failed inputs and
+unobserved inputs. A percentage is emitted only for a complete structure and source result, and is labeled
+as parsed eligible source files within the complete authorized snapshot. Partial/unknown scans carry no
+whole-project percentage. Empty evidence is not treated as proof of absence.
+
+Diagnostics use bounded identifiers and sanitized messages for unsupported patterns, parser failure,
+unresolved relationships, policy exclusion, acquisition failure, budget exhaustion, cancellation,
+revocation and stale snapshots. Relative paths are retained only when safely established; raw source,
+literal values, credentials, absolute roots and unbounded parser diagnostics are not exposed.
+
+## Synthetic fixtures
+
+Owner fixtures under `$HOME/DevAtlas-Test/task023` were not present in this environment and no owner fixture
+was modified. The deterministic unit fixtures use `mkdtemp` under the OS temporary directory and never
+install or execute fixture source. An owner-safe disposable setup is:
+
+```sh
+TASK023_ROOT="$HOME/DevAtlas-Test/task023-r2"
+mkdir -p "$TASK023_ROOT/supported/src" "$TASK023_ROOT/unsupported/src" "$TASK023_ROOT/partial/src"
+printf '%s\n' 'export function supported() { return 1; }' > "$TASK023_ROOT/supported/src/main.ts"
+printf '%s\n' 'const key = process.env[dynamicKey];' > "$TASK023_ROOT/unsupported/src/dynamic.ts"
+for i in $(seq 1 33); do printf 'export function f%s() {}\n' "$i" > "$TASK023_ROOT/partial/src/file-$i.ts"; done
+```
+
+Expected outcomes are grounded in the current adapters: the supported file is parsed within scope; the
+dynamic environment access yields `DYNAMIC_ENVIRONMENT_KEY`; the 33-file project is bounded at the existing
+32-file policy and reports partial/unobserved coverage. These commands do not execute source or install
+dependencies.
+
+## Tests and verification
+
+Focused tests:
+
+- `services/core-engine/tests/coverage.test.ts`: complete scoped ratio, excluded/non-source inputs,
+  unsupported diagnostic sanitization, partial denominator suppression, budget and revocation states.
+- `services/core-engine/tests/source-analysis.test.ts`: actual authorized synthetic acquisition now
+  asserts coverage counts/ratio and revoked coverage state.
+- Existing core tests remained green: 15 files, 75 tests.
+- Existing desktop tests remained green: 5 files, 21 tests, including R2 layout/security assertions.
+
+The local full check is the required command:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+```
+
+Final counts and exact commit hashes are appended after the final committed-checkout verification. Node
+`v20.19.0` and pnpm `11.25.0` are available; Node `24.15.0` is unavailable.
+
+## Electron evidence and limitations
+
+Actual Electron was attempted through the supported launcher:
+
+```sh
+env DEVATLAS_USER_DATA_DIR=/private/tmp/DevAtlas-Task023-UserData pnpm dev:desktop
+```
+
+It failed with `Error: No available loopback port in 5173-5192`. A manual Vite renderer on port 5201
+started, but the real Electron binary launched against it terminated with `SIGABRT`. No GUI PASS,
+renderer DOM rectangles, computed-style measurements, screenshots or 1280×800/1440×900 interaction
+results are claimed. Coverage-before/after analysis, all six tabs, disclosure states, Inspector resize,
+project switching and owner-sized fixture counts therefore remain NOT VERIFIED here. The exact owner
+retest command is `pnpm install --frozen-lockfile && pnpm dev:desktop`; then use untouched
+`$HOME/DevAtlas-Test/task023` fixtures and record `innerWidth`, `innerHeight` and bounding rectangles for
+the header, overview, tabs, toolbar and content scroll region at both target sizes.
+
+## Security and preserved scope
+
+No new filesystem, IPC or network capability was added. The implementation preserves trusted sender/frame/
+origin checks, explicit project authorization/revocation, descriptor-relative acquisition, symlink/hard-link
+rejection, 32-file/128 KiB/512 KiB limits, parser/overall deadlines, concurrency one, worker termination,
+source hash validation, snapshot/revision validation and stale-result suppression. It does not add Git,
+runtime instrumentation, HTTP execution, watchers, persistence migration, Neo4j, graph UI, AI, vectors,
+RAG, MCP, Jira or Phase 3 work. Module 04 Architecture Explorer mappings, including 4.11, remain intact.
+
+## Final delivery
+
+- Implementation commit: recorded after final full validation.
+- Feature branch: `feature/DEVATLAS-023-coverage-unsupported-patterns`.
+- Remote CI: NOT OBSERVED from this environment.
+- No merge into `dev`; Task #024 and Phase 3 were not started.

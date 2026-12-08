@@ -83,6 +83,7 @@ export type {
 } from './data-boundaries.js';
 export {
   SOURCE_ANALYSIS_SCHEMA_VERSION,
+  SOURCE_ANALYSIS_POLICY,
   SourceAnalysisService,
   sourceBytesSha256,
 } from './source-analysis.js';
@@ -91,6 +92,20 @@ export type {
   SourceAnalysisLimits,
   SourceSymbolAnalysis,
 } from './source-analysis.js';
+export {
+  COVERAGE_SCHEMA_VERSION,
+  appendCoverageDiagnostics,
+  buildCoverageReport,
+} from './coverage.js';
+export type {
+  CoverageAnalysisKind,
+  CoverageCounts,
+  CoverageDiagnostic,
+  CoverageDiagnosticCategory,
+  CoverageRatio,
+  CoverageReport,
+  CoverageState,
+} from './coverage.js';
 export {
   IncrementalKnowledgeService,
   INCREMENTAL_KNOWLEDGE_SCHEMA_VERSION,

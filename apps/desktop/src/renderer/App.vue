@@ -96,6 +96,34 @@ interface SourceAnalysisResult {
   rejectedEntries?: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
+}
+interface CoverageReport {
+  analysisKind: string;
+  snapshotId: string;
+  state: string;
+  counts: {
+    observedStructureEntries: number;
+    eligibleSourceFiles: number;
+    acquiredInputs: number;
+    parsedInputs: number;
+    reusedCompatibleFacts: number;
+    excludedByPolicy: number;
+    unsupportedInputs: number;
+    unavailableInputs: number;
+    failedInputs: number;
+    unobservedInputs: number | null;
+    unsupportedPatternCount: number;
+  };
+  ratio?: { numerator: number; denominator: number; unit: string; scope: string; percent: number };
+  diagnostics: Array<{
+    category: string;
+    code: string;
+    message: string;
+    relativeSourcePath?: string;
+    nextAction: string;
+  }>;
+  limitations: string[];
 }
 interface DependencyRelationship {
   projectId: string;
@@ -121,6 +149,7 @@ interface DependencyAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface CrossRepositoryEvidence {
   id: string;
@@ -179,6 +208,7 @@ interface ApplicationAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface DataBoundaryEvidence {
   id: string;
@@ -210,6 +240,7 @@ interface DataBoundariesAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface ConfigurationEvidence {
   id: string;
@@ -269,6 +300,7 @@ interface ConfigurationRulesAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface KnowledgeUpdateSummary {
   state:
@@ -396,6 +428,15 @@ const applicationPage = ref(1);
 const dataBoundariesPage = ref(1);
 const configurationPage = ref(1);
 const currentPage = ref(1);
+const activeCoverage = computed<CoverageReport | null>(() => {
+  if (structureTab.value === 'symbols') return symbolAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'dependencies') return dependencyAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'application') return applicationAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'data') return dataBoundariesAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'configuration')
+    return configurationRulesAnalysis.value?.coverage ?? null;
+  return null;
+});
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
 );
@@ -2157,6 +2198,47 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <span v-else>This project is empty or the result was cancelled.</span>
               </div>
               <div v-else class="structure-content">
+                <details v-if="activeCoverage" class="coverage-disclosure">
+                  <summary>
+                    Coverage · {{ activeCoverage.state.replaceAll('_', ' ').toLowerCase() }} ·
+                    {{ activeCoverage.counts.parsedInputs }}/{{
+                      activeCoverage.counts.eligibleSourceFiles
+                    }}
+                    source files
+                  </summary>
+                  <div class="coverage-summary" role="status">
+                    <span
+                      >Observed entries: {{ activeCoverage.counts.observedStructureEntries }}</span
+                    >
+                    <span>Acquired: {{ activeCoverage.counts.acquiredInputs }}</span>
+                    <span>Parsed: {{ activeCoverage.counts.parsedInputs }}</span>
+                    <span>Excluded: {{ activeCoverage.counts.excludedByPolicy }}</span>
+                    <span>Unsupported: {{ activeCoverage.counts.unsupportedPatternCount }}</span>
+                    <span v-if="activeCoverage.counts.unobservedInputs !== null">
+                      Unobserved: {{ activeCoverage.counts.unobservedInputs }}</span
+                    >
+                    <span v-if="activeCoverage.ratio">
+                      {{ activeCoverage.ratio.percent }}% within
+                      {{ activeCoverage.ratio.scope }}</span
+                    >
+                  </div>
+                  <ul
+                    v-if="activeCoverage.diagnostics.length"
+                    class="coverage-diagnostics"
+                    aria-label="Coverage diagnostics"
+                  >
+                    <li
+                      v-for="diagnostic in activeCoverage.diagnostics"
+                      :key="diagnostic.code + diagnostic.relativeSourcePath"
+                    >
+                      <strong>{{ diagnostic.code }}</strong>
+                      <span>{{ diagnostic.message }}</span>
+                      <small v-if="diagnostic.relativeSourcePath">
+                        · {{ diagnostic.relativeSourcePath }}</small
+                      >
+                    </li>
+                  </ul>
+                </details>
                 <div v-if="structureTab === 'structure'" class="structure-tab-toolbar">
                   <label class="structure-depth-control">
                     <span>Discovery depth</span>
@@ -4312,6 +4394,41 @@ button {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.coverage-disclosure {
+  flex: 0 0 auto;
+  margin: 0 0 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.coverage-disclosure summary {
+  color: var(--da-color-primary);
+  cursor: pointer;
+}
+.coverage-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 5px;
+}
+.coverage-diagnostics {
+  display: grid;
+  gap: 3px;
+  max-height: 96px;
+  margin: 5px 0 0;
+  overflow: auto;
+  padding-left: 18px;
+}
+.coverage-diagnostics li {
+  min-width: 0;
+}
+.coverage-diagnostics span,
+.coverage-diagnostics small {
+  margin-left: 5px;
+}
 .structure-tab-toolbar {
   display: flex;
   flex: 0 0 auto;
@@ -4326,7 +4443,8 @@ button {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  height: 100%;
+  height: auto;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   margin: 0;

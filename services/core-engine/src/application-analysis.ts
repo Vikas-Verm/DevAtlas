@@ -5,6 +5,8 @@ import type {
   SourceSymbolAnalysis,
 } from './source-analysis.js';
 import type { ProjectStructureSnapshot } from './project-structure.js';
+import type { CoverageReport } from './coverage.js';
+import { appendCoverageDiagnostics } from './coverage.js';
 
 export const APPLICATION_ANALYSIS_SCHEMA_VERSION = '1.0' as const;
 export type ApplicationAnalysisStatus = SourceSymbolAnalysis['status'];
@@ -79,6 +81,7 @@ export interface ApplicationAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage: CoverageReport | undefined;
 }
 
 export interface ApplicationAnalysisAuthorization {
@@ -181,6 +184,7 @@ export class ApplicationAnalysisService {
         'Static syntax evidence only; runtime route reachability and middleware execution are not verified.',
         'Dynamic paths, computed methods and semantic framework resolution remain unsupported.',
       ],
+      coverage: undefined as CoverageReport | undefined,
     };
     if (!authorization)
       return { ...base, status: 'BLOCKED', diagnostics: ['APPLICATION_AUTHORIZATION_UNKNOWN'] };
@@ -188,11 +192,14 @@ export class ApplicationAnalysisService {
       authorization.sourceAuthorization.authorizationId,
       entryIds,
       signal,
+      undefined,
+      'APPLICATION',
     );
     base.status = source.status;
     base.diagnostics.push(...source.diagnostics);
     base.rejectedEntries = source.rejectedEntries;
     base.analyzedFileCount = source.analyzedEntryCount;
+    base.coverage = source.coverage;
     if (source.status === 'FAILED' || source.status === 'BLOCKED' || source.status === 'CANCELLED')
       return base;
 
@@ -306,6 +313,22 @@ export class ApplicationAnalysisService {
     base.controllerCount = base.controllers.length;
     base.serviceCount = base.services.length;
     base.frontendComponentCount = base.frontendComponents.length;
+    if (base.coverage) {
+      base.coverage = appendCoverageDiagnostics(
+        base.coverage,
+        base.routes
+          .filter((route) => route.resolutionStatus !== 'RESOLVED')
+          .map((route) => ({
+            id: `route:${route.relativeSourcePath}:${route.sourceLocation.startOffset}`,
+            category: 'UNRESOLVED_RELATIONSHIP' as const,
+            code: route.resolutionStatus,
+            message: 'A route or handler relationship could not be resolved uniquely.',
+            relativeSourcePath: route.relativeSourcePath,
+            sourceLocation: route.sourceLocation,
+            nextAction: 'Review the bounded route pattern; runtime reachability is not inferred.',
+          })),
+      );
+    }
     return base;
   }
 

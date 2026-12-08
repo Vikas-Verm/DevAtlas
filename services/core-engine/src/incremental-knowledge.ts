@@ -192,6 +192,7 @@ export class IncrementalKnowledgeService {
         ),
         controller.signal,
         reusable,
+        'INCREMENTAL_KNOWLEDGE',
       );
       const resultFiles = filesByPath(analysis);
       const reusedFiles = [...resultFiles].filter(

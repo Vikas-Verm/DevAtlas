@@ -10,6 +10,7 @@ import type {
   SourceSymbolAnalysis,
 } from './source-analysis.js';
 import type { ProjectStructureSnapshot } from './project-structure.js';
+import type { CoverageReport } from './coverage.js';
 
 export const CONFIGURATION_RULES_ANALYSIS_SCHEMA_VERSION = '1.0' as const;
 
@@ -98,6 +99,7 @@ export interface ConfigurationRulesAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage: CoverageReport | undefined;
 }
 
 function runtimeDependencyKind(fact: BoundarySyntaxEvidence): RuntimeDependencyKind | undefined {
@@ -177,6 +179,7 @@ export class ConfigurationRulesAnalysisService {
         'Static syntax evidence only; configuration values, business meaning and runtime behavior are not evaluated.',
         'Runtime dependency placeholders are not runtime verified and do not establish connectivity, delivery or execution order.',
       ],
+      coverage: undefined as CoverageReport | undefined,
     };
     if (!authorization)
       return {
@@ -188,11 +191,14 @@ export class ConfigurationRulesAnalysisService {
       authorization.sourceAuthorization.authorizationId,
       entryIds,
       signal,
+      undefined,
+      'CONFIGURATION_RULES',
     );
     base.status = source.status;
     base.diagnostics.push(...source.diagnostics);
     base.rejectedEntries = source.rejectedEntries;
     base.analyzedFileCount = source.analyzedEntryCount;
+    base.coverage = source.coverage;
     if (source.status === 'FAILED' || source.status === 'BLOCKED' || source.status === 'CANCELLED')
       return base;
 

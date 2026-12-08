@@ -48,6 +48,18 @@ describe('authorized synthetic source analysis', () => {
       ]);
       expect(JSON.stringify(result)).not.toContain('export class Server');
       expect(result.files[0]?.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(result.coverage).toMatchObject({
+        analysisKind: 'SYMBOLS',
+        state: 'COMPLETE_WITHIN_SCOPE',
+        counts: {
+          observedStructureEntries: 4,
+          eligibleSourceFiles: 1,
+          acquiredInputs: 1,
+          parsedInputs: 1,
+          excludedByPolicy: 1,
+        },
+      });
+      expect(result.coverage?.ratio?.percent).toBe(100);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -80,6 +92,7 @@ describe('authorized synthetic source analysis', () => {
       );
       expect(revoked.status).toBe('CANCELLED');
       expect(revoked.files).toEqual([]);
+      expect(revoked.coverage?.state).toBe('PERMISSION_DENIED');
     } finally {
       await rm(root, { recursive: true, force: true });
     }

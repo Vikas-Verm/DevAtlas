@@ -5,6 +5,8 @@ import type {
   SourceSymbolAnalysis,
 } from './source-analysis.js';
 import type { ProjectStructureSnapshot } from './project-structure.js';
+import type { CoverageReport } from './coverage.js';
+import { appendCoverageDiagnostics } from './coverage.js';
 
 export const DATA_BOUNDARIES_ANALYSIS_SCHEMA_VERSION = '1.0' as const;
 export type DataBoundariesAnalysisStatus = SourceSymbolAnalysis['status'];
@@ -67,6 +69,7 @@ export interface DataBoundariesAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage: CoverageReport | undefined;
 }
 
 export class DataBoundariesAnalysisService {
@@ -139,6 +142,7 @@ export class DataBoundariesAnalysisService {
         'Static syntax evidence only; no database, authentication, job, event or external runtime is contacted.',
         'Sensitive values, credentials, connection strings and arbitrary request data are not returned.',
       ],
+      coverage: undefined as CoverageReport | undefined,
     };
     if (!authorization)
       return { ...base, status: 'BLOCKED', diagnostics: ['DATA_BOUNDARIES_AUTHORIZATION_UNKNOWN'] };
@@ -146,11 +150,14 @@ export class DataBoundariesAnalysisService {
       authorization.sourceAuthorization.authorizationId,
       entryIds,
       signal,
+      undefined,
+      'DATA_BOUNDARIES',
     );
     base.status = source.status;
     base.diagnostics.push(...source.diagnostics);
     base.rejectedEntries = source.rejectedEntries;
     base.analyzedFileCount = source.analyzedEntryCount;
+    base.coverage = source.coverage;
     if (source.status === 'FAILED' || source.status === 'BLOCKED' || source.status === 'CANCELLED')
       return base;
     for (const file of source.files) {
@@ -210,6 +217,23 @@ export class DataBoundariesAnalysisService {
       else if (item.evidenceKind === 'EXTERNAL_INTEGRATION_LIBRARY')
         base.counts.externalIntegrationLibraryReferences += 1;
       else if (item.evidenceKind === 'EXTERNAL_INTEGRATION') base.counts.externalIntegrations += 1;
+    }
+    if (base.coverage) {
+      base.coverage = appendCoverageDiagnostics(
+        base.coverage,
+        base.evidence
+          .filter((item) => item.resolutionStatus === 'UNRESOLVED')
+          .map((item) => ({
+            id: `boundary:${item.relativeSourcePath}:${item.sourceLocation.startOffset}`,
+            category: 'UNRESOLVED_RELATIONSHIP' as const,
+            code: 'UNRESOLVED_RELATIONSHIP',
+            message: 'A static data relationship could not be resolved to a known model.',
+            relativeSourcePath: item.relativeSourcePath,
+            sourceLocation: item.sourceLocation,
+            nextAction:
+              'Review the bounded model pattern; runtime schema resolution is not attempted.',
+          })),
+      );
     }
     return base;
   }
