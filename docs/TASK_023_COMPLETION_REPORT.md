@@ -159,21 +159,31 @@ RAG, MCP, Jira or Phase 3 work. Module 04 Architecture Explorer mappings, includ
 
 ## Final delivery
 
-- Implementation commit: recorded after final full validation.
+- Implementation commit: `34ab04fb40442bf2478edd251307fa72b41ec2c4`.
 - Feature branch: `feature/DEVATLAS-023-coverage-unsupported-patterns`.
+- Remote branch SHA at implementation push: `34ab04fb40442bf2478edd251307fa72b41ec2c4`.
 - Remote CI: NOT OBSERVED from this environment.
 - No merge into `dev`; Task #024 and Phase 3 were not started.
 
-### Final verification record
+### Previous Task #023 verification record
 
-- Implementation commit: `cb162ce6f0e8d25e005f2277c8d65590f1bc63e8`.
+- Original implementation commit: `cb162ce6f0e8d25e005f2277c8d65590f1bc63e8`.
 - Fresh checkout `/private/tmp/DevAtlas-023-fresh` at that SHA was clean, used
   `pnpm install --frozen-lockfile`, and passed elevated `pnpm check`.
-- Fresh counts: 27 Python tests, 11 fixture tests, 2 configuration tests, 3 contract tests, 3 design-token
-  tests, 3 module-registry tests, 75 core-engine tests and 21 desktop tests: **145 tests total**.
+- Previous fresh counts: 27 Python tests, 11 fixture tests, 2 configuration tests, 3 contract tests, 3
+  design-token tests, 3 module-registry tests, 75 core-engine tests and 21 desktop tests: **145 tests total**.
 - Explicit `python3 -m unittest tests.test_validate_blueprint -v`: 11 passed.
 - Versions: Node.js `v20.19.0`, pnpm `11.25.0`; Node.js `24.15.0` was unavailable.
 - The unprivileged fresh fixture run failed only because the environment denied loopback binding with
   `listen EPERM: operation not permitted 127.0.0.1`; the elevated rerun passed.
 - The feature branch was pushed before this report-only commit at the implementation SHA above. The final
   report commit is pushed on the same branch; no merge into `dev` was performed.
+
+### R1 final checkout record
+
+- R1 implementation was pushed at `34ab04fb40442bf2478edd251307fa72b41ec2c4`; the report/documentation
+  follow-up is committed and pushed separately on the same feature branch.
+- R1 `pnpm check` counts: 27 Python, 11 fixture, 2 configuration, 3 contracts, 3 design-token,
+  3 module-registry, 77 core-engine and 22 desktop: **148 tests total**.
+- The working tree was clean immediately after the implementation commit and the remote branch resolved to
+  the same SHA. The later report-only documentation commit is the only expected tip change.
