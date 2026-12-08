@@ -222,6 +222,18 @@ describe('workspace IPC boundary', () => {
         entryIds: token.entryIds,
       });
       expect(analysis).toMatchObject({ status: 'COMPLETED' });
+      const emptySelection = await handlers.analyzeSymbols(event(), {
+        authorizationId: token.authorizationId,
+        entryIds: [],
+      });
+      if (token.entryIds.length === 0) {
+        expect(emptySelection).toMatchObject({ status: 'COMPLETED' });
+      } else {
+        expect(emptySelection).toMatchObject({
+          status: 'FAILED',
+          diagnostics: expect.arrayContaining(['SOURCE_ENTRY_NOT_AUTHORIZED']),
+        });
+      }
       await expect(
         handlers.analyzeSymbols(event(), {
           authorizationId: token.authorizationId,

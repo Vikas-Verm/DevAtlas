@@ -261,6 +261,7 @@ export function buildCoverageReport(input: {
     diagnostics: diagnostics.slice(0, 64),
     limitations: [
       'Coverage is bounded to the observed structure snapshot and authorized source-file policy.',
+      'Observed structure entries include the PROJECT_ROOT directory entry; eligible-file ratios exclude directories.',
       'A partial or unknown denominator never produces a whole-project percentage.',
       'Static coverage does not establish runtime execution, reachability or delivery.',
     ],

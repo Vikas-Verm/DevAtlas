@@ -87,6 +87,21 @@ out of scope.
 
 Update format per slice: date; phase; feature IDs; changes; tests/commands/results; skipped checks; ADRs; limitations; learning exercise; next action.
 
+### DEVATLAS-023-R1 — coverage acceptance corrections (2026-12-08)
+
+- Scope: existing Task #023 branch, feature IDs 2.27–2.28 only. No Task #024, Phase 3, Git operations,
+  runtime instrumentation or source-policy expansion.
+- Changes: authorized empty source scopes now complete honestly with zero denominator; parser diagnostics
+  are surfaced as sanitized partial evidence; Coverage has a single accessible right-aligned disclosure
+  control; observed entries are labeled root-inclusive. Existing limits, authorization, revision,
+  cancellation, worker and stale-result protections are unchanged.
+- Verification: `pnpm check` passed with 148 tests (27 Python, 11 fixture, 2 configuration, 3 contracts,
+  3 design-token, 3 module-registry, 77 core-engine, 22 desktop). Electron launcher attempted but blocked
+  by unavailable loopback ports 5173–5192; GUI is NOT VERIFIED.
+- Evidence: `docs/TASK_023_COMPLETION_REPORT.md`, `services/core-engine/tests/source-analysis.test.ts`,
+  `apps/desktop/tests/security.test.ts`. Node `v20.19.0`, pnpm `11.25.0`; Node 24.15.0 unavailable.
+- Next: owner Electron retest on untouched task023 fixtures; do not merge into `dev` or start Task #024.
+
 ### DEVATLAS-009-R3 — workspace density correction (2026-12-03)
 
 - Status: focused implementation complete; clean committed worktree validation passed; owner review remains.

@@ -16,6 +16,77 @@ async function connectedProject(root: string) {
 }
 
 describe('authorized synthetic source analysis', () => {
+  it('accepts an authorized empty source scope without fabricating a validation failure', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-source-analysis-empty-'));
+    try {
+      const { manager, project } = await connectedProject(root);
+      const service = new SourceAnalysisService(manager, new ProjectStructureService(manager));
+      const authorization = await service.authorize(
+        project.grantId,
+        manager.getSessionId(),
+        project.workspaceId,
+        project.projectId,
+      );
+      expect(authorization.status).toBe('AUTHORIZED');
+      if (authorization.status !== 'AUTHORIZED') return;
+      expect(authorization.authorization.entryIds).toEqual([]);
+      const result = await service.analyze(authorization.authorization.authorizationId, []);
+      expect(result).toMatchObject({
+        status: 'COMPLETED',
+        files: [],
+        analyzedEntryCount: 0,
+        rejectedEntries: [],
+        diagnostics: [],
+        coverage: {
+          state: 'COMPLETE_WITHIN_SCOPE',
+          counts: {
+            observedStructureEntries: 1,
+            eligibleSourceFiles: 0,
+            acquiredInputs: 0,
+            parsedInputs: 0,
+          },
+        },
+      });
+      expect(result.coverage?.ratio).toBeUndefined();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('publishes sanitized parser diagnostics for malformed TypeScript', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'devatlas-source-analysis-parse-'));
+    try {
+      await writeFile(join(root, 'broken.ts'), 'export function broken( {\n');
+      const { manager, project } = await connectedProject(root);
+      const service = new SourceAnalysisService(manager, new ProjectStructureService(manager));
+      const authorization = await service.authorize(
+        project.grantId,
+        manager.getSessionId(),
+        project.workspaceId,
+        project.projectId,
+      );
+      expect(authorization.status).toBe('AUTHORIZED');
+      if (authorization.status !== 'AUTHORIZED') return;
+      const result = await service.analyze(
+        authorization.authorization.authorizationId,
+        authorization.authorization.entryIds,
+      );
+      expect(result.status).toBe('PARTIAL');
+      expect(result.diagnostics).toContain('PARSER_DIAGNOSTIC:broken.ts');
+      expect(result.coverage?.diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            category: 'PARSE_FAILURE',
+            relativeSourcePath: 'broken.ts',
+          }),
+        ]),
+      );
+      expect(JSON.stringify(result)).not.toContain('export function broken');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('acquires and parses only selected source entries from a current structure snapshot', async () => {
     const root = await mkdtemp(join(tmpdir(), 'devatlas-source-analysis-'));
     try {

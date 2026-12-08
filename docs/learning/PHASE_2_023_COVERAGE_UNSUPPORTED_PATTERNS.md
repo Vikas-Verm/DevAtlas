@@ -47,3 +47,32 @@
 
 Review on Day 1, 3, 7, 14 and 30. Recompute a valid denominator, classify one unsupported outcome and
 explain why a partial result cannot prove absence before revisiting the implementation.
+
+## R1 additions
+
+### Code-reading references
+
+- `apps/desktop/src/renderer/App.vue`: the single Coverage toggle, accessible state and bounded details.
+- `apps/desktop/src/main/workspace-ipc.ts` and `services/core-engine/src/source-analysis.ts`: the empty
+  authorized scope boundary and fail-closed non-empty selection checks.
+- `services/core-engine/src/parser-adapters.ts`: parser diagnostics remain separate from extracted facts;
+  the malformed fixture demonstrates why recovered syntax must not be presented as clean analysis.
+
+### Independent exercise
+
+Create an authorized empty synthetic project and a one-file project containing `export function broken( {`.
+Predict the status, ratio, diagnostics and symbol count for each, then write assertions that distinguish a
+zero denominator from a failed authorization and a parser `PARTIAL` result from a clean `COMPLETED` result.
+
+### Open-ended interview questions
+
+1. Why is allowing an empty authorized selection safe only after authorization has established that the
+   project has no eligible files?
+2. When should a parser expose recovered facts, and what evidence prevents a recovered AST from being
+   mistaken for clean syntax coverage?
+3. Which accessibility properties make a custom disclosure equivalent to a usable native disclosure?
+
+### Active recall schedule
+
+On Days 1, 3, 7, 14 and 30, explain: root-inclusive observed entries versus file-only denominators; the
+   zero-denominator rule; safe parser diagnostic mapping; and `aria-expanded`/`aria-controls` state.

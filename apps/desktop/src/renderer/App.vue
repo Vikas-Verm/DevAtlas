@@ -437,6 +437,7 @@ const activeCoverage = computed<CoverageReport | null>(() => {
     return configurationRulesAnalysis.value?.coverage ?? null;
   return null;
 });
+const coverageDetailsOpen = ref(false);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
 );
@@ -975,6 +976,7 @@ function invalidateInspectorContext(): number {
 function setStructureTab(tab: typeof structureTab.value): void {
   if (structureTab.value !== tab) invalidateInspectorContext();
   structureTab.value = tab;
+  coverageDetailsOpen.value = false;
 }
 
 function evidenceMatchesCurrentContext(
@@ -2198,47 +2200,67 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <span v-else>This project is empty or the result was cancelled.</span>
               </div>
               <div v-else class="structure-content">
-                <details v-if="activeCoverage" class="coverage-disclosure">
-                  <summary>
-                    Coverage · {{ activeCoverage.state.replaceAll('_', ' ').toLowerCase() }} ·
-                    {{ activeCoverage.counts.parsedInputs }}/{{
-                      activeCoverage.counts.eligibleSourceFiles
-                    }}
-                    source files
-                  </summary>
-                  <div class="coverage-summary" role="status">
-                    <span
-                      >Observed entries: {{ activeCoverage.counts.observedStructureEntries }}</span
+                <section v-if="activeCoverage" class="coverage-disclosure" aria-label="Coverage">
+                  <div class="coverage-bar">
+                    <span>
+                      Coverage · {{ activeCoverage.state.replaceAll('_', ' ').toLowerCase() }} ·
+                      {{ activeCoverage.counts.parsedInputs }}/{{
+                        activeCoverage.counts.eligibleSourceFiles
+                      }}
+                      source files
+                    </span>
+                    <button
+                      type="button"
+                      class="coverage-toggle"
+                      :aria-expanded="coverageDetailsOpen"
+                      aria-controls="coverage-details"
+                      :aria-label="
+                        coverageDetailsOpen ? 'Hide coverage details' : 'Show coverage details'
+                      "
+                      @click="coverageDetailsOpen = !coverageDetailsOpen"
                     >
-                    <span>Acquired: {{ activeCoverage.counts.acquiredInputs }}</span>
-                    <span>Parsed: {{ activeCoverage.counts.parsedInputs }}</span>
-                    <span>Excluded: {{ activeCoverage.counts.excludedByPolicy }}</span>
-                    <span>Unsupported: {{ activeCoverage.counts.unsupportedPatternCount }}</span>
-                    <span v-if="activeCoverage.counts.unobservedInputs !== null">
-                      Unobserved: {{ activeCoverage.counts.unobservedInputs }}</span
-                    >
-                    <span v-if="activeCoverage.ratio">
-                      {{ activeCoverage.ratio.percent }}% within
-                      {{ activeCoverage.ratio.scope }}</span
-                    >
+                      <span aria-hidden="true">{{ coverageDetailsOpen ? '⌃' : '⌄' }}</span>
+                      {{ coverageDetailsOpen ? 'Hide details' : 'Click to see' }}
+                    </button>
                   </div>
-                  <ul
-                    v-if="activeCoverage.diagnostics.length"
-                    class="coverage-diagnostics"
-                    aria-label="Coverage diagnostics"
+                  <div
+                    v-if="coverageDetailsOpen"
+                    id="coverage-details"
+                    class="coverage-details"
+                    role="status"
                   >
-                    <li
-                      v-for="diagnostic in activeCoverage.diagnostics"
-                      :key="diagnostic.code + diagnostic.relativeSourcePath"
-                    >
-                      <strong>{{ diagnostic.code }}</strong>
-                      <span>{{ diagnostic.message }}</span>
-                      <small v-if="diagnostic.relativeSourcePath">
-                        · {{ diagnostic.relativeSourcePath }}</small
+                    <div class="coverage-summary">
+                      <span
+                        >Observed entries (root included):
+                        {{ activeCoverage.counts.observedStructureEntries }}</span
                       >
-                    </li>
-                  </ul>
-                </details>
+                      <span>Acquired: {{ activeCoverage.counts.acquiredInputs }}</span>
+                      <span>Parsed: {{ activeCoverage.counts.parsedInputs }}</span>
+                      <span>Excluded: {{ activeCoverage.counts.excludedByPolicy }}</span>
+                      <span>Unsupported: {{ activeCoverage.counts.unsupportedPatternCount }}</span>
+                      <span v-if="activeCoverage.counts.unobservedInputs !== null">
+                        Unobserved: {{ activeCoverage.counts.unobservedInputs }}</span
+                      >
+                      <span v-if="activeCoverage.ratio">
+                        {{ activeCoverage.ratio.percent }}% within
+                        {{ activeCoverage.ratio.scope }}</span
+                      >
+                    </div>
+                    <ul
+                      v-if="activeCoverage.diagnostics.length"
+                      class="coverage-diagnostics"
+                      aria-label="Coverage diagnostics"
+                    >
+                      <li v-for="diagnostic in activeCoverage.diagnostics" :key="diagnostic.id">
+                        <strong>{{ diagnostic.code }}</strong>
+                        <span>{{ diagnostic.message }}</span>
+                        <small v-if="diagnostic.relativeSourcePath">
+                          · {{ diagnostic.relativeSourcePath }}</small
+                        >
+                      </li>
+                    </ul>
+                  </div>
+                </section>
                 <div v-if="structureTab === 'structure'" class="structure-tab-toolbar">
                   <label class="structure-depth-control">
                     <span>Discovery depth</span>
@@ -4397,12 +4419,44 @@ button {
 .coverage-disclosure {
   flex: 0 0 auto;
   margin: 0 0 6px;
-  padding: 5px 7px;
+  padding: 0;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-surface);
   color: var(--da-color-text-secondary);
   font-size: 12px;
+}
+.coverage-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 7px;
+  color: var(--da-color-primary);
+}
+.coverage-bar > span {
+  min-width: 0;
+}
+.coverage-toggle {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--da-radius-sm);
+  background: transparent;
+  color: var(--da-color-primary);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.coverage-toggle:hover,
+.coverage-toggle:focus-visible {
+  border-color: var(--da-color-primary);
+  outline: none;
+}
+.coverage-details {
+  padding: 0 7px 5px;
 }
 .coverage-disclosure summary {
   color: var(--da-color-primary);
@@ -4412,7 +4466,6 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  margin-top: 5px;
 }
 .coverage-diagnostics {
   display: grid;

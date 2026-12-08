@@ -278,12 +278,12 @@ export class SourceAnalysisService {
       }
       return value;
     };
-    if (
-      !Array.isArray(entryIds) ||
-      entryIds.length === 0 ||
-      entryIds.length > this.limits.maxFiles
-    ) {
+    if (!Array.isArray(entryIds) || entryIds.length > this.limits.maxFiles) {
       result.diagnostics.push('INVALID_SOURCE_ENTRY_IDS');
+      return finalize(result);
+    }
+    if (entryIds.length === 0 && authorization.entryIds.length > 0) {
+      result.diagnostics.push('SOURCE_ENTRY_NOT_AUTHORIZED');
       return finalize(result);
     }
     const selected = new Set(entryIds);
@@ -417,6 +417,11 @@ export class SourceAnalysisService {
         bytes: acquired.bytes,
         parser: parsed,
       });
+      if (parsed.diagnostics.length > 0) {
+        // Keep parser text out of the source-level contract. Coverage maps the
+        // nested parser diagnostics to safe codes and relative paths.
+        result.diagnostics.push(`PARSER_DIAGNOSTIC:${acquired.relativePath}`);
+      }
       result.analyzedEntryCount += 1;
       if (parsed.status === 'CANCELLED') {
         result.status = 'CANCELLED';

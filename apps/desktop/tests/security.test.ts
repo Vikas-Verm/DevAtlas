@@ -54,6 +54,16 @@ describe('desktop boundary policy', () => {
     expect(source).toContain('flex: 1 1 560px');
   });
 
+  it('keeps coverage disclosure explicit, accessible and right aligned', () => {
+    const source = readFileSync(new URL('../src/renderer/App.vue', import.meta.url), 'utf8');
+    expect(source).toContain('Click to see');
+    expect(source).toContain('Hide details');
+    expect(source).toContain('aria-controls="coverage-details"');
+    expect(source).toContain(':aria-expanded="coverageDetailsOpen"');
+    expect(source).toContain('.coverage-toggle');
+    expect(source).toContain('margin-left: auto');
+  });
+
   it('accepts only loopback HTTP renderer URLs and same-origin navigation', () => {
     expect(getApprovedDevelopmentRendererUrl('http://127.0.0.1:5173')?.origin).toBe(
       'http://127.0.0.1:5173',

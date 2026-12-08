@@ -1316,6 +1316,8 @@ class TypeScriptSyntaxAdapter implements ParserAdapter {
       }
       ts.forEachChild(node, visit);
     };
+    // Do not publish recovered facts for a diagnostic-bearing parse. The
+    // bounded parser result still reports the diagnostic and PARTIAL state.
     if (result.status !== 'PARTIAL') visit(sourceFile);
     const modelBySchema = new Map(
       result.boundaries

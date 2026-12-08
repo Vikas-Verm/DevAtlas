@@ -106,6 +106,9 @@ describe('bounded coverage reports', () => {
       unsupportedPatternCount: 1,
     });
     expect(report.ratio).toMatchObject({ numerator: 2, denominator: 2, unit: 'SOURCE_FILES' });
+    expect(report.limitations).toContain(
+      'Observed structure entries include the PROJECT_ROOT directory entry; eligible-file ratios exclude directories.',
+    );
     expect(report.diagnostics[0]).toMatchObject({
       category: 'UNSUPPORTED_PATTERN',
       code: 'DYNAMIC_ENVIRONMENT_KEY',

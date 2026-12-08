@@ -142,7 +142,6 @@ function validSourceAnalysisInput(
     typeof value.authorizationId === 'string' &&
     value.authorizationId.length > 0 &&
     Array.isArray(value.entryIds) &&
-    value.entryIds.length > 0 &&
     value.entryIds.length <= 32 &&
     value.entryIds.every((entryId) => typeof entryId === 'string' && entryId.length > 0)
   );

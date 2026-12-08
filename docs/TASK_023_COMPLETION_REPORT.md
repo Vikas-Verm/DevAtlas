@@ -1,5 +1,58 @@
 # DEVATLAS-023 — Coverage and Unsupported Patterns
 
+## R1 correction record — 2026-12-08
+
+### Confirmed root causes
+
+- Empty authorized projects failed before analysis: the trusted IPC validator required at least one
+  `entryId`, and `SourceAnalysisService.analyze()` repeated that rejection. An empty authorized scope is
+  now valid; it returns `COMPLETED`, zero acquired/parsed inputs, complete-within-scope coverage with no
+  ratio (zero denominator), and no fabricated diagnostic. Non-empty unauthorized, duplicate, stale or
+  over-limit selections still fail closed.
+- The TypeScript adapter already collected diagnostics from `transpileModule`, but the source-level result
+  could remain `COMPLETED` and the renderer had no safe source-level diagnostic to show. Parser-bearing
+  files now add only `PARSER_DIAGNOSTIC:<relative-path>` to the source result, producing `PARTIAL`; the
+  Coverage report continues to map nested parser text to bounded categories/messages and never publishes
+  raw parser text, source literals or secrets. The existing no-fabricated-symbol behavior for the known
+  malformed fixture is preserved.
+- The Coverage control was a native `details/summary` disclosure with no explicit control label. It is now
+  one right-aligned button with `Click to see`/`Hide details`, chevron state, keyboard activation,
+  `aria-expanded` and `aria-controls`; details remain bounded and scrollable.
+- Project structure discovery records the `PROJECT_ROOT` directory as the first entry. The UI now labels
+  observed counts “root included”; eligible-file ratios continue to exclude directories.
+
+### R1 verification
+
+- Focused pre-correction evidence: the parser regression initially failed because changing recovery to
+  visit a diagnostic-bearing AST exposed a fabricated `broken` symbol. That change was reverted; the
+  final regression asserts safe partial diagnostics while preserving zero symbols.
+- Focused final results: core-engine 15 files / 77 tests passed; desktop 5 files / 22 tests passed.
+- Full `pnpm check` final results: 27 Python specification tests, 11 fixture tests, 2 configuration,
+  3 contracts, 3 design-token, 3 module-registry, 77 core-engine and 22 desktop tests: **148 tests, 0
+  failures**. Blueprint validation, Phase 0.3 validation, formatting, lint, typecheck and build passed.
+- New regression coverage is in `services/core-engine/tests/source-analysis.test.ts` (authorized empty
+  scope and sanitized malformed TypeScript), `services/core-engine/tests/coverage.test.ts` (root-count
+  semantics), and `apps/desktop/tests/security.test.ts` (accessible Coverage control).
+- Electron was attempted with:
+
+  ```sh
+  env DEVATLAS_USER_DATA_DIR=/private/tmp/DevAtlas-Task023-R1-UserData pnpm dev:desktop
+  ```
+
+  Actual result: `Error: No available loopback port in 5173-5192` under Node `v20.19.0`. GUI interaction,
+  DOM rectangles, computed styles, screenshots and 1280×800/1440×900 measurements are **NOT VERIFIED**;
+  no GUI PASS is claimed. The renderer assertions above are automated source/runtime tests only.
+
+### Owner retest
+
+Run `pnpm install --frozen-lockfile && pnpm dev:desktop` with the untouched `$HOME/DevAtlas-Test/task023`
+fixtures. In Supported-Demo and Partial-Demo, verify the collapsed right-aligned `Click to see` button,
+keyboard focus/activation, expanded `Hide details`, and sanitized parser/coverage diagnostics. Analyze
+Empty-Demo and an excluded-only project in all five source-analysis tabs and confirm completed empty results
+with no ratio or `VALIDATION_ERROR`; then verify malformed TypeScript before/after repair, the 33-file
+partial project, dynamic environment access, cache reuse and project/revocation isolation. Capture actual
+Electron screenshots and record viewport/element rectangles at 1280×800 and 1440×900.
+
 ## Scope and baseline
 
 Task #022/R2 was accepted and merged before implementation. Refreshed `origin/dev` is
