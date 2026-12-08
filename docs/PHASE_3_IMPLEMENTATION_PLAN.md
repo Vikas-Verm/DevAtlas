@@ -1,16 +1,19 @@
 # Phase 3 implementation plan — Architecture Explorer
 
-**Status:** Documentation-only clarification; implementation not authorized by Task #022-R1.
+**Status:** Documentation-only entry reconciliation; implementation remains unauthorized pending the Phase 3
+entry review and separate owner approval.
 
 ## Existing feature mapping
 
-- 4.01–4.04, 4.09: connected-project one-click entry and system/frontend/backend/repository/module views.
-- 4.05–4.08, 4.14, 4.17: API/function/database/event/lineage relationships.
-- 4.18–4.20: drill-down, nodes, zoom/pan, search/filter, expandable groups and accessible Inspector/table.
+- 4.01, 4.03, 4.07–4.09: P3-1 connected-project one-click entry, adapter-groundwork-backed system/API/function/repository/module views.
+- 4.02, 4.04, 4.20: P3-2 frontend/backend/microservice views and full progressive exploration; P3-1 owns only basic zoom/pan, node selection, search/filter and one bounded expansion.
+- 4.05–4.06, 4.14, 4.17: API/function/database/event/lineage relationships in the later P3-3 slice.
+- 4.18–4.19: P3-1 clickable nodes/source navigation.
 - 4.21–4.22: revision-compatible before/after comparison and architecture drift.
 - 4.24: filtered diagram/report export with provenance, coverage and redaction.
-- 4.10, 4.12–4.16 and 4.23 remain preserved planned requirements for business processes,
-  authentication/permission, n8n, infrastructure and Feature DNA.
+- 4.10–4.13, 4.15–4.16 and 4.23 remain preserved planned requirements for business processes,
+  authentication/permission, n8n, infrastructure and Feature DNA; `4.11` remains explicitly planned and
+  `4.14` is owned only by P3-3.
 
 ## Staged future gates
 
@@ -23,3 +26,28 @@
 
 Git branch management, runtime tracing, graph databases, network access and new persistence are separate
 future gates and are not authorized here.
+
+## Updated owner direction — 2026-12-08
+
+The primary Phase 3 outcome is a working one-click Architecture Explorer with visible developer value. The
+dependency order is now explicit: first validate the evidence/identity/provenance prerequisite (`3.13`,
+`3.14`, `3.19`, `3.20`), then deliver the thin File→Function→supported API Architecture Explorer slice
+(`3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19`). This preserves the historical S04 goal of
+bounded graph projection followed by UI while preventing an infrastructure-only Neo4j increment.
+
+Canonical Phase 2 facts remain separate from rebuildable graph projections. Neo4j remains the approved
+derived-graph architecture, but no installation, version selection, benchmark or new dependency is authorized
+by this planning entry. The adapter must support an explicit unavailable state, authenticated loopback,
+workspace isolation, parameterized bounded queries, uniqueness/transaction constraints and resource budgets
+appropriate to the owner’s 8 GiB MacBook Air. Estimates are not measurements; compatibility and licensing
+remain unverified until a separately approved implementation check.
+
+The complete ID mapping, visible outcome, acceptance criteria, owner fixture and first implementation-ready
+prompt are recorded in `docs/PHASE_3_ENTRY_REVIEW.md` and
+`docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md`. Feature `3.01` receives adapter-contract groundwork only;
+actual Neo4j integration remains pending separate authorization. Module 40 (`40.01–40.24`) is reconciled there: P3-0/P3-1
+cover only the typed in-memory foundation, evidence and visualization; Cypher, Neo4j transactions/indexes,
+durable backup/restore, multi-hop/shortest-path/impact operations and GraphRAG remain later dependencies.
+Module 15 (`15.01–15.26`), branch-aware Modules 13/14, future API Workbench/Debugging/Change Impact
+integrations, OrionAI’s independent read-only assessment and all Engineering Academy requirements remain
+preserved.
