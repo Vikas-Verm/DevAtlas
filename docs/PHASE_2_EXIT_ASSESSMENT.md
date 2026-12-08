@@ -185,6 +185,6 @@ not a Phase 3 implementation branch.
 
 - Assessment implementation SHA: `99b21a15fe2fce682eeb2335d2f78a69f95fae25`.
 - Prior assessment publication SHA: `7a706c7643e7c8b7a073af97053664fcc1f3a606`.
-- R1 remote branch SHA: recorded after the final documentation push.
+- R1 remote branch SHA at the completed documentation push: `3e4a1e2`.
 - CI: NOT OBSERVED.
 - Phase 2 exit: NOT APPROVED by this assessment; no merge or Phase 3 implementation performed.
