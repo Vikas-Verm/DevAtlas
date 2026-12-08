@@ -1,5 +1,55 @@
 # DEVATLAS-023 — Coverage and Unsupported Patterns
 
+## R2 correction record — 2026-12-08
+
+R2 is limited to shared Coverage and empty-source renderer presentation. No core contracts, source limits,
+authorization rules or security boundaries changed.
+
+### Changes
+
+- Replaced the inherited-underlined Unicode Coverage glyphs with a local 14px inline SVG chevron. The
+  chevron is in the same inline-flex control as the label, appears to the right of the text, is vertically
+  centered, points down when collapsed and up when expanded, and has no inherited underline.
+- Standardized the `Click to see` and `Hide details` states to the same 112px × 30px button, border,
+  padding, gap and line-height. The existing keyboard activation, `aria-expanded`, `aria-controls`,
+  right alignment and distinct `:focus-visible` indicator remain intact.
+- Completed zero-eligible coverage now reads `Coverage · No eligible source files`; expanded details still
+  show actual zero counts, root-inclusive observed entries and no ratio.
+- All five source-analysis tabs use the same explicit empty-scope state after completed authorized
+  analysis: `No source files to analyze` and `No eligible source files within the current authorized
+scope.` The predicate is based only on completed coverage with an eligible-file count of zero, so
+  filtered results, zero findings in a nonempty project, partial/unknown results and failures retain their
+  original messages and controls.
+
+### R2 verification
+
+- Focused desktop regression: 5 files / 22 tests passed, including Coverage accessibility/style markers
+  and the shared empty-scope predicate.
+- Full `pnpm install --frozen-lockfile`: passed.
+- Full `pnpm check`: passed with the preserved **148-test** total: 27 Python, 11 fixture, 2 configuration,
+  3 contracts, 3 design-token, 3 module-registry, 77 core-engine and 22 desktop tests. Blueprint,
+  specification, formatting, lint, typecheck and production build checks passed.
+- Supported Electron attempt:
+
+  ```sh
+  env DEVATLAS_USER_DATA_DIR=/private/tmp/DevAtlas-Task023-R2-UserData pnpm dev:desktop
+  ```
+
+  Result: `Error: No available loopback port in 5173-5192` under Node `v20.19.0`. Actual R2 Electron
+  interaction, computed DOM measurements, 1280×800/1440×900 screenshots, focus-state measurements and
+  all-tab GUI verification are **NOT VERIFIED** here. Owner screenshots are retained as owner evidence;
+  no GUI PASS is claimed from this environment.
+
+### R2 owner retest
+
+Run `pnpm install --frozen-lockfile && pnpm dev:desktop` with the existing untouched
+`$HOME/DevAtlas-Test/task023` projects. Verify the Coverage button at 1280×800 and 1440×900 in both
+states and focus states; confirm the chevron is right of the label, centered, and not underlined. In
+Empty-Demo, check all five source-analysis tabs for the two exact empty-scope messages, completed status,
+reanalyze controls and zero counts. Also confirm Supported-Demo, Partial-Demo, filtered zero findings,
+excluded-only scope and genuine failures retain their distinct messages. Capture actual Electron
+screenshots and record the icon/label center difference and overlap checks.
+
 ## R1 correction record — 2026-12-08
 
 ### Confirmed root causes

@@ -438,6 +438,11 @@ const activeCoverage = computed<CoverageReport | null>(() => {
   return null;
 });
 const coverageDetailsOpen = ref(false);
+const emptySourceScope = computed(
+  () =>
+    activeCoverage.value?.state === 'COMPLETE_WITHIN_SCOPE' &&
+    activeCoverage.value.counts.eligibleSourceFiles === 0,
+);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
 );
@@ -2202,7 +2207,8 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               <div v-else class="structure-content">
                 <section v-if="activeCoverage" class="coverage-disclosure" aria-label="Coverage">
                   <div class="coverage-bar">
-                    <span>
+                    <span v-if="emptySourceScope">Coverage · No eligible source files</span>
+                    <span v-else>
                       Coverage · {{ activeCoverage.state.replaceAll('_', ' ').toLowerCase() }} ·
                       {{ activeCoverage.counts.parsedInputs }}/{{
                         activeCoverage.counts.eligibleSourceFiles
@@ -2219,7 +2225,15 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       "
                       @click="coverageDetailsOpen = !coverageDetailsOpen"
                     >
-                      <span aria-hidden="true">{{ coverageDetailsOpen ? '⌃' : '⌄' }}</span>
+                      <svg
+                        class="coverage-chevron"
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path v-if="coverageDetailsOpen" d="m3 10 5-5 5 5" />
+                        <path v-else d="m3 6 5 5 5-5" />
+                      </svg>
                       {{ coverageDetailsOpen ? 'Hide details' : 'Click to see' }}
                     </button>
                   </div>
@@ -2362,7 +2376,12 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       Skipped {{ entry.relativePath }} · {{ entry.reason }}
                     </li>
                   </ul>
-                  <div v-if="symbolAnalysis" class="symbol-table" role="table" aria-label="Symbols">
+                  <div
+                    v-if="symbolAnalysis && !emptySourceScope"
+                    class="symbol-table"
+                    role="table"
+                    aria-label="Symbols"
+                  >
                     <div class="symbol-table-head" role="row">
                       <span role="columnheader">Name</span>
                       <span role="columnheader">Kind</span>
@@ -2502,6 +2521,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       </button>
                     </div>
                   </div>
+                  <div
+                    v-else-if="symbolAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
+                  </div>
                   <p v-else class="inspector-note">No symbol evidence loaded.</p>
                 </section>
                 <section
@@ -2576,7 +2603,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </div>
                   </details>
                   <div
-                    v-if="dependencyAnalysis"
+                    v-if="dependencyAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Dependencies"
@@ -2644,6 +2671,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="dependencyAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No dependency evidence loaded.</p>
                 </section>
@@ -2766,7 +2801,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     {{ applicationAnalysis.diagnostics.join(', ') }}
                   </p>
                   <div
-                    v-if="applicationAnalysis"
+                    v-if="applicationAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Application evidence"
@@ -2834,6 +2869,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="applicationAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No application evidence loaded.</p>
                 </section>
@@ -2922,7 +2965,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     {{ configurationRulesAnalysis.diagnostics.join(', ') }}
                   </p>
                   <div
-                    v-if="configurationRulesAnalysis"
+                    v-if="configurationRulesAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Configuration and rules evidence"
@@ -2991,6 +3034,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="configurationRulesAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No configuration and rules evidence loaded.</p>
                 </section>
@@ -3082,7 +3133,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     {{ dataBoundariesAnalysis.diagnostics.join(', ') }}
                   </p>
                   <div
-                    v-if="dataBoundariesAnalysis"
+                    v-if="dataBoundariesAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Data and boundaries evidence"
@@ -3156,6 +3207,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="dataBoundariesAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No data and boundaries evidence loaded.</p>
                 </section>
@@ -4438,22 +4497,41 @@ button {
   min-width: 0;
 }
 .coverage-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   flex: 0 0 auto;
   margin-left: auto;
-  padding: 2px 6px;
-  border: 1px solid transparent;
+  width: 112px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: transparent;
   color: var(--da-color-primary);
   cursor: pointer;
   font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.coverage-chevron {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
 }
 .coverage-toggle:hover,
 .coverage-toggle:focus-visible {
   border-color: var(--da-color-primary);
-  outline: none;
+}
+.coverage-toggle:focus-visible {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 2px;
 }
 .coverage-details {
   padding: 0 7px 5px;
@@ -4833,6 +4911,20 @@ button {
   color: var(--da-color-text-secondary);
 }
 .structure-empty strong {
+  color: var(--da-color-text-primary);
+  font-size: 15px;
+}
+.analysis-empty-state {
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  min-height: 180px;
+  padding: 16px;
+  border: 1px dashed var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  color: var(--da-color-text-secondary);
+}
+.analysis-empty-state strong {
   color: var(--da-color-text-primary);
   font-size: 15px;
 }
