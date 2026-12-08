@@ -2,8 +2,8 @@
 
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
-Current phase: 2 — bounded project intelligence and evidence closure.
-Current increment: Phase 2 exit remediation R1 on `feature/DEVATLAS-phase2-exit-review`.
+Current phase: 3 entry review — Architecture Explorer planning only.
+Current increment: `feature/DEVATLAS-phase3-entry-plan` from merged `origin/dev` `dcb83d3`.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
@@ -30,9 +30,9 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Current blockers: Phase 2 exit remains NOT READY pending owner Electron acceptance, exact CI/Linux/native-helper evidence, and clean-clone verification. Task #022 incremental evidence now includes deterministic equivalence, cache bounds/eviction, coalescing, bounded scheduling and cancellation tests. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals.
+Current blockers: Phase 2 exit remains NOT READY pending owner Electron acceptance, exact CI/Linux/native-helper evidence, and clean-clone verification. Task #022 incremental evidence now includes deterministic equivalence, cache bounds/eviction, coalescing, bounded scheduling and cancellation tests. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals. Phase 3 graph implementation and Neo4j installation are not authorized.
 
-Next approved step: owner/architect review of the Phase 2 exit remediation evidence. No Task #024 is defined; Phase 3 Architecture Explorer (Module 04) requires explicit approval and its documented prerequisites. Do not merge into `dev` or begin Phase 3.
+Next approved step: owner/architect review of the Phase 2 exit evidence and this Phase 3 entry review. No Task #024 is defined; Phase 3 Architecture Explorer (Module 04) requires explicit approval and its documented prerequisites. Do not merge into `dev` or begin Phase 3 implementation.
 
 ### DEVATLAS-018 — dependency relationships (authorized)
 
@@ -318,3 +318,20 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   deterministic tests do not substitute for missing Electron, Linux/native-helper, CI or owner-sized fixture
   evidence. Automatic monitoring and durable recovery remain explicit plan deferrals.
 - Next: owner review of the updated assessment; do not merge into `dev`, invent Task #024 or begin Phase 3.
+
+### Phase 3 entry review — 2026-12-08
+
+- Baseline: refreshed `origin/dev` is `dcb83d3712d43b79d16b7147ab35e0d36885c915`, a merge containing
+  Phase 2 R1 `99b21a15fe2fce682eeb2335d2f78a69f95fae25`. Review branch:
+  `feature/DEVATLAS-phase3-entry-plan`.
+- Decision: Phase 3 implementation is NOT READY because Phase 2 still lacks independent Electron
+  1280×800/1440×900 evidence, exact CI/Linux/native-helper evidence and successful clean-clone frozen install
+  evidence. The 152-test automated baseline passes; no missing evidence is invented.
+- Plan: `docs/PHASE_3_ENTRY_REVIEW.md` maps every Module 03 ID 3.01–3.20 and Module 04 ID 4.01–4.24 exactly
+  once, prioritizes the thin one-click Architecture Explorer slice after identity/provenance contracts, and
+  preserves Neo4j as an optional derived architecture without installing it.
+- Prompt: `docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md` is implementation-ready but requires separate owner
+  approval. No graph code, Neo4j dependency, OrionAI integration, Git operation or Phase 3 implementation was
+  started.
+- Next: close the three Phase 2 evidence blockers, review the proposed prompt, then obtain explicit approval
+  before creating an implementation branch. Do not invent Task #024 or merge this planning branch.

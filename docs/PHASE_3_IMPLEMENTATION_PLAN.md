@@ -1,6 +1,7 @@
 # Phase 3 implementation plan — Architecture Explorer
 
-**Status:** Documentation-only clarification; implementation not authorized by Task #022-R1.
+**Status:** Documentation-only entry reconciliation; implementation remains unauthorized pending the Phase 3
+entry review and separate owner approval.
 
 ## Existing feature mapping
 
@@ -23,3 +24,24 @@
 
 Git branch management, runtime tracing, graph databases, network access and new persistence are separate
 future gates and are not authorized here.
+
+## Updated owner direction — 2026-12-08
+
+The primary Phase 3 outcome is a working one-click Architecture Explorer with visible developer value. The
+dependency order is now explicit: first validate the evidence/identity/provenance prerequisite (`3.13`,
+`3.14`, `3.19`, `3.20`), then deliver the thin File→Function→supported API Architecture Explorer slice
+(`3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19`). This preserves the historical S04 goal of
+bounded graph projection followed by UI while preventing an infrastructure-only Neo4j increment.
+
+Canonical Phase 2 facts remain separate from rebuildable graph projections. Neo4j remains the approved
+derived-graph architecture, but no installation, version selection, benchmark or new dependency is authorized
+by this planning entry. The adapter must support an explicit unavailable state, authenticated loopback,
+workspace isolation, parameterized bounded queries, uniqueness/transaction constraints and resource budgets
+appropriate to the owner’s 8 GiB MacBook Air. Estimates are not measurements; compatibility and licensing
+remain unverified until a separately approved implementation check.
+
+The complete ID mapping, visible outcome, acceptance criteria, owner fixture and first implementation-ready
+prompt are recorded in `docs/PHASE_3_ENTRY_REVIEW.md` and
+`docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md`. Module 15 (`15.01–15.26`), branch-aware Modules 13/14,
+future API Workbench/Debugging/Change Impact integrations, OrionAI’s independent read-only assessment and
+all Engineering Academy requirements remain preserved.
