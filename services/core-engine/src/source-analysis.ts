@@ -10,8 +10,11 @@ import {
   type ParserLimits,
   type ParserResult,
 } from './parser-adapters.js';
+import { buildCoverageReport, type CoverageAnalysisKind, type CoverageReport } from './coverage.js';
 
 export const SOURCE_ANALYSIS_SCHEMA_VERSION = '1.0' as const;
+export const SOURCE_ANALYSIS_POLICY =
+  'descriptor-relative-native-v1;extensions=js,jsx,ts,tsx;max-files=32;max-file-bytes=131072;max-total-bytes=524288';
 const SOURCE_ANALYSIS_MAX_FILES = 32;
 const ALLOWED_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx']);
 
@@ -44,6 +47,7 @@ export interface SourceSymbolAnalysis {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 
 export interface SourceAnalysisLimits extends ParserLimits {
@@ -233,6 +237,7 @@ export class SourceAnalysisService {
     entryIds: string[],
     signal?: AbortSignal,
     reusableFiles?: ReadonlyMap<string, { sha256: string; parser: ParserResult }>,
+    analysisKind: CoverageAnalysisKind = 'SYMBOLS',
   ): Promise<SourceSymbolAnalysis> {
     const authorization = this.authorizations.get(authorizationId);
     const result: SourceSymbolAnalysis = {
@@ -256,13 +261,30 @@ export class SourceAnalysisService {
       result.diagnostics.push('SOURCE_ANALYSIS_AUTHORIZATION_EXPIRED');
       return result;
     }
-    if (
-      !Array.isArray(entryIds) ||
-      entryIds.length === 0 ||
-      entryIds.length > this.limits.maxFiles
-    ) {
+    const snapshotForCoverage = this.snapshots.get(authorizationId);
+    const finalize = (value: SourceSymbolAnalysis): SourceSymbolAnalysis => {
+      if (snapshotForCoverage) {
+        value.coverage = buildCoverageReport({
+          analysisKind,
+          snapshot: snapshotForCoverage,
+          source: value,
+          policy: SOURCE_ANALYSIS_POLICY,
+          reusedCompatibleFacts: reusableFiles
+            ? value.files.filter(
+                (file) => reusableFiles.get(file.relativePath)?.sha256 === file.sha256,
+              ).length
+            : 0,
+        });
+      }
+      return value;
+    };
+    if (!Array.isArray(entryIds) || entryIds.length > this.limits.maxFiles) {
       result.diagnostics.push('INVALID_SOURCE_ENTRY_IDS');
-      return result;
+      return finalize(result);
+    }
+    if (entryIds.length === 0 && authorization.entryIds.length > 0) {
+      result.diagnostics.push('SOURCE_ENTRY_NOT_AUTHORIZED');
+      return finalize(result);
     }
     const selected = new Set(entryIds);
     if (
@@ -270,7 +292,7 @@ export class SourceAnalysisService {
       entryIds.some((id) => !authorization.entryIds.includes(id))
     ) {
       result.diagnostics.push('SOURCE_ENTRY_NOT_AUTHORIZED');
-      return result;
+      return finalize(result);
     }
     const permission = this.manager.authorize(
       authorization.grantId,
@@ -282,18 +304,18 @@ export class SourceAnalysisService {
     if (!permission.allowed) {
       result.status = 'CANCELLED';
       result.diagnostics.push('ACCESS_REVOKED');
-      return result;
+      return finalize(result);
     }
     const snapshot = this.snapshots.get(authorization.authorizationId);
     if (!snapshot || snapshot.observationId !== authorization.snapshotId) {
       result.status = 'BLOCKED';
       result.diagnostics.push('STALE_STRUCTURE_SNAPSHOT');
-      return result;
+      return finalize(result);
     }
     const entries = snapshot.entries.filter((entry) => selected.has(entry.entryId));
     if (entries.length !== selected.size || entries.some((entry) => entry.kind !== 'FILE')) {
       result.diagnostics.push('SOURCE_ENTRY_NOT_FOUND');
-      return result;
+      return finalize(result);
     }
     result.status = 'COMPLETED';
     let aggregateBytes = 0;
@@ -305,7 +327,7 @@ export class SourceAnalysisService {
         result.status = 'CANCELLED';
         result.diagnostics.push('CANCELLED');
         result.files = [];
-        return result;
+        return finalize(result);
       }
       if (Date.now() - started >= this.limits.deadlineMs) {
         result.status = 'PARTIAL';
@@ -323,7 +345,7 @@ export class SourceAnalysisService {
         result.status = 'CANCELLED';
         result.diagnostics.push('ACCESS_REVOKED');
         result.files = [];
-        return result;
+        return finalize(result);
       }
       const pathLanguage = language(entry.relativePath);
       if (!pathLanguage) continue;
@@ -350,7 +372,7 @@ export class SourceAnalysisService {
         result.diagnostics.push(reason);
         result.files = [];
         result.rejectedEntries = [];
-        return result;
+        return finalize(result);
       }
       if (
         entry.device !== undefined &&
@@ -360,7 +382,7 @@ export class SourceAnalysisService {
         result.status = 'BLOCKED';
         result.diagnostics.push('SOURCE_IDENTITY_CHANGED');
         result.files = [];
-        return result;
+        return finalize(result);
       }
       aggregateBytes += acquired.bytes;
       if (
@@ -395,11 +417,16 @@ export class SourceAnalysisService {
         bytes: acquired.bytes,
         parser: parsed,
       });
+      if (parsed.diagnostics.length > 0) {
+        // Keep parser text out of the source-level contract. Coverage maps the
+        // nested parser diagnostics to safe codes and relative paths.
+        result.diagnostics.push(`PARSER_DIAGNOSTIC:${acquired.relativePath}`);
+      }
       result.analyzedEntryCount += 1;
       if (parsed.status === 'CANCELLED') {
         result.status = 'CANCELLED';
         result.files = [];
-        return result;
+        return finalize(result);
       }
     }
     const permissionAfterRead = this.manager.authorize(
@@ -413,11 +440,11 @@ export class SourceAnalysisService {
       result.status = 'CANCELLED';
       result.diagnostics.push('ACCESS_REVOKED');
       result.files = [];
-      return result;
+      return finalize(result);
     }
     result.status =
       result.rejectedEntries.length > 0 || result.diagnostics.length > 0 ? 'PARTIAL' : 'COMPLETED';
-    return result;
+    return finalize(result);
   }
 
   public revoke(authorizationId: string): void {

@@ -87,6 +87,21 @@ out of scope.
 
 Update format per slice: date; phase; feature IDs; changes; tests/commands/results; skipped checks; ADRs; limitations; learning exercise; next action.
 
+### DEVATLAS-023-R1 — coverage acceptance corrections (2026-12-08)
+
+- Scope: existing Task #023 branch, feature IDs 2.27–2.28 only. No Task #024, Phase 3, Git operations,
+  runtime instrumentation or source-policy expansion.
+- Changes: authorized empty source scopes now complete honestly with zero denominator; parser diagnostics
+  are surfaced as sanitized partial evidence; Coverage has a single accessible right-aligned disclosure
+  control; observed entries are labeled root-inclusive. Existing limits, authorization, revision,
+  cancellation, worker and stale-result protections are unchanged.
+- Verification: `pnpm check` passed with 148 tests (27 Python, 11 fixture, 2 configuration, 3 contracts,
+  3 design-token, 3 module-registry, 77 core-engine, 22 desktop). Electron launcher attempted but blocked
+  by unavailable loopback ports 5173–5192; GUI is NOT VERIFIED.
+- Evidence: `docs/TASK_023_COMPLETION_REPORT.md`, `services/core-engine/tests/source-analysis.test.ts`,
+  `apps/desktop/tests/security.test.ts`. Node `v20.19.0`, pnpm `11.25.0`; Node 24.15.0 unavailable.
+- Next: owner Electron retest on untouched task023 fixtures; do not merge into `dev` or start Task #024.
+
 ### DEVATLAS-009-R3 — workspace density correction (2026-12-03)
 
 - Status: focused implementation complete; clean committed worktree validation passed; owner review remains.
@@ -259,3 +274,11 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   were not modified.
 - Fresh checkout `/private/tmp/DevAtlas-021-R2-fresh` at `aff9ba14d2f7632f5fee41fa933deb8a94873eab` was
   clean after `pnpm install --frozen-lockfile` and passed the full `pnpm check`.
+
+### DEVATLAS-023 — coverage and unsupported patterns (authorized)
+
+- Baseline: Task #022/R2 is merged into `origin/dev` at `a471d77d87479fb29e24c06693e05f2cbed9d98c`; its second parent is `2db14d4633f7c7581af17f546d6460bbdf937617`, and R2 implementation `00397e9c` is an ancestor.
+- Scope: feature IDs 2.27–2.28 only. Add a bounded `CoverageReport` DTO derived from actual structure, native acquisition, parser and adapter outcomes; expose sanitized unsupported diagnostics in the existing workspace content disclosure.
+- Security: no new source capability, parser breadth, watcher, network, Git, runtime instrumentation, persistence migration or project execution. Existing authorization, revision, worker, cancellation and source budgets remain the boundary.
+- Evidence: `services/core-engine/src/coverage.ts`, `services/core-engine/src/source-analysis.ts`, analysis services, `apps/desktop/src/renderer/App.vue`, ADR-0049 and `docs/TASK_023_COMPLETION_REPORT.md`.
+- Status: `IMPLEMENTED_UNVERIFIED` pending actual Electron interaction evidence. Do not declare Phase 2 exit complete or start Phase 3.

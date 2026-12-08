@@ -96,6 +96,34 @@ interface SourceAnalysisResult {
   rejectedEntries?: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
+}
+interface CoverageReport {
+  analysisKind: string;
+  snapshotId: string;
+  state: string;
+  counts: {
+    observedStructureEntries: number;
+    eligibleSourceFiles: number;
+    acquiredInputs: number;
+    parsedInputs: number;
+    reusedCompatibleFacts: number;
+    excludedByPolicy: number;
+    unsupportedInputs: number;
+    unavailableInputs: number;
+    failedInputs: number;
+    unobservedInputs: number | null;
+    unsupportedPatternCount: number;
+  };
+  ratio?: { numerator: number; denominator: number; unit: string; scope: string; percent: number };
+  diagnostics: Array<{
+    category: string;
+    code: string;
+    message: string;
+    relativeSourcePath?: string;
+    nextAction: string;
+  }>;
+  limitations: string[];
 }
 interface DependencyRelationship {
   projectId: string;
@@ -121,6 +149,7 @@ interface DependencyAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface CrossRepositoryEvidence {
   id: string;
@@ -179,6 +208,7 @@ interface ApplicationAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface DataBoundaryEvidence {
   id: string;
@@ -210,6 +240,7 @@ interface DataBoundariesAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface ConfigurationEvidence {
   id: string;
@@ -269,6 +300,7 @@ interface ConfigurationRulesAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage?: CoverageReport;
 }
 interface KnowledgeUpdateSummary {
   state:
@@ -396,6 +428,21 @@ const applicationPage = ref(1);
 const dataBoundariesPage = ref(1);
 const configurationPage = ref(1);
 const currentPage = ref(1);
+const activeCoverage = computed<CoverageReport | null>(() => {
+  if (structureTab.value === 'symbols') return symbolAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'dependencies') return dependencyAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'application') return applicationAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'data') return dataBoundariesAnalysis.value?.coverage ?? null;
+  if (structureTab.value === 'configuration')
+    return configurationRulesAnalysis.value?.coverage ?? null;
+  return null;
+});
+const coverageDetailsOpen = ref(false);
+const emptySourceScope = computed(
+  () =>
+    activeCoverage.value?.state === 'COMPLETE_WITHIN_SCOPE' &&
+    activeCoverage.value.counts.eligibleSourceFiles === 0,
+);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
 );
@@ -934,6 +981,7 @@ function invalidateInspectorContext(): number {
 function setStructureTab(tab: typeof structureTab.value): void {
   if (structureTab.value !== tab) invalidateInspectorContext();
   structureTab.value = tab;
+  coverageDetailsOpen.value = false;
 }
 
 function evidenceMatchesCurrentContext(
@@ -2157,6 +2205,76 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <span v-else>This project is empty or the result was cancelled.</span>
               </div>
               <div v-else class="structure-content">
+                <section v-if="activeCoverage" class="coverage-disclosure" aria-label="Coverage">
+                  <div class="coverage-bar">
+                    <span v-if="emptySourceScope">Coverage · No eligible source files</span>
+                    <span v-else>
+                      Coverage · {{ activeCoverage.state.replaceAll('_', ' ').toLowerCase() }} ·
+                      {{ activeCoverage.counts.parsedInputs }}/{{
+                        activeCoverage.counts.eligibleSourceFiles
+                      }}
+                      source files
+                    </span>
+                    <button
+                      type="button"
+                      class="coverage-toggle"
+                      :aria-expanded="coverageDetailsOpen"
+                      aria-controls="coverage-details"
+                      :aria-label="
+                        coverageDetailsOpen ? 'Hide coverage details' : 'Show coverage details'
+                      "
+                      @click="coverageDetailsOpen = !coverageDetailsOpen"
+                    >
+                      <svg
+                        class="coverage-chevron"
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path v-if="coverageDetailsOpen" d="m3 10 5-5 5 5" />
+                        <path v-else d="m3 6 5 5 5-5" />
+                      </svg>
+                      {{ coverageDetailsOpen ? 'Hide details' : 'Click to see' }}
+                    </button>
+                  </div>
+                  <div
+                    v-if="coverageDetailsOpen"
+                    id="coverage-details"
+                    class="coverage-details"
+                    role="status"
+                  >
+                    <div class="coverage-summary">
+                      <span
+                        >Observed entries (root included):
+                        {{ activeCoverage.counts.observedStructureEntries }}</span
+                      >
+                      <span>Acquired: {{ activeCoverage.counts.acquiredInputs }}</span>
+                      <span>Parsed: {{ activeCoverage.counts.parsedInputs }}</span>
+                      <span>Excluded: {{ activeCoverage.counts.excludedByPolicy }}</span>
+                      <span>Unsupported: {{ activeCoverage.counts.unsupportedPatternCount }}</span>
+                      <span v-if="activeCoverage.counts.unobservedInputs !== null">
+                        Unobserved: {{ activeCoverage.counts.unobservedInputs }}</span
+                      >
+                      <span v-if="activeCoverage.ratio">
+                        {{ activeCoverage.ratio.percent }}% within
+                        {{ activeCoverage.ratio.scope }}</span
+                      >
+                    </div>
+                    <ul
+                      v-if="activeCoverage.diagnostics.length"
+                      class="coverage-diagnostics"
+                      aria-label="Coverage diagnostics"
+                    >
+                      <li v-for="diagnostic in activeCoverage.diagnostics" :key="diagnostic.id">
+                        <strong>{{ diagnostic.code }}</strong>
+                        <span>{{ diagnostic.message }}</span>
+                        <small v-if="diagnostic.relativeSourcePath">
+                          · {{ diagnostic.relativeSourcePath }}</small
+                        >
+                      </li>
+                    </ul>
+                  </div>
+                </section>
                 <div v-if="structureTab === 'structure'" class="structure-tab-toolbar">
                   <label class="structure-depth-control">
                     <span>Discovery depth</span>
@@ -2258,7 +2376,12 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       Skipped {{ entry.relativePath }} · {{ entry.reason }}
                     </li>
                   </ul>
-                  <div v-if="symbolAnalysis" class="symbol-table" role="table" aria-label="Symbols">
+                  <div
+                    v-if="symbolAnalysis && !emptySourceScope"
+                    class="symbol-table"
+                    role="table"
+                    aria-label="Symbols"
+                  >
                     <div class="symbol-table-head" role="row">
                       <span role="columnheader">Name</span>
                       <span role="columnheader">Kind</span>
@@ -2398,6 +2521,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       </button>
                     </div>
                   </div>
+                  <div
+                    v-else-if="symbolAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
+                  </div>
                   <p v-else class="inspector-note">No symbol evidence loaded.</p>
                 </section>
                 <section
@@ -2472,7 +2603,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     </div>
                   </details>
                   <div
-                    v-if="dependencyAnalysis"
+                    v-if="dependencyAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Dependencies"
@@ -2540,6 +2671,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="dependencyAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No dependency evidence loaded.</p>
                 </section>
@@ -2662,7 +2801,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     {{ applicationAnalysis.diagnostics.join(', ') }}
                   </p>
                   <div
-                    v-if="applicationAnalysis"
+                    v-if="applicationAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Application evidence"
@@ -2730,6 +2869,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="applicationAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No application evidence loaded.</p>
                 </section>
@@ -2818,7 +2965,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     {{ configurationRulesAnalysis.diagnostics.join(', ') }}
                   </p>
                   <div
-                    v-if="configurationRulesAnalysis"
+                    v-if="configurationRulesAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Configuration and rules evidence"
@@ -2887,6 +3034,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="configurationRulesAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No configuration and rules evidence loaded.</p>
                 </section>
@@ -2978,7 +3133,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     {{ dataBoundariesAnalysis.diagnostics.join(', ') }}
                   </p>
                   <div
-                    v-if="dataBoundariesAnalysis"
+                    v-if="dataBoundariesAnalysis && !emptySourceScope"
                     class="symbol-table"
                     role="table"
                     aria-label="Data and boundaries evidence"
@@ -3052,6 +3207,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         Next
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-else-if="dataBoundariesAnalysis && emptySourceScope"
+                    class="analysis-empty-state"
+                    role="status"
+                  >
+                    <strong>No source files to analyze</strong>
+                    <span>No eligible source files within the current authorized scope.</span>
                   </div>
                   <p v-else class="inspector-note">No data and boundaries evidence loaded.</p>
                 </section>
@@ -4312,6 +4475,91 @@ button {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.coverage-disclosure {
+  flex: 0 0 auto;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-secondary);
+  font-size: 12px;
+}
+.coverage-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 7px;
+  color: var(--da-color-primary);
+}
+.coverage-bar > span {
+  min-width: 0;
+}
+.coverage-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 112px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: transparent;
+  color: var(--da-color-primary);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  white-space: nowrap;
+}
+.coverage-chevron {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.coverage-toggle:hover,
+.coverage-toggle:focus-visible {
+  border-color: var(--da-color-primary);
+}
+.coverage-toggle:focus-visible {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: 2px;
+}
+.coverage-details {
+  padding: 0 7px 5px;
+}
+.coverage-disclosure summary {
+  color: var(--da-color-primary);
+  cursor: pointer;
+}
+.coverage-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.coverage-diagnostics {
+  display: grid;
+  gap: 3px;
+  max-height: 96px;
+  margin: 5px 0 0;
+  overflow: auto;
+  padding-left: 18px;
+}
+.coverage-diagnostics li {
+  min-width: 0;
+}
+.coverage-diagnostics span,
+.coverage-diagnostics small {
+  margin-left: 5px;
+}
 .structure-tab-toolbar {
   display: flex;
   flex: 0 0 auto;
@@ -4326,7 +4574,8 @@ button {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  height: 100%;
+  height: auto;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -4662,6 +4911,20 @@ button {
   color: var(--da-color-text-secondary);
 }
 .structure-empty strong {
+  color: var(--da-color-text-primary);
+  font-size: 15px;
+}
+.analysis-empty-state {
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  min-height: 180px;
+  padding: 16px;
+  border: 1px dashed var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  color: var(--da-color-text-secondary);
+}
+.analysis-empty-state strong {
   color: var(--da-color-text-primary);
   font-size: 15px;
 }

@@ -54,6 +54,29 @@ describe('desktop boundary policy', () => {
     expect(source).toContain('flex: 1 1 560px');
   });
 
+  it('keeps coverage disclosure explicit, accessible and right aligned', () => {
+    const source = readFileSync(new URL('../src/renderer/App.vue', import.meta.url), 'utf8');
+    expect(source).toContain('Click to see');
+    expect(source).toContain('Hide details');
+    expect(source).toContain('aria-controls="coverage-details"');
+    expect(source).toContain(':aria-expanded="coverageDetailsOpen"');
+    expect(source).toContain('.coverage-toggle');
+    expect(source).toContain('margin-left: auto');
+    expect(source).toContain('class="coverage-chevron"');
+    expect(source).toContain('Coverage · No eligible source files');
+    expect(source).toContain('No source files to analyze');
+    expect(source).toContain('No eligible source files within the current authorized scope.');
+    expect(source).toContain("activeCoverage.value?.state === 'COMPLETE_WITHIN_SCOPE'");
+    expect(source).toContain('activeCoverage.value.counts.eligibleSourceFiles === 0');
+    expect(source).toContain('symbolAnalysis && !emptySourceScope');
+    expect(source).toContain('dependencyAnalysis && !emptySourceScope');
+    expect(source).toContain('applicationAnalysis && !emptySourceScope');
+    expect(source).toContain('configurationRulesAnalysis && !emptySourceScope');
+    expect(source).toContain('dataBoundariesAnalysis && !emptySourceScope');
+    expect(source).toContain('width: 112px');
+    expect(source).toContain('height: 30px');
+  });
+
   it('accepts only loopback HTTP renderer URLs and same-origin navigation', () => {
     expect(getApprovedDevelopmentRendererUrl('http://127.0.0.1:5173')?.origin).toBe(
       'http://127.0.0.1:5173',

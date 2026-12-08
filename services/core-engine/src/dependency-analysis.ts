@@ -5,6 +5,8 @@ import type {
 } from './source-analysis.js';
 import type { ProjectStructureSnapshot } from './project-structure.js';
 import type { DependencySyntaxEvidence } from './parser-adapters.js';
+import type { CoverageReport } from './coverage.js';
+import { appendCoverageDiagnostics } from './coverage.js';
 
 export const DEPENDENCY_ANALYSIS_SCHEMA_VERSION = '1.0' as const;
 
@@ -49,6 +51,7 @@ export interface DependencyAnalysisResult {
   rejectedEntries: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
   limitations: string[];
+  coverage: CoverageReport | undefined;
 }
 
 function isRelativeSpecifier(value: string): boolean {
@@ -184,6 +187,7 @@ export class DependencyAnalysisService {
         'Static syntax evidence only; no project execution, semantic resolution or runtime graph is produced.',
         'Only source files selected from the validated structure snapshot are analyzed.',
       ],
+      coverage: undefined as CoverageReport | undefined,
     };
     if (!authorization)
       return { ...base, status: 'BLOCKED', diagnostics: ['DEPENDENCY_AUTHORIZATION_UNKNOWN'] };
@@ -191,11 +195,14 @@ export class DependencyAnalysisService {
       authorization.sourceAuthorization.authorizationId,
       entryIds,
       signal,
+      undefined,
+      'DEPENDENCIES',
     );
     base.status = source.status;
     base.diagnostics.push(...source.diagnostics);
     base.rejectedEntries = source.rejectedEntries;
     base.analyzedFileCount = source.analyzedEntryCount;
+    base.coverage = source.coverage;
     if (source.status === 'FAILED' || source.status === 'BLOCKED' || source.status === 'CANCELLED')
       return base;
     const paths = new Set(
@@ -235,6 +242,27 @@ export class DependencyAnalysisService {
         relationship.resolutionStatus === 'UNRESOLVED' ||
         relationship.resolutionStatus === 'AMBIGUOUS',
     ).length;
+    if (base.coverage) {
+      base.coverage = appendCoverageDiagnostics(
+        base.coverage,
+        base.relationships
+          .filter(
+            (relationship) =>
+              relationship.resolutionStatus === 'UNRESOLVED' ||
+              relationship.resolutionStatus === 'AMBIGUOUS',
+          )
+          .map((relationship) => ({
+            id: `relationship:${relationship.relativeSourcePath}:${relationship.sourceLocation.startOffset}`,
+            category: 'UNRESOLVED_RELATIONSHIP' as const,
+            code: relationship.resolutionStatus,
+            message: 'A static dependency target could not be resolved uniquely.',
+            relativeSourcePath: relationship.relativeSourcePath,
+            sourceLocation: relationship.sourceLocation,
+            nextAction:
+              'Review the bounded import/call pattern; runtime resolution is not attempted.',
+          })),
+      );
+    }
     return base;
   }
 
