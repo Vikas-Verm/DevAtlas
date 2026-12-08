@@ -2,8 +2,8 @@
 
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
-Current phase: 1 — desktop workspace and project connectivity foundation.
-Current increment: 1.05 — Task #013 Phase 1 exit assessment and Phase 2 readiness.
+Current phase: 2 — bounded project intelligence and evidence closure.
+Current increment: Phase 2 exit remediation R1 on `feature/DEVATLAS-phase2-exit-review`.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
@@ -30,7 +30,9 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Next approved implementation step: Task #017 parser and symbol extraction on a narrowly scoped syntax-only boundary. Task #017 is authorized on its feature branch; connected arbitrary source parsing remains blocked by the existing ADR-0045 security gate and Tasks #018–#023 remain planned and unauthorized.
+Current blockers: Phase 2 exit remains NOT READY pending owner Electron acceptance, exact CI/Linux/native-helper evidence, and clean-clone verification. Task #022 incremental evidence now includes deterministic equivalence, cache bounds/eviction, coalescing, bounded scheduling and cancellation tests. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals.
+
+Next approved step: owner/architect review of the Phase 2 exit remediation evidence. No Task #024 is defined; Phase 3 Architecture Explorer (Module 04) requires explicit approval and its documented prerequisites. Do not merge into `dev` or begin Phase 3.
 
 ### DEVATLAS-018 — dependency relationships (authorized)
 
@@ -282,3 +284,37 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Security: no new source capability, parser breadth, watcher, network, Git, runtime instrumentation, persistence migration or project execution. Existing authorization, revision, worker, cancellation and source budgets remain the boundary.
 - Evidence: `services/core-engine/src/coverage.ts`, `services/core-engine/src/source-analysis.ts`, analysis services, `apps/desktop/src/renderer/App.vue`, ADR-0049 and `docs/TASK_023_COMPLETION_REPORT.md`.
 - Status: `IMPLEMENTED_UNVERIFIED` pending actual Electron interaction evidence. Do not declare Phase 2 exit complete or start Phase 3.
+
+### Phase 2 exit assessment — 2026-12-08
+
+- Assessment branch: `feature/DEVATLAS-phase2-exit-review`, based on `origin/dev` at
+  `363134a6da73b9886b12f028fa4612663bb4574f` after the Task #023 merge.
+- Verification: `pnpm install --frozen-lockfile` and `pnpm check` pass with 148 tests; the blueprint validator
+  reports 45 modules, 1,026 catalogue entries (994 original plus 32 Jira entries), 25 specialized-agent
+  requirements and phases 0–17. Node 20.19.0 was available; Node 24.15.0 was not.
+- Assessment: NOT READY for Phase 2 exit. Electron launcher testing is blocked by `No available loopback port
+  in 5173-5192`; Linux/native helper evidence, remote CI evidence, and clean-clone revalidation remain
+  unobserved. Task #022 cache bounds/eviction and coalescing evidence also remains outstanding; automatic
+  monitoring and durable restart recovery are documented deferrals.
+- Canonical next scope: Phase 3 Architecture Explorer, Module 04, only after explicit approval and completion
+  of the Phase 3 prerequisite matrix. No Task #024 is defined in the repository plan. No Phase 3 code was
+  started and no merge was performed.
+- Report: `docs/PHASE_2_EXIT_ASSESSMENT.md`; learning note:
+  `docs/learning/PHASE_2_EXIT_ASSESSMENT.md`.
+
+### Phase 2 exit remediation R1 — 2026-12-08
+
+- Scope: evidence closure for feature IDs 2.24–2.26; no new filesystem capability, watcher, persistence
+  migration, semantic analysis or Phase 3 implementation.
+- Implementation commit: `99b21a15fe2fce682eeb2335d2f78a69f95fae25` on the existing review branch; not merged.
+- Changes: incremental refreshes now coalesce per project, serialize across projects with one active job and
+  four queued jobs, return an explicit bounded queue-full result, honor pre-aborted cancellation, and expose
+  project/file/byte cache bounds. Cache eviction is deterministic LRU and preserves the project being published.
+- Regression evidence: `incremental-knowledge.test.ts` now covers clean/incremental equivalence for all five
+  parser-backed views, additions, edits, deletions, rename-shaped changes, dependent import edits, cache
+  capacity/eviction, same-project coalescing and cancellation. Core tests increased from 77 to 81; expected
+  full-check total is 152.
+- Reconciliation: feature-register rows 2.24–2.28 remain `IMPLEMENTED_UNVERIFIED`; implementation and
+  deterministic tests do not substitute for missing Electron, Linux/native-helper, CI or owner-sized fixture
+  evidence. Automatic monitoring and durable recovery remain explicit plan deferrals.
+- Next: owner review of the updated assessment; do not merge into `dev`, invent Task #024 or begin Phase 3.
