@@ -48,9 +48,10 @@ The owner’s completion statement does not replace missing repository evidence.
 ## Scope and architecture invariants
 
 The Phase 3 plan preserves all 45 modules, 1,026 catalogue entries, 25 specialized agents and 18 phases.
-Module 03 (`3.01–3.20`) and Module 04 (`4.01–4.24`) remain planned. Module 15 Intelligent API Workbench
-(`15.01–15.26`), branch-aware workspace requirements (`13.01–13.35` and `14.01–14.16`) and Engineering
-Academy methodology remain intact.
+Module 03 (`3.01–3.20`) and Module 04 (`4.01–4.24`) remain planned. Module 40 Neo4j and GraphRAG
+(`40.01–40.24`) remains a dependency map, not authorization to install Neo4j or add GraphRAG libraries.
+Module 15 Intelligent API Workbench (`15.01–15.26`), branch-aware workspace requirements
+(`13.01–13.35` and `14.01–14.16`) and Engineering Academy methodology remain intact.
 
 Canonical source facts remain owned by the existing evidence/source-analysis contracts. A graph is a
 rebuildable, revision- and authorization-scoped derived projection. It must never become a second source of
@@ -85,17 +86,54 @@ an infrastructure prerequisite must name the first developer-facing result it un
 | Slice | Existing IDs | Dependencies | Scope and acceptance | Visible developer outcome |
 |---|---|---|---|---|
 | P3-0 Evidence/identity contract | `3.13`, `3.14`, `3.19`, `3.20` | Modules 01–03; Phase 2 evidence/coverage/revision contracts; ADR-0045/0048 | Typed project/repository/snapshot/file/symbol identity, provenance, coverage and observed/inferred/unresolved/unknown labels; no runtime facts; contract and redaction tests | Enables every later graph item to explain what is known, from which revision, and what remains unknown |
-| P3-1 Thin Architecture Explorer vertical slice | `3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19` | P3-0; Phase 2 `2.01–2.04`, `2.06–2.14`, `2.24–2.28`; explicit `READ_SOURCE` authorization | One-click from a connected project; bounded File→Function→supported API projection; idempotent rebuild; clickable nodes; relative file/line provenance; project/revision isolation; accessible table fallback; stale/unavailable/partial states; no arbitrary Cypher from renderer | A developer clicks View Architecture and sees a useful connected system/API/function map, selects a node, and opens the correct relative source provenance in Inspector |
-| P3-2 Progressive exploration | `4.02`, `4.04`, `4.20` | P3-1; supported frontend/module evidence; bounded query contract | Frontend/backend/microservice labels only when supported; search/filter/group expansion; progressive drill-down; bounded depth/result caps; keyboard/table parity | A developer can narrow a large architecture view without losing the active node or evidence state |
+| P3-1 Thin Architecture Explorer vertical slice | `3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19` | P3-0; Phase 2 `2.01–2.04`, `2.06–2.14`, `2.24–2.28`; explicit `READ_SOURCE` authorization | One-click from a connected project; bounded File→Function→supported API projection; idempotent rebuild; clickable nodes; relative file/line provenance; project/revision isolation; accessible graph/table parity; basic search/type filter and one bounded expansion as a partial `4.20` prerequisite; stale/unavailable/partial states; no arbitrary Cypher or export from renderer | A developer clicks View Architecture and sees a useful connected file/function/API map, selects a node, and opens the correct relative source provenance in Inspector |
+| P3-2 Progressive exploration | `4.02`, `4.04`, `4.20` | P3-1; supported frontend/module evidence; bounded query contract | Frontend/backend/microservice labels only when supported; full search/filter/group expansion; progressive drill-down; bounded depth/result caps; keyboard/table parity | A developer can narrow a large architecture view without losing the active node or evidence state |
 | P3-3 Data and event projections | `3.06`, `3.11`, `4.05–4.06`, `4.14`, `4.17` | P3-0/P3-1; Phase 2 `2.15–2.20`, `2.24`; cross-project authorization | Database/model/event/lineage edges only where static evidence supports them; ambiguous cross-project edges suppressed; unknown and partial coverage visible | A developer can follow a supported API-to-model/data or event lineage path and see exactly where evidence stops |
 | P3-4 Revision and drift | `3.15–3.16`, `4.21–4.22` | P3-0/P3-1; Phase 2 `2.25–2.26`; later Git revision observation from Modules 13/14 | Before/after graph projections keyed to compatible revisions; deletion/invalidation; atomic stale suppression; missing edge is not deletion unless complete evidence confirms it | A developer can compare two authorized analysis revisions and see added/removed/changed architecture evidence without false deployment claims |
 | P3-5 Selected export | `4.24` | P3-2/P3-3/P3-4; redaction and coverage contracts | Export only selected filtered view; preserve revision, provenance, coverage, unknown labels and redaction; export parity with accessible table | A developer can share a bounded architecture report without leaking raw source, secrets, absolute paths or unauthorized projects |
 | P3-6 Deferred graph breadth | `3.07–3.10`, `3.12`, `3.17` | Feature graph, test/commit/requirement integrations, runtime instrumentation, change-impact and later Git/API phases | Preserve IDs and contracts; do not implement until dependencies are separately authorized and evidence exists | Later slices can explain features, tests, commits, runtime observations and impact without pretending Phase 3 static evidence proves them |
-| P3-7 Deferred architecture views | `4.10–4.16`, `4.23` | Business process, auth/permission, request sequence, n8n, infrastructure and Feature DNA sources; Modules 09–11/15 and later integrations | Preserve requirements; implement only with supported evidence and separate authorization. `4.11` request sequences require runtime/API evidence, not static guesses | Later, developers can inspect richer flows while each view remains honest about its source and verification state |
+| P3-7 Deferred architecture views | `4.10–4.13`, `4.15–4.16`, `4.23` | Business process, auth/permission, request sequence, n8n, infrastructure and Feature DNA sources; Modules 09–11/15 and later integrations | Preserve requirements; implement only with supported evidence and separate authorization. `4.11` request sequences require runtime/API evidence, not static guesses. `4.14` is assigned only to P3-3 | Later, developers can inspect richer flows while each view remains honest about its source and verification state |
 
-The matrix deliberately does not claim that all 44 IDs can be completed in one increment. P3-0 is a
+The matrix deliberately does not claim that all 44 IDs can be completed in one increment. Each Phase 3 ID
+appears exactly once; `4.14` appears only in P3-3, and `4.24` appears only in P3-5. P3-0 is a
 necessary prerequisite, but P3-1 is the first slice with visible product value and must follow immediately;
 an infrastructure-only Neo4j sequence is not an acceptable Phase 3 outcome.
+
+## Module 40 reconciliation — Neo4j and GraphRAG
+
+Module 40 has 24 existing requirements. The table preserves every canonical title and distinguishes the
+P3-0/P3-1 in-memory foundation from later Neo4j operations and GraphRAG dependencies. No Module 40 item is
+promoted to completed by this planning correction.
+
+| ID | Canonical title | Phase 3 relationship and boundary |
+|---|---|---|
+| `40.01` | Graph fundamentals | P3-0/P3-1 typed projection concepts only; no Neo4j implementation |
+| `40.02` | Property model | P3-0 identity, provenance, revision, coverage and evidence properties |
+| `40.03` | Cypher | Later optional Neo4j adapter; no Cypher crosses renderer IPC |
+| `40.04` | Nodes/edges | P3-1 in-memory File/Function/supported API nodes and evidenced edges |
+| `40.05` | Constraints | P3-0/P3-1 deterministic collision and scope validation; database constraints later with Neo4j |
+| `40.06` | Indexes | P3-1 bounded in-memory lookup indexes only; Neo4j indexes require later measured integration |
+| `40.07` | Transactions | P3-1 atomic in-memory publication; Neo4j transaction semantics later |
+| `40.08` | Traversal | P3-1 typed, finite-cap one-hop operation; general Neo4j traversal later |
+| `40.09` | Multi-hop | Later bounded graph/Neo4j slice; not a P3-1 acceptance claim |
+| `40.10` | Shortest path | Later graph query capability; not required for the first Explorer slice |
+| `40.11` | Cycle detection | P3-1 bounded cycle-limit validation only; full graph algorithm later |
+| `40.12` | Impact analysis | Later P3-6/Change Impact and GraphRAG dependency; excluded from P3-1 |
+| `40.13` | Architecture discovery | P3-1 visible Architecture Explorer outcome over supported static facts |
+| `40.14` | Test selection | Later test/requirement evidence integration; excluded from P3-1 |
+| `40.15` | Knowledge retrieval | Later GraphRAG retrieval dependency; no retrieval service in P3-1 |
+| `40.16` | Vector/graph hybrid | Later Module 39 vector and GraphRAG integration; no vectors in P3-1 |
+| `40.17` | Incremental updates | Later graph projection update slice, reusing Phase 2 incremental facts but not claiming graph persistence |
+| `40.18` | Versioning | P3-0 revision-scoped identity and P3-4 comparison; no branch/revision conflation |
+| `40.19` | Temporal modeling | Later revision/temporal graph work with Modules 13/14; not P3-1 |
+| `40.20` | Query optimization | P3-1 finite in-memory caps only; Neo4j/resource benchmarking later |
+| `40.21` | GraphRAG | Later Module 39/AI retrieval phases; explicitly outside P3-0/P3-1 |
+| `40.22` | Evidence | P3-0/P3-1 provenance, classification, coverage and derivation labels |
+| `40.23` | Backup/restore | Later durable derived-graph storage; no persistence or backup in this slice |
+| `40.24` | Visualization | P3-1 native SVG/table visualization, selection, zoom/pan and keyboard parity; no Neo4j UI dependency |
+
+Neo4j remains an approved future adapter subject to owner-approved installation, compatibility, licensing,
+resource measurement and security review. GraphRAG remains dependent on later vector/retrieval authorization.
 
 ## First-slice architecture decisions to validate later
 
@@ -145,21 +183,21 @@ The disposable fixture root is `$HOME/DevAtlas-Test/phase3`; existing fixtures m
 owner should create a new uniquely named child, for example `Architecture-Demo-<date>`, containing only:
 
 - `src/routes.ts`: a supported static `GET /users` route calling `listUsers`;
-- `src/users.service.ts`: `listUsers` calling the supported `User.findAll`/model evidence pattern;
-- `src/user.model.ts`: a supported `User` model declaration;
-- `src/events.ts`: one supported event registration and one intentionally dynamic/unknown edge;
-- `src/runtime.ts`: no runtime execution; any runtime category must remain unavailable, not observed;
+- `src/users.service.ts`: `listUsers` with the supported static function relationship and optional supported import;
+- `src/dynamic.ts`: an intentionally dynamic call used only to verify unresolved/unknown handling;
 - a benign `package.json` declaration with no scripts executed and no secrets.
 
-Expected supported path: `GET /users → listUsers → User model`, with each edge carrying relative source and
-line/column provenance and `OBSERVED_STATIC` or a justified `INFERRED_STATIC` label. Expected unknowns:
-dynamic call/event edges, runtime behavior, business meaning and absent evidence under partial coverage.
+Expected P3-1 supported path: `GET /users → listUsers`, plus file containment/import edges only when the
+existing adapters establish them. Each edge carries relative source and line/column provenance and
+`OBSERVED_STATIC` or a justified `INFERRED_STATIC` label. Model/database/event/cross-project relationships
+are not part of P3-1; those belong to P3-3. Expected unknowns: the dynamic call, runtime behavior, business
+meaning and absent evidence under partial coverage.
 
 Owner acceptance tests:
 
 1. Connect and authorize the fixture; click View Architecture once; confirm no implicit source authorization
    occurs and the explicit authorization state is visible.
-2. Confirm the first visible graph/table contains the supported route/function/model path, select each node,
+2. Confirm the first visible graph/table contains the supported route/function path, select each node,
    and confirm Inspector provenance matches the current project/revision and relative source line.
 3. Repeat indexing; verify no duplicate nodes or edges and stable IDs.
 4. Delete the model or route, reanalyze, and verify complete deletion/invalidation; with a partial scan,
@@ -167,8 +205,8 @@ Owner acceptance tests:
 5. Revoke authorization and switch projects; verify stale/revoked graph data is not shown across workspaces.
 6. Make the graph service unavailable; verify a typed unavailable state and explicit authorized retry, not a
    fabricated empty graph.
-7. Exercise bounded traversal, search/filter, progressive expansion, keyboard/table alternative and export
-   parity; verify caps and no arbitrary Cypher input.
+7. Exercise bounded traversal, search/filter, one-hop progressive expansion and keyboard/table parity; verify
+   caps and no arbitrary Cypher input. Export is not a P3-1 acceptance item and remains P3-5.
 8. At 1280×800 and 1440×900, exercise all six existing analysis tabs, Architecture Explorer entry, Coverage,
    Inspector open/collapsed, refresh/reanalysis and project switching; capture screenshots and element
    rectangles. Record actual Electron version, OS, commit and fixture path.

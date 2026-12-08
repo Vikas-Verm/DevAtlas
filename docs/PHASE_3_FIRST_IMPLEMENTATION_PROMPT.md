@@ -10,10 +10,10 @@ canonical Task #024. Implement only the smallest secure end-to-end Architecture 
 typed evidence/projection prerequisite:
 
 - P3-0: existing IDs `3.13`, `3.14`, `3.19`, `3.20`.
-- P3-1: existing IDs `3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19`.
+- P3-1: existing IDs `3.01–3.05`, `3.18`, `4.01`, `4.03`, `4.07–4.09`, `4.18–4.19`; `4.20` is limited to basic search/type filtering and one bounded expansion, with the full requirement deferred to P3-2.
 - Reuse Phase 2 evidence IDs `2.01–2.04`, `2.06–2.14`, `2.24–2.28` without widening source access.
 
-Do not implement `3.06–3.12`, `3.15–3.17`, `4.02`, `4.04–4.06`, `4.10–4.17`, `4.20–4.24`, Git operations,
+Do not implement `3.06–3.12`, `3.15–3.17`, `4.02`, `4.04–4.06`, `4.10–4.17`, `4.20–4.24` beyond the explicitly permitted `4.20` subset, Git operations,
 HTTP execution, runtime instrumentation, vectors, RAG, AI/MCP, or OrionAI integration in this slice.
 
 ## Visible target
@@ -24,6 +24,11 @@ alternative. Clicking a node opens the existing Inspector with the correct proje
 and line/column provenance. Search/filter and one level of progressive expansion work without losing the
 active selection. Partial, stale, revoked and unavailable states are visible and never become fabricated
 empty or complete graphs.
+
+The first fixture demonstrates only supported file/function/API relationships: `GET /users → listUsers`,
+with an optional supported import and a separate dynamic-call file for unresolved/unknown handling. Do not
+add model, database, event or cross-project acceptance to this slice; those belong to P3-3. Use a new child
+under `$HOME/DevAtlas-Test/phase3` and never overwrite existing fixtures.
 
 ## Security and contracts
 
@@ -60,7 +65,7 @@ Automated tests must prove:
 
 1. stable workspace/project/revision-scoped IDs;
 2. idempotent repeated projection with no duplicate nodes/edges;
-3. supported `GET /users → listUsers → User` provenance and unknown dynamic edge;
+3. supported `GET /users → listUsers` provenance and unknown dynamic edge;
 4. complete deletion versus partial unknown semantics;
 5. cancellation, revocation, stale revision and project-isolation suppression;
 6. bounded depth/result caps and rejection of arbitrary query input;
@@ -78,9 +83,9 @@ pnpm --filter @devatlas/desktop test
 ```
 
 Owner must perform actual Electron tests at 1280×800 and 1440×900 using the phase3 fixture: connect,
-authorize, View Architecture, select route/function/model nodes, search/filter, expand, switch project, revoke,
+authorize, View Architecture, select route/function/file nodes, search/filter, expand, switch project, revoke,
 refresh, repeat indexing, exercise partial/unavailable states, inspect Coverage and Inspector, and compare the
-accessible table/export. Capture screenshots, rectangles, commit SHA and fixture path. No GUI PASS may be
+accessible table. Capture screenshots, rectangles, commit SHA and fixture path. No GUI PASS may be
 claimed from tests alone.
 
 ## Stop boundary

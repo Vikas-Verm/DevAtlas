@@ -6,8 +6,8 @@ entry review and separate owner approval.
 ## Existing feature mapping
 
 - 4.01–4.04, 4.09: connected-project one-click entry and system/frontend/backend/repository/module views.
-- 4.05–4.08, 4.14, 4.17: API/function/database/event/lineage relationships.
-- 4.18–4.20: drill-down, nodes, zoom/pan, search/filter, expandable groups and accessible Inspector/table.
+- 4.05–4.08, 4.14, 4.17: API/function/database/event/lineage relationships in the later P3-3 slice.
+- 4.18–4.19: P3-1 clickable nodes/source navigation; 4.20 basic search/filter and one bounded expansion in P3-1, with the full requirement owned by P3-2.
 - 4.21–4.22: revision-compatible before/after comparison and architecture drift.
 - 4.24: filtered diagram/report export with provenance, coverage and redaction.
 - 4.10, 4.12–4.16 and 4.23 remain preserved planned requirements for business processes,
@@ -42,6 +42,9 @@ remain unverified until a separately approved implementation check.
 
 The complete ID mapping, visible outcome, acceptance criteria, owner fixture and first implementation-ready
 prompt are recorded in `docs/PHASE_3_ENTRY_REVIEW.md` and
-`docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md`. Module 15 (`15.01–15.26`), branch-aware Modules 13/14,
-future API Workbench/Debugging/Change Impact integrations, OrionAI’s independent read-only assessment and
-all Engineering Academy requirements remain preserved.
+`docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md`. Module 40 (`40.01–40.24`) is reconciled there: P3-0/P3-1
+cover only the typed in-memory foundation, evidence and visualization; Cypher, Neo4j transactions/indexes,
+durable backup/restore, multi-hop/shortest-path/impact operations and GraphRAG remain later dependencies.
+Module 15 (`15.01–15.26`), branch-aware Modules 13/14, future API Workbench/Debugging/Change Impact
+integrations, OrionAI’s independent read-only assessment and all Engineering Academy requirements remain
+preserved.

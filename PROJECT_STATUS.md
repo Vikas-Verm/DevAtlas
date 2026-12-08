@@ -329,7 +329,9 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   evidence. The 152-test automated baseline passes; no missing evidence is invented.
 - Plan: `docs/PHASE_3_ENTRY_REVIEW.md` maps every Module 03 ID 3.01–3.20 and Module 04 ID 4.01–4.24 exactly
   once, prioritizes the thin one-click Architecture Explorer slice after identity/provenance contracts, and
-  preserves Neo4j as an optional derived architecture without installing it.
+  preserves Neo4j as an optional derived architecture without installing it. The mapping correction also
+  reconciles all Module 40 IDs 40.01–40.24, keeps 4.14 only in P3-3, limits 4.20 to the P3-1 subset and
+  keeps export 4.24 in P3-5.
 - Prompt: `docs/PHASE_3_FIRST_IMPLEMENTATION_PROMPT.md` is implementation-ready but requires separate owner
   approval. No graph code, Neo4j dependency, OrionAI integration, Git operation or Phase 3 implementation was
   started.
