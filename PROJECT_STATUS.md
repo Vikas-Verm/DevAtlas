@@ -30,7 +30,7 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Current blockers: Phase 2 exit remains NOT READY pending owner Electron acceptance, exact CI/Linux/native-helper evidence, and clean-clone verification. Task #022 incremental evidence now includes deterministic equivalence, cache bounds/eviction, coalescing, bounded scheduling and cancellation tests. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals. Phase 3 graph implementation and Neo4j installation are not authorized.
+Current blockers: Phase 2 exit remains NOT READY pending actual Electron acceptance, exact CI workflow/job evidence, Linux native-helper execution and packaged-helper inclusion/execution evidence. Owner clean-clone verification at current `origin/dev` `c26e790` with Node 24.15.0/pnpm 11.25.0 and full check exit code 0 is now recorded. Task #022 incremental evidence includes deterministic equivalence, cache bounds/eviction, coalescing, bounded scheduling and cancellation tests. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals. Phase 3 graph implementation and Neo4j installation are not authorized.
 
 Next approved step: owner/architect review of the Phase 2 exit evidence and this Phase 3 entry review. No Task #024 is defined; Phase 3 Architecture Explorer (Module 04) requires explicit approval and its documented prerequisites. Do not merge into `dev` or begin Phase 3 implementation.
 
@@ -321,12 +321,13 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 
 ### Phase 3 entry review — 2026-12-08
 
-- Baseline: refreshed `origin/dev` is `dcb83d3712d43b79d16b7147ab35e0d36885c915`, a merge containing
-  Phase 2 R1 `99b21a15fe2fce682eeb2335d2f78a69f95fae25`. Review branch:
+- Baseline: refreshed `origin/dev` is `c26e7907f9b59a2ef37233b123718d4fec853cc0`, the planning PR #25 merge;
+  it contains Phase 2 R1 `99b21a15fe2fce682eeb2335d2f78a69f95fae25`. Review branch:
   `feature/DEVATLAS-phase3-entry-plan`.
-- Decision: Phase 3 implementation is NOT READY because Phase 2 still lacks independent Electron
-  1280×800/1440×900 evidence, exact CI/Linux/native-helper evidence and successful clean-clone frozen install
-  evidence. The 152-test automated baseline passes; no missing evidence is invented.
+- Decision: Phase 3 implementation is NOT READY because Phase 2 still lacks actual Electron 1280×800/1440×900
+  evidence, exact CI workflow/job evidence, Linux native-helper execution and packaged-helper
+  inclusion/execution evidence. Owner clean-clone verification at `c26e790` passed with exit code 0 and 152
+  automated tests; no missing evidence is invented.
 - Plan: `docs/PHASE_3_ENTRY_REVIEW.md` maps every Module 03 ID 3.01–3.20 and Module 04 ID 4.01–4.24 exactly
   once, prioritizes the thin one-click Architecture Explorer slice after identity/provenance contracts, and
   preserves Neo4j as an optional derived architecture without installing it. The mapping correction also

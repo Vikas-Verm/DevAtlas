@@ -2,24 +2,22 @@
 
 Date: 2026-12-08  
 Review branch: `feature/DEVATLAS-phase3-entry-plan`  
-Baseline: `origin/dev` at `dcb83d3712d43b79d16b7147ab35e0d36885c915`
+Baseline: `origin/dev` at `c26e7907f9b59a2ef37233b123718d4fec853cc0` (planning PR #25 merge)
 
 ## Decision
 
-**Phase 3: NOT READY for implementation.** The refreshed `origin/dev` contains the Phase 2 R1
-implementation (`99b21a15fe2fce682eeb2335d2f78a69f95fae25`) through merge `dcb83d3`, and the local
-automated baseline is 152 tests. Phase 2 exit is still not independently closed because the repository
-contains no actual Electron interaction record for the required matrix, no observed Linux/native-helper or
-remote CI evidence, and no successful clean-clone frozen install in this environment. These are entry
-blockers under the authoritative exit specification, not reasons to weaken security or to defer additional
-requirements silently.
+**Phase 3: NOT READY for implementation.** The refreshed `origin/dev` is `c26e7907` (planning PR #25
+merge), contains Phase 2 R1 `99b21a15`, and the owner’s clean-clone log records Node 24.15.0/pnpm 11.25.0,
+frozen install, full `pnpm check` and exit code 0 with 152 automated tests. Phase 2 exit is still not closed
+because the required Electron matrix, exact CI job evidence, Linux/native-helper execution and packaged-helper
+inclusion/execution evidence remain unverified. These are entry blockers, not reasons to weaken security or
+silently waive requirements.
 
 Minimal closure actions:
 
-1. Run the owner’s clean-clone `pnpm install --frozen-lockfile && pnpm check` with Node 24.15.0/pnpm
-   11.25.0 where available and attach the output to the Phase 2 report.
-2. Record exact CI status for `dcb83d3` and Linux native-helper/package evidence, including failures and
-   OS-isolation limitations.
+1. Record exact GitHub Actions workflow/job status and URLs for `c26e790`, including any skipped jobs.
+2. Record Linux native-helper execution (not skipped) and packaged-helper inclusion/execution evidence,
+   including OS-isolation limitations; if packaging is unavailable, identify the smallest concrete action.
 3. Execute the owner Electron matrix at 1280×800 and 1440×900: all six tabs, Coverage disclosure,
    Inspector, project switching, refresh/reanalysis, cross-project ambiguity/revocation, Empty/Partial and
    large fixtures. Attach screenshots and measured rectangles; owner reports must identify the fixture and
@@ -32,14 +30,14 @@ by this review.
 
 | Gate | Actual evidence | Status |
 |---|---|---|
-| Merged baseline | `origin/dev=dcb83d3`; `99b21a1` is an ancestor; merge `dcb83d3` is present locally | PASS |
+| Merged baseline | `origin/dev=c26e790`; planning PR #25 merge; `99b21a1` is an ancestor | PASS |
 | Catalogue preservation | Blueprint validator: 45 modules, 1,026 entries (`994 + 32 Jira`), phases `0..17`; 25 specialized-agent requirements preserved | PASS |
 | Automated repository gate | Merged R1 baseline reports 27 Python + 125 Vitest = 152 tests; current documentation-branch rerun reached the fixture suite but was blocked by sandbox loopback permissions | PASS for prior baseline; current full rerun BLOCKED |
 | Phase 2 incremental evidence | R1 added deterministic five-view equivalence, add/edit/delete/rename, cache bounds/LRU, coalescing, bounded scheduling and cancellation tests | PASS for automated evidence; renderer acceptance NOT VERIFIED |
 | Security boundaries | ADR-0045, source budgets, native helper, worker cancellation, auth/revision/stale suppression remain intact | PASS for repository tests; Linux/packaged-helper evidence NOT VERIFIED |
-| Fresh committed checkout | Clone reached `99b21a1`; frozen install failed with repeated registry `ENOTFOUND` in this environment | NOT VERIFIED |
+| Fresh committed checkout | Owner clean clone at `c26e790`; Node `v24.15.0`, pnpm `11.25.0`, frozen install and full check exit code `0` | PASS |
 | Electron and viewport matrix | Launcher retry failed: `Error: No available loopback port in 5173-5192`; no independent 1280×800 or 1440×900 measurements | NOT VERIFIED |
-| CI/Linux | Remote CI was not accessible; Linux native-helper execution and packaged-helper evidence were not observed | NOT VERIFIED |
+| CI/Linux/package | Exact CI workflow/job URLs, Linux native-helper execution and packaged-helper inclusion/execution were not supplied or independently verified | NOT VERIFIED |
 
 Feature-register rows 2.24–2.28 remain `IMPLEMENTED_UNVERIFIED`. Rows 2.04–2.20 remain `PLANNED`; 2.05
 semantic analysis, automatic filesystem monitoring and durable indexing remain explicit documented deferrals.
@@ -227,19 +225,17 @@ pnpm validate:blueprint
 pnpm check
 ```
 
-Observed in this environment: Node `v20.19.0`, pnpm `11.25.0`; Node 24.15.0 was unavailable. On this
-documentation-only branch, `pnpm install --frozen-lockfile` passed; blueprint/spec validation, 27 Python
-tests, formatting, lint, typecheck and builds passed; the focused core-engine suite passed with 15 files and
-81 tests. The full `pnpm check` did not complete because the Express fixture attempted to bind
-`127.0.0.1` and the environment returned `listen EPERM: operation not permitted`; this is recorded as a
-blocked check, not a pass. The prior merged R1 baseline reported 152 passing tests. A clean clone reached the
-R1 commit but could not install because `registry.npmjs.org` returned `ENOTFOUND`. Electron failed before
-renderer startup because no port in `5173–5192` was available. CI and Linux native-helper results were not
-accessible. These limitations remain explicitly unverified.
+Observed locally: Node `v20.19.0`, pnpm `11.25.0`; Node 24.15.0 was unavailable locally. The owner’s clean
+clone at `c26e790` records Node `v24.15.0`, pnpm `11.25.0`, frozen install, blueprint/spec validation, 27
+Python tests, 125 Vitest tests, formatting, lint, typecheck, builds and exit code `0`. The local restricted
+rerun remains historically blocked at the Express fixture’s loopback bind and is not substituted for the
+owner’s clean-clone result. Electron matrix, exact CI job status, Linux native-helper execution and packaged
+helper evidence remain NOT VERIFIED. Historical local registry and loopback failures remain recorded in the
+Phase 2 assessment rather than being erased.
 
 ## Phase 3 entry outcome
 
-Phase 3 is **NOT READY**. After the three minimal Phase 2 closure actions, the owner must approve this
+Phase 3 is **NOT READY**. After the three remaining Phase 2 closure actions, the owner must approve this
 documentation and the first implementation prompt separately. The next approved implementation target is
 P3-0 followed immediately by the P3-1 thin visible Architecture Explorer slice; no Task #024 is invented.
 

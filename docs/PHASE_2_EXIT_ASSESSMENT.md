@@ -13,7 +13,9 @@ authorize Phase 3 implementation.
 
 ## Preconditions and baseline
 
-- `origin/dev`: `363134a6da73b9886b12f028fa4612663bb4574f`, the Task #023 merge.
+- Historical assessment baseline: `363134a6da73b9886b12f028fa4612663bb4574f`, the Task #023 merge.
+- Current merged baseline: `c26e7907f9b59a2ef37233b123718d4fec853cc0`, the Phase 3 planning PR #25 merge;
+  the older `dcb83d3712d43b79d16b7147ab35e0d36885c915` planning baseline is its direct predecessor.
 - Task #023-R2 implementation `c3628c0bf0d8d8ec27375b7838bbd330643107bd` is an ancestor of `origin/dev`.
 - Task #023-R1 implementation `34ab04fb40442bf2478edd251307fa72b41ec2c4` is an ancestor of `origin/dev`.
 - The working tree was clean before this review branch was created.
@@ -23,11 +25,18 @@ authorize Phase 3 implementation.
 - R1 focused core suite: 81 tests passed. Full `pnpm check`: 27 Python tests plus 125 Vitest tests
   (11 fixture, 2 configuration, 3 contracts, 3 design-token, 3 module-registry, 81 core-engine and 22
   desktop), for 152 automated tests; lint, typecheck and builds also passed.
-- Node.js `v20.19.0` was available; required Node.js `24.15.0` was unavailable.
-- GitHub Actions/remote CI status was not accessible from this environment; no CI PASS is claimed.
-- A clean R1 clone at `/private/tmp/DevAtlas-phase2-r1-fresh-20261208` reached commit `99b21a1`, but its
-  `pnpm install --frozen-lockfile` could not complete because registry access failed with repeated
-  `https://registry.npmjs.org/...` `ENOTFOUND` errors. Fresh-checkout verification is therefore NOT VERIFIED.
+- Owner clean-clone evidence for current `c26e790` records Node.js `v24.15.0`, pnpm `11.25.0`,
+  `pnpm install --frozen-lockfile`, `pnpm validate:blueprint`, full `pnpm check`, and verification exit code
+  `0`. The clean clone was at `## dev...origin/dev` and the log records 152 automated tests, lint,
+  typecheck and builds passing.
+- Node.js `v20.19.0` was available locally; the owner supplied the required Node.js `24.15.0` clean-clone
+  evidence.
+- Exact GitHub Actions workflow/job status and URLs for `c26e790` were not supplied and could not be verified
+  through the available unauthenticated API; no CI PASS is claimed.
+- Historical local R1 clone verification at `/private/tmp/DevAtlas-phase2-r1-fresh-20261208` reached commit
+  `99b21a1` but could not install because registry access failed with repeated `ENOTFOUND` errors. This is
+  superseded for the current baseline by the owner’s successful clean clone at `c26e790`, while the historical
+  failure remains preserved.
 
 ## Phase 2 feature gate matrix
 
