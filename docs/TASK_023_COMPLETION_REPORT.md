@@ -187,3 +187,6 @@ RAG, MCP, Jira or Phase 3 work. Module 04 Architecture Explorer mappings, includ
   3 module-registry, 77 core-engine and 22 desktop: **148 tests total**.
 - The working tree was clean immediately after the implementation commit and the remote branch resolved to
   the same SHA. The later report-only documentation commit is the only expected tip change.
+- A fresh detached worktree attempt at final SHA `5bef70792eb490159c2570f267bb793982318942` was **NOT
+  VERIFIED** because this managed environment rejected creation of `.git/worktrees/DevAtlas-023-R1-fresh.IZO92d`
+  with `Operation not permitted`. No fresh-checkout PASS is claimed.
