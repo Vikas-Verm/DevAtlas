@@ -37,3 +37,23 @@ Neo4j persistence and unsupported model/event semantics.
 
 Next learning step: compare this projection with the future Neo4j adapter contract, measuring memory and
 transaction behavior before any installation or dependency decision.
+
+## R1 correction lab
+
+Read `apps/desktop/src/renderer/App.vue` beside `architecture-graph.ts`. Trace one `CONTAINS` edge from
+the projection to its SVG endpoints and then follow one `HANDLES` edge from API to function. Explain why
+both the SVG and the accessible relationship table must use the same filtered node set. Change the pan
+buttons to a bounded keyboard shortcut in a local experiment, then verify that reset restores the identity
+transform and does not change the evidence set.
+
+Interview prompt: how would you prevent a delayed analysis result from publishing into the dedicated mode
+after a project switch or revocation? Include workspace, project, snapshot and source-revision checks in
+your answer; the renderer may display a projection but is never the authorization authority.
+
+Recall schedule: Day 1 explain coordinate transforms and edge direction; Day 3 reproduce Graph/Table parity;
+Day 7 explain bounded layout and one-hop expansion; Day 14 compare the in-memory adapter with the approved
+future Neo4j adapter; Day 30 review which claims remain static evidence rather than runtime behavior.
+
+Tutor prompt: “Ask me to defend one visible Architecture Explorer relationship using only its typed source
+fact, provenance, revision identity and evidence state. Reject any answer that invents a call chain or
+runtime claim.”

@@ -3,6 +3,7 @@ import { buildDependencyAnalysisRequest } from './dependency-contract';
 import {
   buildArchitectureProjection,
   oneHopNodeIds,
+  type ArchitectureEdge,
   type ArchitectureNode,
   type ArchitectureProjection,
 } from './architecture-graph';
@@ -445,6 +446,8 @@ const architectureVisible = ref(false);
 const architectureSearch = ref('');
 const architectureKindFilter = ref<'ALL' | 'PROJECT' | 'FILE' | 'FUNCTION' | 'API'>('ALL');
 const architectureSelectedNodeId = ref<string | null>(null);
+const architectureSelectedEdgeId = ref<string | null>(null);
+const architectureMode = ref<'GRAPH' | 'TABLE'>('GRAPH');
 const architectureZoom = ref(1);
 const architecturePan = ref({ x: 0, y: 0 });
 const architectureExpandedNodeId = ref<string | null>(null);
@@ -489,6 +492,39 @@ const visibleArchitectureEdges = computed(() => {
     (edge) => ids.has(edge.source) && ids.has(edge.target),
   );
 });
+const architectureLayoutNodes = computed(() => {
+  const columns: Record<ArchitectureNode['kind'], number> = {
+    PROJECT: 24,
+    FILE: 250,
+    FUNCTION: 500,
+    API: 750,
+  };
+  const rows: Record<string, number> = {};
+  return visibleArchitectureNodes.value.map((node) => {
+    const row = rows[node.kind] ?? 0;
+    rows[node.kind] = row + 1;
+    return { node, x: columns[node.kind], y: 24 + row * 88 };
+  });
+});
+function architecturePosition(nodeId: string) {
+  return architectureLayoutNodes.value.find((item) => item.node.id === nodeId);
+}
+function architectureEdgeGeometry(edge: ArchitectureEdge) {
+  const source = architecturePosition(edge.source);
+  const target = architecturePosition(edge.target);
+  if (!source || !target) return null;
+  const forward = source.x <= target.x;
+  const x1 = forward ? source.x + 172 : source.x;
+  const x2 = forward ? target.x : target.x + 172;
+  return {
+    x1,
+    y1: source.y + 30,
+    x2,
+    y2: target.y + 30,
+    labelX: (x1 + x2) / 2,
+    labelY: (source.y + target.y) / 2 + 24,
+  };
+}
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
 );
@@ -1715,7 +1751,6 @@ async function viewArchitecture(project: ProjectSession): Promise<void> {
     await analyzeDependencies(project);
     await analyzeApplication(project);
     rebuildArchitectureProjection();
-    structureTab.value = 'structure';
     operationMessage.value =
       architectureProjection.value?.status === 'PARTIAL'
         ? 'Architecture Explorer is partial; unknown relationships remain visible as unknown.'
@@ -1730,6 +1765,7 @@ async function viewArchitecture(project: ProjectSession): Promise<void> {
 
 function selectArchitectureNode(node: ArchitectureNode): void {
   architectureSelectedNodeId.value = node.id;
+  architectureSelectedEdgeId.value = null;
   clearInspectorSelection();
   if (node.kind === 'FILE') {
     selectedStructureEntryId.value =
@@ -1753,6 +1789,31 @@ function selectArchitectureNode(node: ArchitectureNode): void {
     );
     if (application) selectApplication(application);
   }
+}
+
+function selectArchitectureEdge(edge: ArchitectureEdge): void {
+  architectureSelectedEdgeId.value = edge.id;
+  architectureSelectedNodeId.value = null;
+  clearInspectorSelection();
+  const source = architectureProjection.value?.nodes.find((node) => node.id === edge.source);
+  if (source) selectArchitectureNode(source);
+  architectureSelectedEdgeId.value = edge.id;
+}
+
+function closeArchitecture(): void {
+  architectureVisible.value = false;
+  architectureSelectedNodeId.value = null;
+  architectureSelectedEdgeId.value = null;
+  architectureExpandedNodeId.value = null;
+  architectureMode.value = 'GRAPH';
+}
+
+function panArchitecture(direction: 'left' | 'right' | 'up' | 'down'): void {
+  const delta = { left: [-80, 0], right: [80, 0], up: [0, -60], down: [0, 60] }[direction];
+  architecturePan.value = {
+    x: Math.max(-320, Math.min(320, architecturePan.value.x + delta[0])),
+    y: Math.max(-240, Math.min(240, architecturePan.value.y + delta[1])),
+  };
 }
 
 function resetArchitectureView(): void {
@@ -2238,7 +2299,333 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         class="workspace"
         :class="{ registered: Boolean(workspaceState.registeredProjectCount) }"
       >
-        <template v-if="selectedStructure && selectedProject">
+        <template v-if="architectureVisible && selectedProject">
+          <section class="architecture-workspace" aria-labelledby="architecture-workspace-title">
+            <header class="structure-header architecture-workspace-header">
+              <div class="structure-header-copy">
+                <button type="button" class="secondary-action" @click="closeArchitecture">
+                  ← Back to analysis
+                </button>
+                <h1 id="architecture-workspace-title" :title="selectedProject.name">
+                  {{ selectedProject.name }}
+                </h1>
+                <span class="project-status connected"><i aria-hidden="true"></i> Connected</span>
+              </div>
+              <div class="structure-header-meta">
+                <span>{{ selectedStructure?.status ?? 'ANALYZING' }}</span>
+                <span>Read-only</span>
+                <button
+                  type="button"
+                  class="secondary-action compact-header-action"
+                  :disabled="isUpdatingKnowledge"
+                  @click="refreshKnowledge(selectedProject)"
+                >
+                  {{ isUpdatingKnowledge ? 'Updating…' : 'Refresh knowledge' }}
+                </button>
+              </div>
+            </header>
+            <div class="architecture-workspace-titlebar">
+              <div>
+                <strong>Architecture Explorer</strong>
+                <span v-if="architectureProjection">
+                  · {{ architectureProjection.status }} · {{ visibleArchitectureNodes.length }}/{{
+                    architectureProjection.nodes.length
+                  }}
+                  nodes · {{ visibleArchitectureEdges.length }}/{{
+                    architectureProjection.edges.length
+                  }}
+                  relationships</span
+                >
+                <span v-else> · Building a bounded projection…</span>
+              </div>
+              <span
+                v-if="architectureProjection?.truncated"
+                class="architecture-limit"
+                role="status"
+                >Showing bounded graph limits</span
+              >
+            </div>
+            <div class="architecture-toolbar">
+              <input
+                v-model="architectureSearch"
+                aria-label="Search architecture nodes"
+                placeholder="Search nodes"
+              />
+              <select v-model="architectureKindFilter" aria-label="Filter architecture node type">
+                <option value="ALL">All types</option>
+                <option value="PROJECT">Projects</option>
+                <option value="FILE">Files</option>
+                <option value="FUNCTION">Functions</option>
+                <option value="API">Supported APIs</option>
+              </select>
+              <button
+                type="button"
+                class="secondary-action"
+                :class="{ active: architectureMode === 'GRAPH' }"
+                @click="architectureMode = 'GRAPH'"
+              >
+                Graph
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                :class="{ active: architectureMode === 'TABLE' }"
+                @click="architectureMode = 'TABLE'"
+              >
+                Table
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                :disabled="!architectureProjection"
+                @click="architectureZoom = Math.min(1.5, architectureZoom + 0.1)"
+              >
+                Zoom in
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                :disabled="!architectureProjection"
+                @click="architectureZoom = Math.max(0.7, architectureZoom - 0.1)"
+              >
+                Zoom out
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                :disabled="!architectureProjection"
+                @click="resetArchitectureView"
+              >
+                Fit / Reset
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                aria-label="Pan graph left"
+                @click="panArchitecture('left')"
+              >
+                ←
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                aria-label="Pan graph right"
+                @click="panArchitecture('right')"
+              >
+                →
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                aria-label="Pan graph up"
+                @click="panArchitecture('up')"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                aria-label="Pan graph down"
+                @click="panArchitecture('down')"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                class="secondary-action"
+                :disabled="!architectureSelectedNodeId"
+                @click="expandArchitectureNode"
+              >
+                Expand one hop
+              </button>
+            </div>
+            <p class="architecture-note">
+              Static, read-only projection from the authorized snapshot. Relationships are
+              directional and carry relative source provenance; runtime behavior is not established.
+            </p>
+            <div
+              v-if="architectureProjection && architectureMode === 'GRAPH'"
+              class="architecture-graph-pane"
+            >
+              <div
+                class="architecture-canvas"
+                role="application"
+                aria-label="Interactive architecture graph. Use the pan controls or select a node."
+              >
+                <div
+                  class="architecture-graph-viewport"
+                  :style="{
+                    transform: `translate(${architecturePan.x}px, ${architecturePan.y}px) scale(${architectureZoom})`,
+                  }"
+                >
+                  <div class="architecture-graph-stage">
+                    <svg
+                      class="architecture-graph-svg"
+                      viewBox="0 0 950 700"
+                      aria-label="Directional architecture relationships"
+                    >
+                      <defs>
+                        <marker
+                          id="architecture-arrow"
+                          markerWidth="8"
+                          markerHeight="8"
+                          refX="7"
+                          refY="4"
+                          orient="auto"
+                        >
+                          <path d="M0,0 L8,4 L0,8 z" />
+                        </marker>
+                      </defs>
+                      <g
+                        v-for="edge in visibleArchitectureEdges"
+                        :key="edge.id"
+                        class="architecture-edge"
+                        :class="{ selected: architectureSelectedEdgeId === edge.id }"
+                        @click="selectArchitectureEdge(edge)"
+                      >
+                        <template v-if="architectureEdgeGeometry(edge)">
+                          <line
+                            v-bind="architectureEdgeGeometry(edge)"
+                            marker-end="url(#architecture-arrow)"
+                          />
+                          <text
+                            :x="architectureEdgeGeometry(edge)?.labelX"
+                            :y="architectureEdgeGeometry(edge)?.labelY"
+                          >
+                            {{ edge.kind }}
+                          </text>
+                        </template>
+                      </g>
+                    </svg>
+                    <button
+                      v-for="item in architectureLayoutNodes"
+                      :key="item.node.id"
+                      type="button"
+                      class="architecture-node"
+                      :class="[
+                        `architecture-node-${item.node.kind.toLowerCase()}`,
+                        { selected: architectureSelectedNodeId === item.node.id },
+                      ]"
+                      :style="{ left: `${item.x}px`, top: `${item.y}px` }"
+                      :aria-label="`${item.node.kind}: ${item.node.label}`"
+                      :title="`${item.node.kind}: ${item.node.label} · ${item.node.location ? `${item.node.location.relativePath}:${item.node.location.startLine}:${item.node.location.startColumn}` : 'Project metadata'}`"
+                      @click="selectArchitectureNode(item.node)"
+                    >
+                      <span class="architecture-node-kind">{{ item.node.kind }}</span><strong>{{
+                        item.node.label
+                      }}</strong
+                      ><small>{{ item.node.evidenceState.replaceAll('_', ' ') }}</small>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <aside
+                class="architecture-relationship-panel"
+                aria-label="Visible architecture relationships"
+              >
+                <h2>Relationships</h2>
+                <button
+                  v-for="edge in visibleArchitectureEdges"
+                  :key="`relationship-${edge.id}`"
+                  type="button"
+                  class="architecture-relationship"
+                  :class="{ selected: architectureSelectedEdgeId === edge.id }"
+                  @click="selectArchitectureEdge(edge)"
+                >
+                  <strong
+                    >{{
+                      architectureProjection.nodes.find((node) => node.id === edge.source)?.label
+                    }}
+                    <span aria-hidden="true">→</span>
+                    {{
+                      architectureProjection.nodes.find((node) => node.id === edge.target)?.label
+                    }}</strong
+                  >
+                  <span
+                    >{{ edge.kind }} ·
+                    {{ edge.location?.relativePath ?? 'derived from authorized evidence'
+                    }}<span v-if="edge.location"
+                      >:{{ edge.location.startLine }}:{{ edge.location.startColumn }}</span
+                    ></span
+                  >
+                </button>
+                <p v-if="!visibleArchitectureEdges.length" class="analysis-empty-state">
+                  No visible relationships for this filtered context.
+                </p>
+              </aside>
+            </div>
+            <div v-else-if="architectureProjection" class="architecture-table-mode">
+              <table class="architecture-table">
+                <caption>
+                  Accessible architecture evidence table — nodes and relationships
+                </caption>
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Evidence</th>
+                    <th>Relationship</th>
+                    <th>Source</th>
+                    <th>State</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="node in visibleArchitectureNodes"
+                    :key="`table-node-${node.id}`"
+                    tabindex="0"
+                    @click="selectArchitectureNode(node)"
+                    @keydown.enter="selectArchitectureNode(node)"
+                  >
+                    <td>{{ node.kind }}</td>
+                    <td>{{ node.label }}</td>
+                    <td>—</td>
+                    <td>
+                      {{ node.location?.relativePath ?? 'Project metadata'
+                      }}<span v-if="node.location"
+                        >:{{ node.location.startLine }}:{{ node.location.startColumn }}</span
+                      >
+                    </td>
+                    <td>{{ node.evidenceState.replaceAll('_', ' ') }}</td>
+                  </tr>
+                  <tr
+                    v-for="edge in visibleArchitectureEdges"
+                    :key="`table-edge-${edge.id}`"
+                    tabindex="0"
+                    @click="selectArchitectureEdge(edge)"
+                    @keydown.enter="selectArchitectureEdge(edge)"
+                  >
+                    <td>RELATIONSHIP</td>
+                    <td>
+                      {{
+                        architectureProjection.nodes.find((node) => node.id === edge.source)?.label
+                      }}
+                      →
+                      {{
+                        architectureProjection.nodes.find((node) => node.id === edge.target)?.label
+                      }}
+                    </td>
+                    <td>{{ edge.kind }}</td>
+                    <td>
+                      {{ edge.location?.relativePath ?? 'Authorized evidence'
+                      }}<span v-if="edge.location"
+                        >:{{ edge.location.startLine }}:{{ edge.location.startColumn }}</span
+                      >
+                    </td>
+                    <td>{{ edge.evidenceState.replaceAll('_', ' ') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else class="analysis-empty-state">
+              <strong>Architecture projection unavailable.</strong
+              ><span
+                >No graph is fabricated when authorization, revision or source evidence is
+                unavailable.</span
+              >
+            </div>
+          </section>
+        </template>
+        <template v-else-if="selectedStructure && selectedProject">
           <section class="structure-view" aria-labelledby="structure-view-title">
             <header class="structure-header">
               <div class="structure-header-copy">
@@ -2379,7 +2766,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               </button>
             </div>
             <section
-              v-if="architectureVisible"
+              v-if="false"
               class="architecture-explorer"
               aria-labelledby="architecture-explorer-title"
             >
@@ -6105,6 +6492,214 @@ button {
   color: var(--da-color-text-secondary);
   font-size: 11px;
 }
+.architecture-workspace {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  gap: 8px;
+  overflow: hidden;
+}
+.architecture-workspace-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.architecture-workspace-header h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.architecture-workspace-titlebar,
+.architecture-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.architecture-workspace-titlebar {
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+}
+.architecture-workspace-titlebar span,
+.architecture-limit {
+  color: var(--da-color-text-secondary);
+}
+.architecture-toolbar input,
+.architecture-toolbar select {
+  min-height: 32px;
+  min-width: 150px;
+  padding: 0 8px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+  font: inherit;
+}
+.architecture-toolbar .active {
+  border-color: var(--da-color-primary);
+  color: var(--da-color-primary);
+}
+.architecture-graph-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.34fr);
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+.architecture-canvas {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--da-color-border);
+  background: #101010;
+}
+.architecture-graph-viewport {
+  width: 1000px;
+  min-height: 720px;
+  transform-origin: top left;
+  transition: transform 120ms ease;
+}
+.architecture-graph-stage {
+  position: relative;
+  width: 950px;
+  min-height: 700px;
+}
+.architecture-graph-svg {
+  position: absolute;
+  inset: 0;
+  width: 950px;
+  height: 700px;
+  overflow: visible;
+}
+.architecture-graph-svg line {
+  stroke: var(--da-color-primary);
+  stroke-width: 2;
+  opacity: 0.85;
+  cursor: pointer;
+}
+.architecture-graph-svg marker path {
+  fill: var(--da-color-primary);
+}
+.architecture-edge text {
+  fill: var(--da-color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #101010;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.architecture-edge.selected line {
+  stroke-width: 4;
+  opacity: 1;
+}
+.architecture-node {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  gap: 2px;
+  width: 172px;
+  min-height: 62px;
+  padding: 7px 9px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.architecture-node:hover,
+.architecture-node:focus-visible,
+.architecture-node.selected {
+  border-color: var(--da-color-primary);
+  outline: 2px solid color-mix(in srgb, var(--da-color-primary) 45%, transparent);
+}
+.architecture-node strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.architecture-node-kind {
+  color: var(--da-color-primary);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.architecture-node small {
+  color: var(--da-color-text-secondary);
+  font-size: 9px;
+}
+.architecture-relationship-panel,
+.architecture-table-mode {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--da-color-border);
+  background: var(--da-color-surface);
+}
+.architecture-relationship-panel {
+  padding: 10px;
+}
+.architecture-relationship-panel h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.architecture-relationship {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 7px;
+  border: 1px solid var(--da-color-border);
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.architecture-relationship span {
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.architecture-relationship:hover,
+.architecture-relationship:focus-visible,
+.architecture-relationship.selected {
+  border-color: var(--da-color-primary);
+  outline: none;
+}
+.architecture-table-mode {
+  padding: 8px;
+}
+.architecture-table-mode .architecture-table {
+  min-width: 760px;
+}
+.architecture-table-mode .architecture-table tbody tr {
+  cursor: pointer;
+}
+.structure-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.structure-header-copy {
+  flex-wrap: nowrap;
+}
+.structure-header-copy h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.structure-header-meta {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
 @media (max-width: 980px) {
   .body {
     grid-template-columns: 176px minmax(0, 1fr) 200px;
@@ -6131,8 +6726,22 @@ button {
 }
 @media (max-width: 760px) {
   .structure-header {
-    flex-direction: column;
+    grid-template-columns: 1fr;
     gap: 10px;
+  }
+  .structure-header-copy,
+  .structure-header-meta {
+    flex-wrap: wrap;
+  }
+  .architecture-workspace {
+    overflow: auto;
+  }
+  .architecture-graph-pane {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+  .architecture-relationship-panel {
+    max-height: 260px;
   }
   .structure-header-actions {
     justify-content: flex-start;

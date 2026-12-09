@@ -78,3 +78,40 @@ switch projects and revoke the grant to verify stale graph clearing. Exercise al
 execution, model/database edges, Neo4j or export in P3-1.
 
 Do not merge this branch into `dev` and do not start P3-2 without approval.
+
+## R1 correction — 2026-12-09
+
+Owner acceptance failed at Test 1 because the first renderer presented nodes as cards, drew placeholder
+lines unrelated to endpoints, and embedded the Explorer above every analysis tab. The shared grid then
+displaced Discovery depth and clipped tab-local panels. The correction keeps the existing typed projection
+and security boundary, but makes the Explorer an exclusive workspace mode.
+
+Changed implementation: `apps/desktop/src/renderer/App.vue` now renders a native SVG graph with deterministic
+node coordinates shared by directional `CONTAINS`, `IMPORTS` and `HANDLES` edges, arrowheads and visible
+relationship labels. Node and relationship provenance remain relative and selectable. Graph and Table are
+mutually exclusive views of the same filtered evidence. Pan has an accessible keyboard/button equivalent;
+zoom, fit/reset, search, type filtering and bounded one-hop expansion remain available. Back to analysis
+restores the prior tab without putting graph content into any of the six analysis tabs.
+
+The normal shared header uses a fixed grid action group with title ellipsis, and the dedicated workspace
+owns its scroll region. This removes the card-grid overlay, tab clipping and Discovery-depth displacement
+shown in the owner screenshots. No dependencies, IPC capabilities, Neo4j integration, fixture mutation or
+project-specific CSS was added.
+
+Focused verification: desktop tests passed (6 files, 25 tests); `pnpm check` passed including blueprint
+validation (45 modules, 1,026 entries, phases 0–17), 27 Python tests, 125 Vitest tests, lint, typecheck
+and workspace builds. The supplied owner screenshots are the before evidence. Post-correction Electron
+verification on macOS showed Architecture-Demo `COMPLETED · 8/8 nodes · 8/8 relationships`, including
+the visible `GET /users → listUsers` `HANDLES` edge; Graph/Table parity; and Back to analysis restoring
+the Application tab without the Explorer. Partial-Demo showed `PARTIAL · 25/25 nodes · 24/24 relationships`
+and its underlying Application coverage showed `12/40` source files. Supported-Demo was not present in the
+current persisted registry after restart, so its fresh R1 run is NOT VERIFIED; the prior compatible owner
+evidence remains 3 nodes/2 relationships. Exact 1280×800/1440×900 rectangles, Linux helper, packaged
+helper and release CI evidence remain NOT VERIFIED as previously documented.
+
+R1 owner retest order: Supported-Demo, Architecture-Demo and Partial-Demo; click `View Architecture`,
+confirm the graph is a dedicated mode with visible endpoints, arrowheads, relationship labels and source
+provenance; select a node and relationship, switch Graph/Table, use search/filter, zoom, pan, fit/reset and
+one-hop expansion; return to each of the six tabs and confirm the graph is absent and Structure controls
+are intact. Repeat with Inspector open/collapsed at both required viewport sizes. Do not merge this branch
+or start P3-2 without approval.
