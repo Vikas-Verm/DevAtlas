@@ -51,3 +51,13 @@ durable backup/restore, multi-hop/shortest-path/impact operations and GraphRAG r
 Module 15 (`15.01–15.26`), branch-aware Modules 13/14, future API Workbench/Debugging/Change Impact
 integrations, OrionAI’s independent read-only assessment and all Engineering Academy requirements remain
 preserved.
+
+## Owner product reset for P3-1 Release 1 — 2026-12-09
+
+The owner rejected the file/card graph. Release 1 is a dedicated Architecture Explorer workspace with
+logical domain-and-layer module grouping, a directed graph of supported static dependencies, provenance,
+bounded transitive selection and an optional accessible table. The existing Phase 2 facts remain canonical;
+the module projection is rebuildable. `4.01`, `4.03`, `4.07`, `4.09`, `4.18` and `4.19` receive only the
+verified bounded subset described in the completion report. `4.08` remains planned: an import dependency
+is not a function call graph. Full Module 04/40 scope, Neo4j, export, runtime traces, richer frontend
+adapters, release evidence and later owner releases remain planned. No new dependencies are introduced.

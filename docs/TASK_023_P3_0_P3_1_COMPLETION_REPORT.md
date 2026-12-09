@@ -115,3 +115,72 @@ provenance; select a node and relationship, switch Graph/Table, use search/filte
 one-hop expansion; return to each of the six tabs and confirm the graph is absent and Structure controls
 are intact. Repeat with Inspector open/collapsed at both required viewport sizes. Do not merge this branch
 or start P3-2 without approval.
+
+## Product reset, Release 1 candidate — 2026-12-09
+
+The owner's 11:10–11:19 screenshots show the old embedded file-card implementation. The R1 correction
+commit `f60065dd5951d9b12d7592698b9acffbd346a1e6` was authored at 12:04 IST, after those screenshots.
+The screenshots therefore cannot verify that correction; the old experience was present at capture time.
+The current `pnpm dev:desktop` Electron renderer at `127.0.0.1:5174` was visually inspected and did show
+the exclusive workspace mode. A packaged build/version check is still NOT VERIFIED.
+
+The revised renderer groups authorized source files by relative domain and supported static role. The
+canonical Project/File/Function/API projection is retained separately. The default canvas now draws
+modules in ordered layers and only aggregates supported cross-module IMPORTS/HANDLES, with each edge
+retaining contributing fact locations. File containment never becomes a dependency edge. Connected nodes
+are keyboard-selectable, and graph/table modes use the same projection. Module selection traces bounded,
+cycle-safe upstream and downstream dependencies; unrelated nodes fade. The Inspector shows grouped relative
+files, grouping rationale, incoming and outgoing relationships; selecting an edge shows contributing
+source locations. Each analysis authorization has its own structure observation ID, so equality of those
+IDs is not a valid revision test. The renderer checks each fact against its own authorized snapshot and
+compares overlapping per-file hashes across analysis results before publishing a projection. Full atomic
+cross-adapter content identity for files without facts remains a limitation; explicit refresh is required
+when external source changes are suspected.
+
+Actual Electron inspection used fresh read-only synthetic fixtures at
+`$HOME/DevAtlas-Test/phase3/product-reset-bd2576d6`:
+
+- `backend`: 9 eligible TypeScript files plus a benign manifest; Orders and Billing route/controller/service
+  files use explicit relative imports. Observed 8 logical groups, 9 unique analyzed files, 5 supported
+  cross-module IMPORTS. Orders route selection exposed its source file and downstream dependency path.
+  The unrelated/dynamic files were grouped as Other, with no invented edge.
+- `frontend`: 4 TS/TSX files plus manifest; Orders page imports a component, which imports an API client.
+  Observed 4 groups, 4 analyzed files and 2 supported IMPORTS. Billing page remained unrelated. This is
+  a supported TSX subset; Vue SFC source parsing is not claimed.
+- `large`: 45 TypeScript files. Observed `PARTIAL`, 12/45 eligible source files parsed under the existing
+  bounded analysis deadline, one grouped Services node and zero supported edges. The UI explicitly said
+  unseen relationships remain unknown. This is not a complete 45-file architecture claim.
+
+The actual Electron screenshots were inspected in this work session and rendered in the conversation.
+Exact 1280×800 and 1440×900 renderer rectangle captures are NOT VERIFIED; no local after-image artifact
+is claimed here. The original owner screenshots are the before evidence.
+
+Automated verification: `pnpm check` passed after the module projection and focused tests were added:
+blueprint 45 modules/1,026 entries/18 phases; 27 Python tests; 130 Vitest tests (11 fixture, 2 config,
+3 contracts, 3 design tokens, 3 registry, 81 core, 27 desktop); lint, typecheck and builds. Focused
+`architecture-modules.test.ts` verifies deterministic grouping, provenance aggregation, no self/false
+edges and transitive trace exclusion. The suite first passed under the host's default Node 20.19.0.
+The required Node 24.15.0 `pnpm check` initially hit a sandbox `listen EPERM 127.0.0.1` in the
+existing synthetic Express test. The identical command then passed outside the sandbox, including
+all 130 Vitest tests and the desktop build. `pnpm install --frozen-lockfile --offline` on Node
+24.15.0/pnpm 11.25.0 reported `Already up to date` and exited 0.
+
+Remaining Release 1 limitations: static import edges do not prove function calls or runtime behavior;
+Mongoose model recognition is a naming/file-role subset, not database lineage; Vue SFC parsing is not
+supported by current bounded adapters; automatic filesystem monitoring, durable graph persistence,
+Neo4j, runtime traces, export and later Release 2/3 interactions are deferred. Packaged-helper,
+cross-platform and exact CI evidence remain NOT VERIFIED for distribution. Owner acceptance is pending.
+The analysis action has a cancel control that invalidates late renderer results and stops scheduling
+later adapters. The current in-flight adapter read still completes under its existing bounded deadline;
+cancel behavior was not independently exercised in Electron. Exact viewport captures and an independently
+saved after-image artifact remain open acceptance evidence despite the live screenshots shown in this chat.
+
+Owner visual acceptance: run `pnpm dev:desktop` with Node 24.15.0/pnpm 11.25.0, connect `backend` using
+the native folder picker, open Structure, then `View Architecture` and `Analyze architecture`. Expect
+Orders and Billing layered groups with five import arrows, 8 groups/9 analyzed files, unrelated Other,
+and no file-card grid. Select Orders Routes: its downstream path highlights and Inspector names
+`src/orders/routes.ts`; select an arrow to see source location. Use Back to analysis, then repeat on
+`frontend` (4 groups/2 edges) and `large` (`PARTIAL`, never 45/45). Exercise Graph/Table, keyboard
+selection, search/filter, zoom/pan/reset, one-hop expansion, project switch and revocation. Inspect all
+six ordinary analysis tabs for absence of architecture content. Record exact viewport screenshots at
+1280×800 and 1440×900 with Inspector open/collapsed before owner acceptance.

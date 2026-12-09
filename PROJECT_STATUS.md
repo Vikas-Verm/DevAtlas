@@ -40,7 +40,20 @@ Current gate amendment: restricted local macOS development is CONDITIONALLY READ
 - Verification: final `pnpm check` passed with 27 Python + 125 Vitest tests; actual macOS Electron smoke observed a fresh synthetic fixture and `GET /users` Inspector provenance. The required viewport matrix, Linux native-helper, packaged-helper and exact remote CI remain NOT VERIFIED.
 - Next: owner acceptance and review; do not merge into `dev` or start P3-2.
 
-Next approved step: implement the authorized P3-0/P3-1 Architecture Explorer on the current feature branch. Preserve the outstanding release evidence and do not merge into `dev` or start P3-2.
+Next step: owner acceptance of the Release 1 product reset on the current feature branch, including exact viewport captures. Preserve the outstanding release evidence and do not merge into `dev` or start P3-2.
+
+### P3-1 Release 1 product reset — 2026-12-09
+
+The owner rejected the file-card graph. The same feature branch now contains a dedicated architecture
+workspace with a rebuildable logical domain/layer projection, supported directed import edges, grouped
+provenance, transitive selection and an Inspector. The prior 11:10–11:19 owner screenshots preceded the
+12:04 R1 commit; they establish the old UI at capture time, not the later launched renderer. Actual
+Electron inspection of the new synthetic backend observed 8 groups/5 edges, frontend 4 groups/2 edges,
+and a large fixture PARTIAL at 12/45 source files. The original six analysis tabs remain separate.
+See `docs/TASK_023_P3_0_P3_1_COMPLETION_REPORT.md` for exact fixture paths, checks and limitations.
+Owner acceptance and exact viewport screenshots remain pending. Production/cross-platform release is
+NOT READY; packaged-helper, Linux helper and exact CI evidence remain NOT VERIFIED. Release 2/3,
+Neo4j, Vue SFC parsing, durable graph storage and automatic filesystem monitoring remain planned.
 
 ### DEVATLAS-018 — dependency relationships (authorized)
 

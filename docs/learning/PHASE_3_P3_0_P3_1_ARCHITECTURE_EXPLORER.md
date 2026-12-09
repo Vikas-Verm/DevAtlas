@@ -57,3 +57,32 @@ future Neo4j adapter; Day 30 review which claims remain static evidence rather t
 Tutor prompt: “Ask me to defend one visible Architecture Explorer relationship using only its typed source
 fact, provenance, revision identity and evidence state. Reject any answer that invents a call chain or
 runtime claim.”
+
+## Product reset lab — logical modules and directed dependencies
+
+Read `architecture-graph.ts` first: it keeps canonical Project/File/Function/API identities and typed
+relationships. Then read `architecture-modules.ts`: each relative file is placed into a presentation
+domain/layer group, and only actual cross-group dependencies are aggregated. Finally read the dedicated
+mode in `App.vue`; its SVG and Inspector read that same derived projection. This separation lets a future
+Neo4j adapter replace storage without changing what a static fact means.
+
+A dependency `A → B` says A imports B. It does not say A calls every function in B. A breadth-first
+traversal uses a visited set so a cycle terminates; the selected module's upstream and downstream sets
+are distinct. The trace can fade unrelated modules while retaining the full canonical facts.
+
+Independent exercise: in TypeScript, group three synthetic file paths by domain and layer, then aggregate
+two imports from one group into another with both relative source locations. Add a cycle and implement a
+bounded queue traversal. Assert that a disconnected group stays out of the trace. Do not read or run any
+real monitored project.
+
+Interview questions: What makes a grouping inferred rather than an observed service? Why is `CONTAINS`
+excluded from dependency arrows? How can two independently authorized analyses have different snapshot
+IDs yet compatible source facts? What additional check is needed if a file changes between analyses?
+Which UI claims must remain partial when only 12 of 45 eligible files were parsed?
+
+Active recall: Day 1 sketch canonical facts versus module projection; Day 3 explain source provenance on
+an aggregate arrow; Day 7 implement cycle-safe traversal from memory; Day 14 audit cache invalidation
+after a source change or revoked grant; Day 30 defend which Module 04 and 40 requirements remain planned.
+
+Tutor prompt: “Give me a synthetic route/controller/service import graph. Ask me to classify each node
+and edge as observed, inferred grouping, or unknown; then challenge any unsupported call or runtime claim.”

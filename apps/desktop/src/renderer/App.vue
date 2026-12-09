@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { buildDependencyAnalysisRequest } from './dependency-contract';
+import { buildModuleProjection } from './architecture-modules';
 import {
   buildArchitectureProjection,
   oneHopNodeIds,
+  traceArchitecture,
   type ArchitectureEdge,
   type ArchitectureNode,
   type ArchitectureProjection,
@@ -98,7 +100,7 @@ interface SymbolEvidence {
 }
 interface SourceAnalysisResult {
   status: 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
-  files: Array<{ relativePath: string; parser: { symbols: SymbolEvidence[] } }>;
+  files: Array<{ relativePath: string; sha256: string; parser: { symbols: SymbolEvidence[] } }>;
   analyzedEntryCount?: number;
   rejectedEntries?: Array<{ entryId: string; relativePath: string; reason: string }>;
   diagnostics: string[];
@@ -444,7 +446,7 @@ const currentPage = ref(1);
 const architectureProjection = ref<ArchitectureProjection | null>(null);
 const architectureVisible = ref(false);
 const architectureSearch = ref('');
-const architectureKindFilter = ref<'ALL' | 'PROJECT' | 'FILE' | 'FUNCTION' | 'API'>('ALL');
+const architectureKindFilter = ref('ALL');
 const architectureSelectedNodeId = ref<string | null>(null);
 const architectureSelectedEdgeId = ref<string | null>(null);
 const architectureMode = ref<'GRAPH' | 'TABLE'>('GRAPH');
@@ -452,6 +454,36 @@ const architectureZoom = ref(1);
 const architecturePan = ref({ x: 0, y: 0 });
 const architectureExpandedNodeId = ref<string | null>(null);
 const architectureLoading = ref(false);
+const architectureCancelRequested = ref(false);
+const architectureLoadStep = ref('');
+const selectedArchitectureNode = computed(() =>
+  architectureProjection.value?.nodes.find((node) => node.id === architectureSelectedNodeId.value),
+);
+const selectedArchitectureEdge = computed(() =>
+  architectureProjection.value?.edges.find((edge) => edge.id === architectureSelectedEdgeId.value),
+);
+const architectureTrace = computed(() =>
+  architectureProjection.value && architectureSelectedNodeId.value
+    ? traceArchitecture(architectureProjection.value, architectureSelectedNodeId.value)
+    : null,
+);
+const architectureTraceIds = computed(
+  () =>
+    new Set([
+      ...(architectureTrace.value?.upstream ?? []),
+      ...(architectureTrace.value?.downstream ?? []),
+    ]),
+);
+const architectureProjectType = computed(() => {
+  const hasFrontend = Boolean(applicationAnalysis.value?.frontendComponents.length);
+  const hasBackend = Boolean(applicationAnalysis.value?.routes.length);
+  if (hasFrontend && hasBackend) return 'Mixed frontend/backend static evidence';
+  if (hasFrontend) return 'Frontend static evidence (TSX)';
+  if (hasBackend) return 'Backend static evidence (routes)';
+  return selectedProject.value?.role === 'OTHER'
+    ? 'Project type unknown'
+    : `${selectedProject.value?.role.replaceAll('_', ' ')} (registered role)`;
+});
 const activeCoverage = computed<CoverageReport | null>(() => {
   if (structureTab.value === 'symbols') return symbolAnalysis.value?.coverage ?? null;
   if (structureTab.value === 'dependencies') return dependencyAnalysis.value?.coverage ?? null;
@@ -476,11 +508,11 @@ const visibleArchitectureNodes = computed(() => {
     : null;
   return projection.nodes.filter((node) => {
     if (expanded && !expanded.has(node.id)) return false;
-    if (architectureKindFilter.value !== 'ALL' && node.kind !== architectureKindFilter.value)
+    if (architectureKindFilter.value !== 'ALL' && node.layer !== architectureKindFilter.value)
       return false;
     return (
       !query ||
-      `${node.kind} ${node.label} ${node.location?.relativePath ?? ''}`
+      `${node.layer ?? node.kind} ${node.label} ${(node.files ?? []).join(' ')}`
         .toLocaleLowerCase()
         .includes(query)
     );
@@ -493,19 +525,42 @@ const visibleArchitectureEdges = computed(() => {
   );
 });
 const architectureLayoutNodes = computed(() => {
-  const columns: Record<ArchitectureNode['kind'], number> = {
-    PROJECT: 24,
-    FILE: 250,
-    FUNCTION: 500,
-    API: 750,
-  };
+  const order = [
+    'Routes',
+    'Controllers',
+    'Services',
+    'Models',
+    'Pages',
+    'Components',
+    'State & logic',
+    'API calls',
+    'Other',
+  ];
+  const layers = [
+    ...new Set(visibleArchitectureNodes.value.map((node) => node.layer ?? 'Other')),
+  ].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const rows: Record<string, number> = {};
   return visibleArchitectureNodes.value.map((node) => {
-    const row = rows[node.kind] ?? 0;
-    rows[node.kind] = row + 1;
-    return { node, x: columns[node.kind], y: 24 + row * 88 };
+    const layer = node.layer ?? 'Other';
+    const row = rows[layer] ?? 0;
+    rows[layer] = row + 1;
+    return { node, x: 24 + layers.indexOf(layer) * 220, y: 54 + row * 112 };
   });
 });
+const architectureStageWidth = computed(() =>
+  Math.max(720, architectureLayerHeadings.value.length * 220 + 24),
+);
+const architectureStageHeight = computed(() =>
+  Math.max(520, ...architectureLayoutNodes.value.map((item) => item.y + 92)),
+);
+const architectureLayerHeadings = computed(() =>
+  [...new Set(architectureLayoutNodes.value.map((item) => item.node.layer ?? 'Other'))].map(
+    (layer) => ({
+      layer,
+      x: architectureLayoutNodes.value.find((item) => item.node.layer === layer)?.x ?? 24,
+    }),
+  ),
+);
 function architecturePosition(nodeId: string) {
   return architectureLayoutNodes.value.find((item) => item.node.id === nodeId);
 }
@@ -514,15 +569,15 @@ function architectureEdgeGeometry(edge: ArchitectureEdge) {
   const target = architecturePosition(edge.target);
   if (!source || !target) return null;
   const forward = source.x <= target.x;
-  const x1 = forward ? source.x + 172 : source.x;
-  const x2 = forward ? target.x : target.x + 172;
+  const x1 = forward ? source.x + 190 : source.x;
+  const x2 = forward ? target.x : target.x + 190;
   return {
     x1,
     y1: source.y + 30,
     x2,
     y2: target.y + 30,
     labelX: (x1 + x2) / 2,
-    labelY: (source.y + target.y) / 2 + 24,
+    labelY: (source.y + target.y) / 2 - 8,
   };
 }
 const totalPages = computed(() =>
@@ -1682,6 +1737,50 @@ function rebuildArchitectureProjection(): void {
   const project = selectedProject.value;
   const snapshot = selectedStructure.value;
   if (!project || !snapshot) return;
+  const results = [symbolAnalysis.value, dependencyAnalysis.value, applicationAnalysis.value];
+  if (
+    results.some((result) => !result || ['FAILED', 'BLOCKED', 'CANCELLED'].includes(result.status))
+  ) {
+    architectureProjection.value = null;
+    return;
+  }
+  // Each analysis authorization makes its own validated structure observation. Their
+  // observation IDs differ even when the project has not changed; compare facts to
+  // their own authorized snapshot, then keep the final observation for this view.
+  const symbolRevision = symbolAnalysis.value?.coverage?.snapshotId;
+  const dependencyRevision = dependencyAnalysis.value?.coverage?.snapshotId;
+  const applicationRevision = applicationAnalysis.value?.coverage?.snapshotId;
+  const symbolHashes = new Map(
+    symbolAnalysis.value?.files.map((file) => [file.relativePath, file.sha256]),
+  );
+  const sourceChanged = (path: string, hash: string) =>
+    symbolHashes.has(path) && symbolHashes.get(path) !== hash;
+  const applicationFacts = [
+    ...(applicationAnalysis.value?.routes ?? []),
+    ...(applicationAnalysis.value?.controllers ?? []),
+    ...(applicationAnalysis.value?.services ?? []),
+    ...(applicationAnalysis.value?.frontendComponents ?? []),
+  ];
+  if (
+    !symbolRevision ||
+    !dependencyRevision ||
+    !applicationRevision ||
+    applicationRevision !== snapshot.snapshotId ||
+    dependencyAnalysis.value?.relationships.some((row) => row.snapshotId !== dependencyRevision) ||
+    dependencyAnalysis.value?.relationships.some((row) =>
+      sourceChanged(row.relativeSourcePath, row.sourceRevision),
+    ) ||
+    applicationAnalysis.value?.routes.some((row) => row.snapshotId !== applicationRevision) ||
+    applicationFacts.some((row) => sourceChanged(row.relativeSourcePath, row.sourceRevision)) ||
+    symbolAnalysis.value?.files.some((file) =>
+      file.parser.symbols.some((symbol) => symbol.snapshotId !== symbolRevision),
+    )
+  ) {
+    architectureProjection.value = null;
+    operationError.value =
+      'Architecture evidence spans incompatible revisions. Refresh the project and retry.';
+    return;
+  }
   const symbolFiles = (symbolAnalysis.value?.files ?? []).map((file) => ({
     relativePath: file.relativePath,
     symbols: file.parser.symbols.map((symbol) => ({
@@ -1714,59 +1813,108 @@ function rebuildArchitectureProjection(): void {
     sourceLocation: { relativePath: route.relativeSourcePath, ...route.sourceLocation },
     resolutionStatus: route.resolutionStatus,
   }));
-  architectureProjection.value = buildArchitectureProjection({
+  const facts = buildArchitectureProjection({
     workspaceId: project.workspaceId,
     projectId: project.projectId,
     projectName: project.name,
     snapshotId: snapshot.snapshotId,
-    sourceRevision: snapshot.snapshotId,
-    status: [
-      symbolAnalysis.value?.status,
-      dependencyAnalysis.value?.status,
-      applicationAnalysis.value?.status,
-    ].includes('PARTIAL')
-      ? 'PARTIAL'
-      : 'COMPLETED',
+    sourceRevision: (symbolAnalysis.value?.files ?? [])
+      .map((file) => `${file.relativePath}:${file.sha256}`)
+      .sort()
+      .join('|'),
+    status:
+      [
+        symbolAnalysis.value?.status,
+        dependencyAnalysis.value?.status,
+        applicationAnalysis.value?.status,
+      ].includes('PARTIAL') || snapshot.status === 'PARTIAL'
+        ? 'PARTIAL'
+        : 'COMPLETED',
     files: symbolFiles,
     dependencies,
     routes,
   });
+  architectureProjection.value = buildModuleProjection(
+    facts,
+    new Set(
+      (applicationAnalysis.value?.frontendComponents ?? []).map((row) => row.relativeSourcePath),
+    ),
+  );
 }
 
 async function viewArchitecture(project: ProjectSession): Promise<void> {
   if (project.sessionState !== 'ACTIVE' || architectureLoading.value) return;
   architectureVisible.value = true;
-  architectureLoading.value = true;
+  architectureLoadStep.value = 'Analyze this project to build a current module map';
   architectureSearch.value = '';
   architectureKindFilter.value = 'ALL';
   architectureSelectedNodeId.value = null;
   architectureExpandedNodeId.value = null;
   architectureZoom.value = 1;
   architecturePan.value = { x: 0, y: 0 };
+  if (
+    architectureProjection.value?.projectId === project.projectId &&
+    architectureProjection.value.snapshotId === selectedStructure.value?.snapshotId
+  )
+    return;
+  architectureProjection.value = null;
+}
+
+async function analyzeArchitecture(project: ProjectSession): Promise<void> {
+  if (project.sessionState !== 'ACTIVE' || architectureLoading.value) return;
+  architectureLoading.value = true;
+  architectureCancelRequested.value = false;
+  architectureLoadStep.value = 'Reading your project';
   operationError.value = '';
   operationMessage.value = 'Building a bounded, read-only architecture projection…';
+  const priorTab = structureTab.value;
   try {
     if (!selectedStructure.value) await discoverStructure(project);
+    if (architectureCancelRequested.value || selectedProject.value?.projectId !== project.projectId)
+      return;
     await analyzeSymbols(project);
+    if (architectureCancelRequested.value || selectedProject.value?.projectId !== project.projectId)
+      return;
+    architectureLoadStep.value = 'Finding the main parts';
     await analyzeDependencies(project);
+    if (architectureCancelRequested.value || selectedProject.value?.projectId !== project.projectId)
+      return;
     await analyzeApplication(project);
+    if (architectureCancelRequested.value || selectedProject.value?.projectId !== project.projectId)
+      return;
+    if (selectedProject.value?.projectId !== project.projectId || project.sessionState !== 'ACTIVE')
+      return;
+    architectureLoadStep.value = 'Drawing the map';
     rebuildArchitectureProjection();
     operationMessage.value =
       architectureProjection.value?.status === 'PARTIAL'
         ? 'Architecture Explorer is partial; unknown relationships remain visible as unknown.'
         : 'Architecture Explorer is ready from authorized static evidence.';
   } catch (error) {
+    if (architectureCancelRequested.value || selectedProject.value?.projectId !== project.projectId)
+      return;
     architectureProjection.value = null;
     operationError.value = `Architecture Explorer unavailable (${sanitizedFailureCode(error)}).`;
   } finally {
+    if (selectedProject.value?.projectId === project.projectId) structureTab.value = priorTab;
     architectureLoading.value = false;
+    architectureCancelRequested.value = false;
   }
+}
+
+function cancelArchitectureAnalysis(): void {
+  if (!architectureLoading.value || architectureCancelRequested.value) return;
+  architectureCancelRequested.value = true;
+  invalidateInspectorContext();
+  architectureLoadStep.value = 'Cancelling current analysis';
+  operationMessage.value = 'Cancelling after the current bounded read finishes.';
 }
 
 function selectArchitectureNode(node: ArchitectureNode): void {
   architectureSelectedNodeId.value = node.id;
   architectureSelectedEdgeId.value = null;
   clearInspectorSelection();
+  if (node.kind === 'MODULE') return;
   if (node.kind === 'FILE') {
     selectedStructureEntryId.value =
       selectedStructure.value?.entries.find(
@@ -1795,12 +1943,10 @@ function selectArchitectureEdge(edge: ArchitectureEdge): void {
   architectureSelectedEdgeId.value = edge.id;
   architectureSelectedNodeId.value = null;
   clearInspectorSelection();
-  const source = architectureProjection.value?.nodes.find((node) => node.id === edge.source);
-  if (source) selectArchitectureNode(source);
-  architectureSelectedEdgeId.value = edge.id;
 }
 
 function closeArchitecture(): void {
+  if (architectureLoading.value) cancelArchitectureAnalysis();
   architectureVisible.value = false;
   architectureSelectedNodeId.value = null;
   architectureSelectedEdgeId.value = null;
@@ -2336,7 +2482,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   }}
                   relationships</span
                 >
-                <span v-else> · Building a bounded projection…</span>
+                <span v-else> · {{ architectureLoadStep || 'Ready to analyze' }}</span>
               </div>
               <span
                 v-if="architectureProjection?.truncated"
@@ -2346,17 +2492,49 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               >
             </div>
             <div class="architecture-toolbar">
+              <button
+                v-if="!architectureProjection"
+                type="button"
+                class="primary-action"
+                :disabled="architectureLoading"
+                @click="analyzeArchitecture(selectedProject)"
+              >
+                {{ architectureLoading ? architectureLoadStep : 'Analyze architecture' }}
+              </button>
+              <button
+                v-else
+                type="button"
+                class="secondary-action"
+                :disabled="architectureLoading"
+                @click="analyzeArchitecture(selectedProject)"
+              >
+                Refresh architecture
+              </button>
+              <button
+                v-if="architectureLoading"
+                type="button"
+                class="secondary-action"
+                :disabled="architectureCancelRequested"
+                @click="cancelArchitectureAnalysis"
+              >
+                {{ architectureCancelRequested ? 'Cancelling…' : 'Cancel analysis' }}
+              </button>
               <input
                 v-model="architectureSearch"
                 aria-label="Search architecture nodes"
                 placeholder="Search nodes"
               />
-              <select v-model="architectureKindFilter" aria-label="Filter architecture node type">
-                <option value="ALL">All types</option>
-                <option value="PROJECT">Projects</option>
-                <option value="FILE">Files</option>
-                <option value="FUNCTION">Functions</option>
-                <option value="API">Supported APIs</option>
+              <select v-model="architectureKindFilter" aria-label="Filter architecture layer">
+                <option value="ALL">All layers</option>
+                <option value="Routes">Routes</option>
+                <option value="Controllers">Controllers</option>
+                <option value="Services">Services</option>
+                <option value="Models">Models</option>
+                <option value="Pages">Pages</option>
+                <option value="Components">Components</option>
+                <option value="State & logic">State &amp; logic</option>
+                <option value="API calls">API calls</option>
+                <option value="Other">Other</option>
               </select>
               <button
                 type="button"
@@ -2440,8 +2618,26 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               </button>
             </div>
             <p class="architecture-note">
-              Static, read-only projection from the authorized snapshot. Relationships are
-              directional and carry relative source provenance; runtime behavior is not established.
+              {{ architectureProjectType }}
+              <template v-if="selectedObservation?.declaredFrameworks?.length">
+                · Declared: {{ selectedObservation.declaredFrameworks.join(', ') }}</template
+              >. Logical modules grouped from authorized static facts.
+              {{ architectureProjection?.nodes.length ?? 0 }} groups from
+              {{
+                architectureProjection?.nodes.reduce(
+                  (total, node) => total + (node.files?.length ?? 0),
+                  0,
+                ) ?? 0
+              }}
+              unique analyzed files. {{ symbolAnalysis?.coverage?.counts.parsedInputs ?? 0 }}/{{
+                symbolAnalysis?.coverage?.counts.eligibleSourceFiles ?? 0
+              }}
+              eligible source files parsed.
+              {{
+                architectureProjection?.status === 'PARTIAL'
+                  ? 'Coverage is partial; unseen relationships remain unknown.'
+                  : 'Imports show dependencies, not function calls.'
+              }}
             </p>
             <div
               v-if="architectureProjection && architectureMode === 'GRAPH'"
@@ -2452,16 +2648,32 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 role="application"
                 aria-label="Interactive architecture graph. Use the pan controls or select a node."
               >
+                <p v-if="architectureProjection.nodes.length === 0" class="analysis-empty-state">
+                  No eligible analyzed modules were found in this project. Coverage and unsupported
+                  inputs remain available in the analysis tabs.
+                </p>
                 <div
+                  v-else
                   class="architecture-graph-viewport"
                   :style="{
                     transform: `translate(${architecturePan.x}px, ${architecturePan.y}px) scale(${architectureZoom})`,
                   }"
                 >
-                  <div class="architecture-graph-stage">
+                  <div
+                    class="architecture-graph-stage"
+                    :style="{
+                      width: `${architectureStageWidth}px`,
+                      minHeight: `${architectureStageHeight}px`,
+                    }"
+                    @click.self="resetArchitectureView"
+                  >
                     <svg
                       class="architecture-graph-svg"
-                      viewBox="0 0 950 700"
+                      :style="{
+                        width: `${architectureStageWidth}px`,
+                        height: `${architectureStageHeight}px`,
+                      }"
+                      :viewBox="`0 0 ${architectureStageWidth} ${architectureStageHeight}`"
                       aria-label="Directional architecture relationships"
                     >
                       <defs>
@@ -2476,11 +2688,26 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                           <path d="M0,0 L8,4 L0,8 z" />
                         </marker>
                       </defs>
+                      <text
+                        v-for="heading in architectureLayerHeadings"
+                        :key="heading.layer"
+                        class="architecture-layer-heading"
+                        :x="heading.x"
+                        y="26"
+                      >
+                        {{ heading.layer }}
+                      </text>
                       <g
                         v-for="edge in visibleArchitectureEdges"
                         :key="edge.id"
                         class="architecture-edge"
-                        :class="{ selected: architectureSelectedEdgeId === edge.id }"
+                        :class="{
+                          selected: architectureSelectedEdgeId === edge.id,
+                          dimmed:
+                            architectureTrace &&
+                            !architectureTraceIds.has(edge.source) &&
+                            !architectureTraceIds.has(edge.target),
+                        }"
                         @click="selectArchitectureEdge(edge)"
                       >
                         <template v-if="architectureEdgeGeometry(edge)">
@@ -2489,6 +2716,11 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                             marker-end="url(#architecture-arrow)"
                           />
                           <text
+                            v-if="
+                              architectureSelectedEdgeId === edge.id ||
+                              architectureSelectedNodeId === edge.source ||
+                              architectureSelectedNodeId === edge.target
+                            "
                             :x="architectureEdgeGeometry(edge)?.labelX"
                             :y="architectureEdgeGeometry(edge)?.labelY"
                           >
@@ -2502,24 +2734,31 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       :key="item.node.id"
                       type="button"
                       class="architecture-node"
+                      :data-layer="item.node.layer"
                       :class="[
                         `architecture-node-${item.node.kind.toLowerCase()}`,
-                        { selected: architectureSelectedNodeId === item.node.id },
+                        {
+                          selected: architectureSelectedNodeId === item.node.id,
+                          dimmed: architectureTrace && !architectureTraceIds.has(item.node.id),
+                        },
                       ]"
                       :style="{ left: `${item.x}px`, top: `${item.y}px` }"
                       :aria-label="`${item.node.kind}: ${item.node.label}`"
                       :title="`${item.node.kind}: ${item.node.label} · ${item.node.location ? `${item.node.location.relativePath}:${item.node.location.startLine}:${item.node.location.startColumn}` : 'Project metadata'}`"
                       @click="selectArchitectureNode(item.node)"
                     >
-                      <span class="architecture-node-kind">{{ item.node.kind }}</span><strong>{{
-                        item.node.label
-                      }}</strong
-                      ><small>{{ item.node.evidenceState.replaceAll('_', ' ') }}</small>
+                      <span class="architecture-node-kind">{{
+                        item.node.layer ?? item.node.kind
+                      }}</span><strong>{{ item.node.label }}</strong
+                      ><small
+                        >{{ item.node.files?.length ?? 0 }} files · grouped static evidence</small
+                      >
                     </button>
                   </div>
                 </div>
               </div>
               <aside
+                v-if="false"
                 class="architecture-relationship-panel"
                 aria-label="Visible architecture relationships"
               >
@@ -2617,11 +2856,15 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               </table>
             </div>
             <div v-else class="analysis-empty-state">
-              <strong>Architecture projection unavailable.</strong
-              ><span
-                >No graph is fabricated when authorization, revision or source evidence is
-                unavailable.</span
-              >
+              <strong>{{
+                architectureLoading
+                  ? architectureLoadStep
+                  : 'Architecture map needs current evidence.'
+              }}</strong>
+              <span>{{
+                operationError ||
+                'Choose Analyze architecture to authorize bounded source analysis. No project code is executed.'
+              }}</span>
             </div>
           </section>
         </template>
@@ -4199,7 +4442,104 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
           <span v-else class="sr-only">Expand Inspector</span>
         </button>
         <div v-show="!inspectorCollapsed" id="inspector-content">
-          <template v-if="selectedProject && selectedObservation">
+          <template v-if="architectureVisible && selectedArchitectureNode">
+            <p>
+              <strong>{{ selectedArchitectureNode.label }}</strong>
+            </p>
+            <p class="inspector-status">
+              {{ selectedArchitectureNode.layer }} · inferred presentation grouping
+            </p>
+            <p class="inspector-note">{{ selectedArchitectureNode.derivation }}</p>
+            <h3>Grouped source files</h3>
+            <ul>
+              <li v-for="file in selectedArchitectureNode.files" :key="file">{{ file }}</li>
+            </ul>
+            <h3>Depends on</h3>
+            <ul>
+              <li
+                v-for="edge in architectureProjection?.edges.filter(
+                  (item) => item.source === selectedArchitectureNode?.id,
+                )"
+                :key="edge.id"
+              >
+                <button
+                  type="button"
+                  class="inspector-related-link"
+                  @click="
+                    selectArchitectureNode(
+                      architectureProjection!.nodes.find((node) => node.id === edge.target)!,
+                    )
+                  "
+                >
+                  {{ edge.kind }} →
+                  {{ architectureProjection?.nodes.find((node) => node.id === edge.target)?.label }}
+                </button>
+                · {{ edge.contributors?.length ?? 1 }} source facts
+              </li>
+            </ul>
+            <h3>Used by</h3>
+            <ul>
+              <li
+                v-for="edge in architectureProjection?.edges.filter(
+                  (item) => item.target === selectedArchitectureNode?.id,
+                )"
+                :key="edge.id"
+              >
+                <button
+                  type="button"
+                  class="inspector-related-link"
+                  @click="
+                    selectArchitectureNode(
+                      architectureProjection!.nodes.find((node) => node.id === edge.source)!,
+                    )
+                  "
+                >
+                  {{ architectureProjection?.nodes.find((node) => node.id === edge.source)?.label }}
+                  → {{ edge.kind }}
+                </button>
+                · {{ edge.contributors?.length ?? 1 }} source facts
+              </li>
+            </ul>
+          </template>
+          <template v-else-if="architectureVisible && selectedArchitectureEdge">
+            <p>
+              <strong>{{ selectedArchitectureEdge.kind }}</strong>
+            </p>
+            <p class="inspector-status">
+              {{
+                architectureProjection?.nodes.find(
+                  (node) => node.id === selectedArchitectureEdge?.source,
+                )?.label
+              }}
+              →
+              {{
+                architectureProjection?.nodes.find(
+                  (node) => node.id === selectedArchitectureEdge?.target,
+                )?.label
+              }}
+            </p>
+            <p class="inspector-note">
+              {{ selectedArchitectureEdge.contributors?.length ?? 1 }} contributing static facts.
+              Imports do not establish calls or runtime behavior.
+            </p>
+            <ul>
+              <li v-for="fact in selectedArchitectureEdge.contributors" :key="fact.id">
+                {{ fact.location?.relativePath ?? 'Authorized source evidence'
+                }}<span v-if="fact.location"
+                  >:{{ fact.location.startLine }}:{{ fact.location.startColumn }}</span
+                >
+              </li>
+            </ul>
+          </template>
+          <template v-else-if="architectureVisible">
+            <p>
+              <strong>{{ selectedProject?.name }}</strong>
+            </p>
+            <p class="inspector-status">
+              Select a module or relationship to inspect its supported source evidence.
+            </p>
+          </template>
+          <template v-else-if="selectedProject && selectedObservation">
             <p>
               <strong>{{ selectedProject.name }}</strong>
             </p>
@@ -6549,7 +6889,7 @@ button {
 }
 .architecture-graph-pane {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.34fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
   overflow: hidden;
@@ -6586,6 +6926,11 @@ button {
 }
 .architecture-graph-svg marker path {
   fill: var(--da-color-primary);
+}
+.architecture-layer-heading {
+  fill: var(--da-color-primary);
+  font-size: 14px;
+  font-weight: 700;
 }
 .architecture-edge text {
   fill: var(--da-color-primary);
@@ -6631,6 +6976,48 @@ button {
   color: var(--da-color-primary);
   font-size: 10px;
   letter-spacing: 0.06em;
+}
+.architecture-node-module {
+  width: 190px;
+  min-height: 74px;
+  border-left: 4px solid var(--da-color-primary);
+}
+.architecture-node-module[data-layer='Services'] {
+  border-left-color: #5ab49a;
+}
+.architecture-node-module[data-layer='Models'] {
+  border-left-color: #9c8de0;
+}
+.architecture-node-module[data-layer='Controllers'] {
+  border-left-color: #6ea9d6;
+}
+.architecture-node-module[data-layer='Pages'] {
+  border-left-color: #6ea9d6;
+}
+.architecture-node-module[data-layer='Components'] {
+  border-left-color: #5ab49a;
+}
+.architecture-node.dimmed,
+.architecture-edge.dimmed {
+  opacity: 0.2;
+}
+#inspector-content h3 {
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 14px 0 6px;
+}
+.inspector-related-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--da-color-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inspector-related-link:hover,
+.inspector-related-link:focus-visible {
+  text-decoration: underline;
 }
 .architecture-node small {
   color: var(--da-color-text-secondary);

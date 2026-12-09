@@ -1,4 +1,4 @@
-export type ArchitectureNodeKind = 'PROJECT' | 'FILE' | 'FUNCTION' | 'API';
+export type ArchitectureNodeKind = 'PROJECT' | 'FILE' | 'FUNCTION' | 'API' | 'MODULE';
 export type ArchitectureEvidenceState =
   'OBSERVED_STATIC' | 'INFERRED_STATIC' | 'UNRESOLVED' | 'UNKNOWN';
 
@@ -21,6 +21,8 @@ export interface ArchitectureNode {
   evidenceState: ArchitectureEvidenceState;
   location?: ArchitectureLocation;
   derivation?: string;
+  layer?: string;
+  files?: string[];
 }
 
 export interface ArchitectureEdge {
@@ -35,6 +37,7 @@ export interface ArchitectureEdge {
   evidenceState: ArchitectureEvidenceState;
   location?: ArchitectureLocation;
   derivation?: string;
+  contributors?: Array<{ id: string; location?: ArchitectureLocation }>;
 }
 
 export interface ArchitectureProjection {
@@ -320,4 +323,32 @@ export function oneHopNodeIds(projection: ArchitectureProjection, nodeId: string
     if (edge.target === nodeId) visible.add(edge.source);
   }
   return visible;
+}
+
+export function traceArchitecture(
+  projection: ArchitectureProjection,
+  nodeId: string,
+): { upstream: Set<string>; downstream: Set<string> } {
+  function walk(reverse: boolean): Set<string> {
+    const visited = new Set<string>([nodeId]);
+    const queue = [nodeId];
+    while (queue.length && visited.size <= projection.limits.maxNodes) {
+      const current = queue.shift()!;
+      for (const edge of projection.edges) {
+        const next = reverse
+          ? edge.target === current
+            ? edge.source
+            : null
+          : edge.source === current
+            ? edge.target
+            : null;
+        if (next && !visited.has(next)) {
+          visited.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    return visited;
+  }
+  return { upstream: walk(true), downstream: walk(false) };
 }
