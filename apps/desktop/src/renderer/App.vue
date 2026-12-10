@@ -1995,6 +1995,79 @@ function panArchitecture(direction: 'left' | 'right' | 'up' | 'down'): void {
   };
 }
 
+function handleArchitectureWheel(event: WheelEvent): void {
+  const canvas = architectureCanvas.value;
+  if (!canvas) return;
+  event.preventDefault();
+  const isZoomGesture = event.ctrlKey || event.metaKey;
+  if (!isZoomGesture) {
+    architectureUserMoved.value = true;
+    architecturePan.value = {
+      x: Math.max(
+        -Math.max(320, architectureStageWidth.value),
+        Math.min(
+          Math.max(320, architectureStageWidth.value),
+          architecturePan.value.x - event.deltaX,
+        ),
+      ),
+      y: Math.max(
+        -Math.max(240, architectureStageHeight.value),
+        Math.min(
+          Math.max(240, architectureStageHeight.value),
+          architecturePan.value.y - event.deltaY,
+        ),
+      ),
+    };
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const focalX = event.clientX - rect.left;
+  const focalY = event.clientY - rect.top;
+  const previousZoom = architectureZoom.value;
+  const nextZoom = Math.max(0.75, Math.min(1.8, previousZoom * Math.exp(-event.deltaY * 0.01)));
+  if (nextZoom === previousZoom) return;
+  const contentX = (focalX - architecturePan.value.x) / previousZoom;
+  const contentY = (focalY - architecturePan.value.y) / previousZoom;
+  architectureUserMoved.value = true;
+  architectureZoom.value = nextZoom;
+  architecturePan.value = {
+    x: focalX - contentX * nextZoom,
+    y: focalY - contentY * nextZoom,
+  };
+}
+
+function handleArchitectureKeydown(event: KeyboardEvent): void {
+  if (event.key === '+' || event.key === '=') {
+    event.preventDefault();
+    architectureUserMoved.value = true;
+    architectureZoom.value = Math.min(1.8, architectureZoom.value + 0.1);
+  } else if (event.key === '-' || event.key === '_') {
+    event.preventDefault();
+    architectureUserMoved.value = true;
+    architectureZoom.value = Math.max(0.75, architectureZoom.value - 0.1);
+  } else if (event.key === '0') {
+    event.preventDefault();
+    fitArchitecture();
+  } else if (
+    event.key === 'ArrowLeft' ||
+    event.key === 'ArrowRight' ||
+    event.key === 'ArrowUp' ||
+    event.key === 'ArrowDown'
+  ) {
+    event.preventDefault();
+    panArchitecture(
+      ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[
+        event.key
+      ],
+    );
+  }
+}
+
+function setArchitectureLayerFilter(layer: string, event: MouseEvent): void {
+  architectureKindFilter.value = layer;
+  (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
+}
+
 function startArchitectureDrag(event: PointerEvent): void {
   if (event.button !== 0) return;
   architectureDrag = {
@@ -2575,12 +2648,35 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 aria-label="Search architecture modules and areas"
                 placeholder="Search modules or areas"
               />
-              <select v-model="architectureKindFilter" aria-label="Filter architecture layer">
-                <option value="ALL">All layers</option>
-                <option v-for="layer in architectureAvailableLayers" :key="layer" :value="layer">
-                  {{ layer }}
-                </option>
-              </select>
+              <details class="architecture-layer-filter">
+                <summary aria-label="Filter architecture layer">
+                  {{ architectureKindFilter === 'ALL' ? 'All layers' : architectureKindFilter }}
+                </summary>
+                <div
+                  class="architecture-layer-options"
+                  role="listbox"
+                  aria-label="Architecture layers"
+                >
+                  <button
+                    type="button"
+                    role="option"
+                    :aria-selected="architectureKindFilter === 'ALL'"
+                    @click="setArchitectureLayerFilter('ALL', $event)"
+                  >
+                    All layers
+                  </button>
+                  <button
+                    v-for="layer in architectureAvailableLayers"
+                    :key="layer"
+                    type="button"
+                    role="option"
+                    :aria-selected="architectureKindFilter === layer"
+                    @click="setArchitectureLayerFilter(layer, $event)"
+                  >
+                    {{ layer }}
+                  </button>
+                </div>
+              </details>
               <button
                 v-if="!architectureProjection"
                 type="button"
@@ -2666,7 +2762,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 role="application"
                 aria-label="Interactive architecture graph. Select a module or use the canvas navigation controls."
                 @click.self="clearArchitectureSelection"
+                tabindex="0"
+                @wheel="handleArchitectureWheel"
+                @keydown="handleArchitectureKeydown"
               >
+                <span class="architecture-gesture-hint" aria-hidden="true">
+                  Pinch to zoom · two-finger pan · Ctrl/⌘ + wheel to zoom
+                </span>
                 <p v-if="architectureProjection.nodes.length === 0" class="analysis-empty-state">
                   No eligible analyzed modules were found in this project. Coverage and unsupported
                   inputs remain available in the analysis tabs.
@@ -4609,9 +4711,14 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               supported connections in scope.
             </p>
             <h3>Grouped source files</h3>
-            <ul class="architecture-source-list">
-              <li v-for="file in selectedArchitectureNode.files" :key="file">{{ file }}</li>
-            </ul>
+            <details class="architecture-source-files" open>
+              <summary>
+                Grouped source files ({{ selectedArchitectureNode.files?.length ?? 0 }})
+              </summary>
+              <ul class="architecture-source-list">
+                <li v-for="file in selectedArchitectureNode.files" :key="file">{{ file }}</li>
+              </ul>
+            </details>
             <h3>Depends on</h3>
             <ul>
               <li
@@ -4782,6 +4889,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   ? '; unseen dependencies remain unknown'
                   : ''
               }}.
+            </p>
+            <p v-if="symbolAnalysis?.coverage" class="inspector-note">
+              Coverage: {{ symbolAnalysis.coverage.counts.observedStructureEntries }} discovered
+              entries · {{ symbolAnalysis.coverage.counts.eligibleSourceFiles }} eligible source
+              files · {{ symbolAnalysis.coverage.counts.parsedInputs }} analyzed ·
+              {{ symbolAnalysis.coverage.counts.unobservedInputs ?? 0 }} not analyzed in this
+              bounded run.
             </p>
             <p class="inspector-note">
               Select a module to trace dependencies or a connection to inspect its source location.
@@ -6061,23 +6175,23 @@ button {
   gap: 8px;
 }
 .application-panel .symbol-panel-header {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .application-panel .symbol-panel-header > div:first-child {
-  flex: 0 0 142px;
+  flex: 0 1 142px;
 }
 .application-panel .symbol-filters {
   flex: 1 1 auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: flex-start;
 }
 .symbol-panel-header {
   flex: 0 0 auto;
   min-height: 38px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .symbol-panel-header > div:first-child {
-  flex: 0 0 142px;
+  flex: 0 1 142px;
   min-width: 0;
   overflow: hidden;
   color: var(--da-color-text-primary);
@@ -6089,8 +6203,8 @@ button {
   flex: 1 1 auto;
   min-width: 0;
   justify-content: flex-start;
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  overflow: visible;
   scrollbar-width: thin;
   gap: 4px;
 }
@@ -6105,6 +6219,9 @@ button {
 }
 .symbol-filters > * {
   flex-shrink: 0;
+}
+.symbol-filters .primary-action {
+  margin-left: auto;
 }
 .symbol-panel-header > div:first-child span {
   color: var(--da-color-text-secondary);
@@ -7179,14 +7296,67 @@ button {
   color: var(--da-color-primary);
 }
 .architecture-toolbar {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  align-items: stretch;
+  overflow: visible;
 }
 .architecture-toolbar input {
-  flex: 1 1 150px;
-  width: 150px;
+  flex: 1 1 180px;
+  width: min(260px, 100%);
 }
 .architecture-toolbar select {
-  flex: 0 1 145px;
+  flex: 0 1 170px;
+}
+.architecture-layer-filter {
+  position: relative;
+  flex: 0 1 170px;
+  min-width: 120px;
+}
+.architecture-layer-filter summary {
+  min-height: 32px;
+  padding: 6px 28px 6px 8px;
+  overflow: hidden;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.architecture-layer-filter[open] {
+  z-index: 12;
+}
+.architecture-layer-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 13;
+  display: grid;
+  width: max-content;
+  min-width: 100%;
+  max-height: 240px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface-raised);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 35%);
+}
+.architecture-layer-options button {
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--da-color-text-primary);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.architecture-layer-options button:hover,
+.architecture-layer-options button:focus-visible,
+.architecture-layer-options button[aria-selected='true'] {
+  background: color-mix(in srgb, var(--da-color-primary) 18%, transparent);
+  outline: none;
 }
 .architecture-toolbar > button {
   white-space: nowrap;
@@ -7230,6 +7400,19 @@ button {
   color: var(--da-color-text-primary);
   text-align: left;
   cursor: pointer;
+}
+.architecture-more > button {
+  position: absolute;
+  left: 0;
+  z-index: 11;
+  min-width: 174px;
+  white-space: nowrap;
+}
+.architecture-more > button:first-of-type {
+  top: calc(100% + 4px);
+}
+.architecture-more > button + button {
+  top: calc(100% + 43px);
 }
 .architecture-note {
   margin: 0;
@@ -7300,6 +7483,11 @@ button {
   overflow: hidden;
   border: 1px solid var(--da-color-border);
   background: #101010;
+  outline: none;
+}
+.architecture-canvas:focus-visible {
+  outline: 2px solid var(--da-color-primary);
+  outline-offset: -2px;
 }
 .architecture-graph-viewport {
   position: absolute;
@@ -7411,10 +7599,10 @@ button {
   border-left: 4px solid var(--da-color-primary);
 }
 .architecture-node-module strong {
-  font-size: 14px;
+  font-size: 16px;
 }
 .architecture-node-module small {
-  font-size: 11px;
+  font-size: 13px;
 }
 .architecture-node-module[data-layer='Services'] {
   border-left-color: #5ab49a;
@@ -7438,9 +7626,33 @@ button {
   opacity: 0.4;
 }
 .architecture-source-list {
-  max-height: 150px;
+  max-height: 220px;
   overflow: auto;
   padding-right: 4px;
+}
+.architecture-source-files {
+  margin-top: 12px;
+  color: var(--da-color-text-secondary);
+}
+.architecture-source-files summary {
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+}
+.architecture-source-files .architecture-source-list {
+  margin-top: 6px;
+}
+.architecture-gesture-hint {
+  position: absolute;
+  z-index: 2;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 160px);
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: rgb(16 16 16 / 82%);
+  color: var(--da-color-text-secondary);
+  font-size: 10px;
+  pointer-events: none;
 }
 #inspector-content h3 {
   font-size: 13px;
@@ -7612,6 +7824,17 @@ button {
   }
   .registered-header-controls {
     gap: 6px;
+  }
+  .symbol-panel-header > div:first-child,
+  .application-panel .symbol-panel-header > div:first-child {
+    flex-basis: 100%;
+  }
+  .symbol-filters,
+  .application-panel .symbol-filters {
+    width: 100%;
+  }
+  .symbol-filters .primary-action {
+    margin-left: 0;
   }
 }
 @media (max-width: 760px) {

@@ -43,3 +43,29 @@ Answers: preserve ambiguity; static imports do not prove runtime calls; report p
 - Day 30: explain why this release does not claim runtime behavior or Release 2 inference.
 
 Tutor prompt: “Give me a new small TypeScript fixture with two domains, one shared helper and one unsupported pattern. Ask me to predict the modules, edges, partial-coverage message and table rows, then grade my answer against the authorized evidence.”
+
+## R2 focused concepts
+
+Trackpad zoom is a coordinate-transform problem: preserve the content point under the gesture focal
+point while changing scale, then clamp scale before updating pan. Two-finger navigation is a bounded
+wheel-delta translation, not a browser-page scroll. Responsive toolbars are a min-width/flex-wrap
+problem in the central pane, not a window-wide fixed-width problem. Multi-batch indexing is a queue and
+revision-coherence problem: progress is useful only when every published fact shares the same authorized
+snapshot.
+
+Code-reading exercise: trace `handleArchitectureWheel` from a `WheelEvent` to `architecturePan` and
+`architectureZoom`; identify which branch handles pinch and which handles pan. Then read
+`services/core-engine/src/source-analysis.ts` and explain why a 32-file authorization cap is different
+from a parser deadline.
+
+Independent exercise: create a 40-file fixture across four domains, write a deterministic fair-batch
+selector that returns at most eight files, and prove that revoking the grant prevents publication. Do not
+read source from a real repository.
+
+Interview questions: How do you avoid page zoom? What makes a popup collision-aware? Why must a batch
+cursor carry a snapshot ID? Why is `unobserved` not the same as `unsupported`? What does a coherent
+cross-batch edge require?
+
+Spaced revision: Day 1 derive focal-point zoom; Day 3 explain flex wrapping at a resized Inspector; Day 7
+trace coverage counters; Day 14 design cancellation/revocation for a queued batch; Day 30 defend why a
+bounded multi-batch plan is not unrestricted acquisition.

@@ -314,7 +314,7 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   reports 45 modules, 1,026 catalogue entries (994 original plus 32 Jira entries), 25 specialized-agent
   requirements and phases 0–17. Node 20.19.0 was available; Node 24.15.0 was not.
 - Assessment: NOT READY for Phase 2 exit. Electron launcher testing is blocked by `No available loopback port
-  in 5173-5192`; Linux/native helper evidence, remote CI evidence, and clean-clone revalidation remain
+in 5173-5192`; Linux/native helper evidence, remote CI evidence, and clean-clone revalidation remain
   unobserved. Task #022 cache bounds/eviction and coalescing evidence also remains outstanding; automatic
   monitoring and durable restart recovery are documented deferrals.
 - Canonical next scope: Phase 3 Architecture Explorer, Module 04, only after explicit approval and completion
@@ -383,3 +383,26 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
 - Acceptance state: R1 implementation is `IMPLEMENTED_UNVERIFIED` pending owner review and exact
   1280×800/1440×900 repeat checks. Do not merge into `dev`; the next step is owner review of the report's
   Electron captures and the documented large-fixture limitation.
+
+### Phase 3 Release 1 R2 focused fixes and scale-readiness — 2026-12-10
+
+- Scope: owner-authorized R2 correction revision on the existing Phase 3 branch. Product Release 2,
+  P3-2 and P3-3 were not started; no employer repository was accessed.
+- UI changes: trackpad pinch-centered zoom, two-finger pan, keyboard graph navigation, anchored More
+  menus, flexible central-pane toolbars, readable wide-graph labels, counted/scrollable Inspector files
+  and discovered/eligible/analyzed/unobserved coverage wording.
+- Scale diagnosis: current structure discovery is bounded at depth 8 / 2,000 entries / 5 seconds;
+  source authorization selects at most 32 `.js/.jsx/.ts/.tsx` entries; source budgets are 128 KiB per
+  file and 512 KiB aggregate; parser deadline is 2 seconds with one worker. Authorization, revision,
+  identity and revocation checks remain enforced.
+- Synthetic evidence: new `source-analysis-scale.test.ts` generates a disposable 450-file backend with
+  routes/controllers/middleware/services/models/utils/config-style paths, imports, a package manifest and
+  secret sentinel. It observed 450 eligible files, authorized 32, analyzed four for the baseline and
+  reported 446 unobserved without exposing the sentinel.
+- Next bounded slice: `docs/P3_R1_R2_MULTI_BATCH_INDEXING_SPEC.md` defines a stable manifest, resumable
+  bounded cursor, fair domain selection, cross-batch relationship resolution, revision-coherent atomic
+  publication, progress counters and cancellation/revocation behavior. It is specification-only and
+  requires separate owner approval.
+- Focused automated regression: core suite increased to 82 passing tests; desktop remains 40 passing.
+  Full Node 24.15.0 `pnpm check`, exact Electron viewport screenshots and clean-checkout evidence remain
+  required before calling R2 acceptance complete.

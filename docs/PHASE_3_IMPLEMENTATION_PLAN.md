@@ -66,3 +66,17 @@ adapters, release evidence and later owner releases remain planned. No new depen
 Release 1 keeps the canonical Phase 2 facts and rebuildable logical module projection. R1 adds evidence-derived layers, deterministic domain-aligned graph layout, bounded readable navigation, a domain/area Table, Inspector summaries, compact shared analysis controls, a single status bar, and metadata-only workspace search with bounded five-project paging. Source acquisition limits, read-only authority and feature scope are unchanged. The R1 verification record is `docs/P3_R1_UX_STABILIZATION_REPORT.md`.
 
 Release 2 remains planned for guided entry/Hotspots and richer progressive exploration; no placeholder buttons are presented as working functionality. Release 3 remains planned for richer source adapters and subsequent architecture capabilities. Safe resumable multi-batch acquisition, fair file selection, durable cache and coherent multi-adapter publication are prerequisites for claiming whole-project large-graph coverage; a partial 14/45 source result is not whole-project architecture evidence. No graph database, runtime call tracing, comparison, export, or external service was added in R1.
+
+## Release 1 R2 focused fixes and scale-readiness gate — 2026-12-10
+
+R2 is a correction revision of P3-1 Release 1, not product Release 2. It preserves the accepted logical
+module projection, dedicated page, dynamic layers, domain Table, workspace pagination and single footer.
+The bounded fixes cover trackpad-centered graph gestures, two-finger pan, keyboard navigation, anchored
+menus, central-pane-responsive toolbars, readable wide-map labels and counted/scrollable Inspector files.
+The source-analysis diagnosis is captured in `docs/P3_R1_R2_MULTI_BATCH_INDEXING_SPEC.md`.
+
+The next multi-batch indexing slice is only a specification at this point. It must reuse Task #022's
+revision-aware incremental engine and existing native authorization, parser, cancellation, redaction and
+cache boundaries. It must add a stable eligible manifest, resumable bounded cursor, fair domain selection,
+cross-batch relationship resolution, revision-coherent publication and explicit progress counters. It must
+not raise limits globally, inspect an employer repository, install Neo4j or start P3-2.

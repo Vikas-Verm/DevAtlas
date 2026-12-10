@@ -2,7 +2,7 @@
 
 Date: 2026-12-10  
 Branch: `feature/DEVATLAS-phase3-architecture-explorer`  
-Scope: Release 1 R1 only. Release 2 and Release 3 remain deferred.
+Scope: Release 1 R1/R2 focused fixes only. Product Release 2 and Release 3 remain deferred.
 
 ## Outcome
 
@@ -17,6 +17,7 @@ The previous R1 corrections were not visible because the Electron renderer that 
 - `apps/desktop/src/renderer/workspace-pagination.ts`: bounded five-project pagination and metadata-only project search.
 - `apps/desktop/src/renderer/App.vue`: compact shared controls, Graph/Table switch, dynamic layer filter, project overview, semantic area table, module/relationship inspector, keyboard navigation, one global status footer and truthful partial/wide-map notices.
 - `apps/desktop/tests/architecture-ux.test.ts`: dynamic layers/evidence, graph fit/non-overlap/routing, dense cyclic graph determinism, pagination/search and readable-layer behavior.
+- `services/core-engine/tests/source-analysis-scale.test.ts`: disposable 450-file backend scale baseline, 32-file authorization cap, truthful coverage counters and secret-sentinel redaction.
 
 The existing logical projection, Phase 0–2 behavior, Obsidian Amber tokens, local-first operation and read-only security boundaries were preserved. No graph library, network capability, runtime execution, Git integration or source-write capability was added.
 
@@ -24,13 +25,13 @@ The existing logical projection, Phase 0–2 behavior, Obsidian Amber tokens, lo
 
 The following were exercised in the actual Electron application against synthetic or existing owner-provided fixtures. Captures were emitted from the Electron renderer during the verification session; the supplied owner images were used only as composition references.
 
-| Fixture | Observed result |
-| --- | --- |
-| Architecture Reset Backend | Completed, 8/8 modules, 5/5 supported connections, 9/9 eligible files. Graph showed Routes, Controllers, Services, Models and Other. Selecting `orders · Services` populated the inspector with its actual grouped source file and dependency/consumer evidence. Table showed three actual areas. |
-| Architecture Reset Frontend | Completed, 4/4 modules, 2/2 supported connections, 4/4 eligible files. Dynamic layers were Pages, Components and API calls. |
-| UX Multi-domain 11 (independent synthetic fixture) | Completed, 11/11 eligible source files, 11 modules and 8 supported connections. Dynamic layers included Routes, Middleware, Controllers, Services, Models, Utilities, Helpers, Configuration and Other. Table showed four actual areas and cross-area connectivity derived from imports. |
-| UX Multi-domain Complete (independent synthetic fixture) | Honest partial result: 11/13 eligible files, 11 modules and 9 supported connections. The UI reported partial coverage and retained the observed cross-domain relationship; no missing evidence was filled in. |
-| Architecture Reset Large | The 45-file structure and read-only project grant were present. In the resumed GUI run, re-entering the architecture page did not transition, so a fresh large-graph result is explicitly **not verified** here. The earlier owner capture showing partial 14/45 coverage is retained as historical evidence only, not claimed as a new acceptance result. |
+| Fixture                                                  | Observed result                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture Reset Backend                               | Completed, 8/8 modules, 5/5 supported connections, 9/9 eligible files. Graph showed Routes, Controllers, Services, Models and Other. Selecting `orders · Services` populated the inspector with its actual grouped source file and dependency/consumer evidence. Table showed three actual areas.                                                          |
+| Architecture Reset Frontend                              | Completed, 4/4 modules, 2/2 supported connections, 4/4 eligible files. Dynamic layers were Pages, Components and API calls.                                                                                                                                                                                                                                |
+| UX Multi-domain 11 (independent synthetic fixture)       | Completed, 11/11 eligible source files, 11 modules and 8 supported connections. Dynamic layers included Routes, Middleware, Controllers, Services, Models, Utilities, Helpers, Configuration and Other. Table showed four actual areas and cross-area connectivity derived from imports.                                                                   |
+| UX Multi-domain Complete (independent synthetic fixture) | Honest partial result: 11/13 eligible files, 11 modules and 9 supported connections. The UI reported partial coverage and retained the observed cross-domain relationship; no missing evidence was filled in.                                                                                                                                              |
+| Architecture Reset Large                                 | The 45-file structure and read-only project grant were present. In the resumed GUI run, re-entering the architecture page did not transition, so a fresh large-graph result is explicitly **not verified** here. The earlier owner capture showing partial 14/45 coverage is retained as historical evidence only, not claimed as a new acceptance result. |
 
 Workspace pagination was exercised with the registered fixture set: the UI reported `Showing 21–23 of 23`, bounded page navigation and a single global footer. The fixture registrations are synthetic/session test data; no source contents were exposed or changed.
 
@@ -65,3 +66,21 @@ Security regression coverage remains read-only and local-first: authorization/re
 This is Release 1 R1 stabilization, not a production-readiness claim. Release 2 features such as deeper semantic/call-graph inference, persistence upgrades, exports and broader project acquisition remain deferred. Release 3 features remain untouched. The branch was not merged into `dev`.
 
 The next owner action is to review the Electron captures and repeat the two exact viewport checks, then decide whether the bounded large-fixture re-entry needs a follow-up defect. No acceptance is assumed by this report.
+
+## R2 focused fixes and scale gate — 2026-12-10
+
+R2 preserves the R1 projection and adds:
+
+- Mac trackpad-compatible canvas gestures: Chromium pinch-wheel conventions zoom around the pointer focal point; ordinary two-finger wheel deltas pan; keyboard arrows, `+`, `-`, `0` and icon controls remain available. Browser/page zoom is not changed outside the graph canvas.
+- Central-pane-aware wrapping for analysis toolbars and architecture controls. Primary Analyze/Reanalyze actions remain actionable; long project headings retain full accessible titles; the Architecture Explorer More menu is anchored below its trigger.
+- Wide graphs retain the readable scale floor and larger primary/secondary labels. A truthful wide-map notice remains visible instead of shrinking labels below the readable target.
+- Inspector source files are now a counted, bounded scrollable disclosure, and overview coverage distinguishes discovered entries, eligible files, analyzed files and unobserved files.
+
+The current scale diagnosis and the separately authorized next-slice plan are recorded in `docs/P3_R1_R2_MULTI_BATCH_INDEXING_SPEC.md`. R2 does not widen source limits, acquire an employer repository or implement multi-batch indexing.
+
+R2 Electron verification status: a live Electron workspace screenshot was captured after restarting the
+branch dev process on Vite 5174. The available renderer window was 2880×1620 physical pixels (approximately
+1440×810 CSS pixels). CUA input injection returned `noWindowsAvailable` when clicking the renderer, so
+interactive architecture navigation, exact 1280×800/1440×900 viewport captures and a real Mac pinch gesture
+could not be completed in this run. This is recorded as **NOT VERIFIED**, not GUI PASS; the automated tests
+and static/source-boundary checks remain green.
