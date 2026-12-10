@@ -3,6 +3,8 @@ import { ARCHITECTURE_LAYERS } from './architecture-modules';
 
 export const NODE_WIDTH = 178;
 export const NODE_HEIGHT = 64;
+export const MIN_USER_ZOOM = 0.35;
+export const READABLE_ZOOM = 0.75;
 const COLUMN_GAP = 42;
 const ROW_GAP = 42;
 const LEFT = 28;
@@ -74,12 +76,19 @@ export function routeEdge(
   return `M ${startX} ${startY} L ${startPort} ${startY} L ${startPort} ${corridor} L ${endPort} ${corridor} L ${endPort} ${endY} L ${endX} ${endY}`;
 }
 
-export function fitGraph(width: number, height: number, stageWidth: number, stageHeight: number) {
+export function fitGraph(
+  width: number,
+  height: number,
+  stageWidth: number,
+  stageHeight: number,
+  mode: 'readable' | 'overview' = 'readable',
+) {
   const scale = Math.min(1, (width - 32) / stageWidth, (height - 32) / stageHeight);
-  // Keep wide maps readable. Navigation exposes the remaining columns instead of shrinking
-  // every module to a label that cannot be read at normal Electron scale.
-  const zoom = Math.max(0.75, scale);
-  const fullyFits = scale >= 0.75;
+  // The default view favors legibility and lets the user pan a wide map. Explicit overview
+  // is allowed to go below the readable scale so every node and routed edge can be seen.
+  const zoom =
+    mode === 'overview' ? Math.max(MIN_USER_ZOOM, scale) : Math.max(READABLE_ZOOM, scale);
+  const fullyFits = stageWidth * zoom <= width - 32 && stageHeight * zoom <= height - 32;
   return {
     zoom,
     pan: {

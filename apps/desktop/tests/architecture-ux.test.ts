@@ -11,8 +11,10 @@ import {
 import {
   fitGraph,
   layoutModules,
+  MIN_USER_ZOOM,
   NODE_HEIGHT,
   NODE_WIDTH,
+  READABLE_ZOOM,
 } from '../src/renderer/architecture-layout';
 import { paginateProjects } from '../src/renderer/workspace-pagination';
 
@@ -144,9 +146,20 @@ describe('architecture UX projection and geometry', () => {
     const layout = layoutModules(graph.nodes, graph.edges);
     const fit = fitGraph(910, 530, layout.width, layout.height);
     expect(fit.fullyFits).toBe(false);
-    expect(fit.zoom).toBe(0.75);
+    expect(fit.zoom).toBe(READABLE_ZOOM);
     expect(fit.pan.x).toBe(12);
     expect(layout.width * fit.zoom + fit.pan.x).toBeGreaterThan(910);
+  });
+
+  it('separates readable initial fit from lower user zoom and explicit overview fit', () => {
+    const graph = realisticGraph();
+    const layout = layoutModules(graph.nodes, graph.edges);
+    const readable = fitGraph(910, 530, layout.width, layout.height, 'readable');
+    const overview = fitGraph(910, 530, layout.width, layout.height, 'overview');
+    expect(readable.zoom).toBe(READABLE_ZOOM);
+    expect(overview.zoom).toBeLessThan(READABLE_ZOOM);
+    expect(overview.zoom).toBeGreaterThanOrEqual(MIN_USER_ZOOM);
+    expect(overview.fullyFits).toBe(true);
   });
 
   it('places 32 groups deterministically and routes dense backward and cyclic links', () => {

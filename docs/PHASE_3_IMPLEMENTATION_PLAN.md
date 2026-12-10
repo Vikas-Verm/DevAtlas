@@ -80,3 +80,15 @@ revision-aware incremental engine and existing native authorization, parser, can
 cache boundaries. It must add a stable eligible manifest, resumable bounded cursor, fair domain selection,
 cross-batch relationship resolution, revision-coherent publication and explicit progress counters. It must
 not raise limits globally, inspect an employer repository, install Neo4j or start P3-2.
+
+## Release 1 R3 focused correction
+
+R3 is limited to root-cause corrections for popup stacking, graph transform
+scales and Inspector reachability. It preserves the logical module projection,
+dynamic evidence-derived layers, Table view, pagination, single footer and all
+Phase 0–2 security boundaries. The readable default zoom and lower user/overview
+zoom are separate contracts; this does not authorize multi-batch indexing.
+
+Feature 4.19 remains a separately reviewable proposal in
+`docs/P3_R1_R3_SECURE_SOURCE_VIEWER_SPEC.md`. Raw source stays out of the
+renderer until owner/security approval of a capability-scoped contract.

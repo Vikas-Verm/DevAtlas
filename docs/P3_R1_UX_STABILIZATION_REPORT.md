@@ -84,3 +84,52 @@ branch dev process on Vite 5174. The available renderer window was 2880×1620 ph
 interactive architecture navigation, exact 1280×800/1440×900 viewport captures and a real Mac pinch gesture
 could not be completed in this run. This is recorded as **NOT VERIFIED**, not GUI PASS; the automated tests
 and static/source-boundary checks remain green.
+
+## R3 focused correction record
+
+The R3 owner evidence was traced before editing. The All layers popup used
+`var(--da-color-surface-raised)` even though the shipped token set only defined
+`surface`, `elevated` and `hover`; the invalid declaration made the popup
+transparent. The fix adds the approved opaque raised-surface alias and explicit
+popup z-index/opacity behavior, plus Escape and outside-click dismissal.
+
+Wide-map initial fitting and user zoom had been coupled to a `.75` clamp. A
+wide project that opened at that floor could not zoom out further, which made
+the UX Multi-domain 11 pinch-out report reproducible from the transform math.
+The layout now has a readable default scale of `.75`, a documented user minimum
+of `.35`, and an explicit Fit overview mode that may use the lower scale to fit
+all nodes and routed edges. The default remains readable and pannable.
+
+The Inspector duplicate heading was a static `h3` followed by the counted
+`details` summary. The static heading was removed; the counted expandable list
+now owns its bounded scroll region, so the first and last rows remain reachable.
+Secondary labels were increased to preserve a 10 CSS-pixel target at the
+readable floor.
+
+R3 also adds the separately reviewable
+`docs/P3_R1_R3_SECURE_SOURCE_VIEWER_SPEC.md`. Feature 4.19 remains deferred:
+the current approved source-analysis path returns sanitized facts only, and R3
+does not add raw-source IPC, a generic file reader, or a fake viewer action.
+
+R3 regression coverage adds readable-vs-overview fit and minimum-scale
+assertions. Full verification must still include actual Electron input at both
+target CSS viewports; desktop automation input was previously blocked by
+`noWindowsAvailable` and is not treated as hardware proof.
+
+### R3 verification update — 2026-12-10
+
+Native Electron interaction successfully reached the disposable `Synthetic
+Express R3` architecture page. The observed fixture structure was 338 files,
+19 directories and 357 entries; the architecture view reported 358 discovered
+entries and 129 eligible source files before analysis. The opaque All layers
+popup was visually confirmed in the live renderer. The bounded Analyze action
+remained at `0/129` analyzed in this session, so no graph result or gesture
+pass is claimed from this fixture.
+
+The native window reported 2880×1620 physical pixels (approximately 1440×810
+CSS pixels). CUA has no reliable native-window resize or hardware trackpad
+pinch injection here, so exact 1280×800 and 1440×900 viewport certification
+and physical pinch-out remain NOT VERIFIED. `pnpm audit --prod
+--audit-level high` was attempted with Node 24.15.0 but the registry request
+failed with `ENOTFOUND`; this is a network-blocked audit, not a clean security
+result.

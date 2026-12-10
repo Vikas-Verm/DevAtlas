@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { buildDependencyAnalysisRequest } from './dependency-contract';
 import { buildModuleProjection, summarizeArchitectureAreas } from './architecture-modules';
-import { fitGraph, layoutModules, NODE_WIDTH } from './architecture-layout';
+import { fitGraph, layoutModules, MIN_USER_ZOOM, NODE_WIDTH } from './architecture-layout';
 import { paginateProjects } from './workspace-pagination';
 import {
   buildArchitectureProjection,
@@ -457,6 +457,7 @@ const architectureMode = ref<'GRAPH' | 'TABLE'>('GRAPH');
 const architectureZoom = ref(1);
 const architecturePan = ref({ x: 0, y: 0 });
 const architectureCanvas = ref<HTMLElement | null>(null);
+const architectureLayerFilter = ref<HTMLElement | null>(null);
 const architectureUserMoved = ref(false);
 const architectureWholeGraphFits = ref(true);
 const architectureSelectedArea = ref<string | null>(null);
@@ -568,7 +569,7 @@ const architectureOverviewConnections = computed(() => {
 const architectureAvailableLayers = computed(() => [
   ...new Set((architectureProjection.value?.nodes ?? []).map((node) => node.layer ?? 'Other')),
 ]);
-function fitArchitecture(): void {
+function fitArchitecture(mode: 'readable' | 'overview' = 'readable'): void {
   const canvas = architectureCanvas.value;
   if (!canvas) return;
   const fitted = fitGraph(
@@ -576,6 +577,7 @@ function fitArchitecture(): void {
     canvas.clientHeight,
     architectureStageWidth.value,
     architectureStageHeight.value,
+    mode,
   );
   architectureZoom.value = fitted.zoom;
   architecturePan.value = fitted.pan;
@@ -595,7 +597,11 @@ watch(architectureCanvas, (canvas) => {
     : null;
   if (canvas) architectureCanvasObserver?.observe(canvas);
 });
-onUnmounted(() => architectureCanvasObserver?.disconnect());
+onMounted(() => document.addEventListener('click', handleArchitectureLayerFilterOutside));
+onUnmounted(() => {
+  architectureCanvasObserver?.disconnect();
+  document.removeEventListener('click', handleArchitectureLayerFilterOutside);
+});
 const projectPage = computed(() =>
   paginateProjects(workspaceState.value.projects, projectSearch.value, currentPage.value, pageSize),
 );
@@ -2024,7 +2030,10 @@ function handleArchitectureWheel(event: WheelEvent): void {
   const focalX = event.clientX - rect.left;
   const focalY = event.clientY - rect.top;
   const previousZoom = architectureZoom.value;
-  const nextZoom = Math.max(0.75, Math.min(1.8, previousZoom * Math.exp(-event.deltaY * 0.01)));
+  const nextZoom = Math.max(
+    MIN_USER_ZOOM,
+    Math.min(1.8, previousZoom * Math.exp(-event.deltaY * 0.01)),
+  );
   if (nextZoom === previousZoom) return;
   const contentX = (focalX - architecturePan.value.x) / previousZoom;
   const contentY = (focalY - architecturePan.value.y) / previousZoom;
@@ -2044,10 +2053,10 @@ function handleArchitectureKeydown(event: KeyboardEvent): void {
   } else if (event.key === '-' || event.key === '_') {
     event.preventDefault();
     architectureUserMoved.value = true;
-    architectureZoom.value = Math.max(0.75, architectureZoom.value - 0.1);
+    architectureZoom.value = Math.max(MIN_USER_ZOOM, architectureZoom.value - 0.1);
   } else if (event.key === '0') {
     event.preventDefault();
-    fitArchitecture();
+    fitArchitecture('overview');
   } else if (
     event.key === 'ArrowLeft' ||
     event.key === 'ArrowRight' ||
@@ -2066,6 +2075,16 @@ function handleArchitectureKeydown(event: KeyboardEvent): void {
 function setArchitectureLayerFilter(layer: string, event: MouseEvent): void {
   architectureKindFilter.value = layer;
   (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
+}
+
+function closeArchitectureLayerFilter(): void {
+  architectureLayerFilter.value?.removeAttribute('open');
+}
+
+function handleArchitectureLayerFilterOutside(event: MouseEvent): void {
+  const target = event.target;
+  if (target instanceof Node && !architectureLayerFilter.value?.contains(target))
+    closeArchitectureLayerFilter();
 }
 
 function startArchitectureDrag(event: PointerEvent): void {
@@ -2648,7 +2667,11 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 aria-label="Search architecture modules and areas"
                 placeholder="Search modules or areas"
               />
-              <details class="architecture-layer-filter">
+              <details
+                ref="architectureLayerFilter"
+                class="architecture-layer-filter"
+                @keydown.esc="closeArchitectureLayerFilter"
+              >
                 <summary aria-label="Filter architecture layer">
                   {{ architectureKindFilter === 'ALL' ? 'All layers' : architectureKindFilter }}
                 </summary>
@@ -2941,9 +2964,9 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   </button>
                   <button
                     type="button"
-                    title="Fit graph"
-                    aria-label="Fit graph"
-                    @click="fitArchitecture"
+                    title="Fit overview"
+                    aria-label="Fit overview"
+                    @click="fitArchitecture('overview')"
                   >
                     ⛶
                   </button>
@@ -4710,7 +4733,6 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               }}
               supported connections in scope.
             </p>
-            <h3>Grouped source files</h3>
             <details class="architecture-source-files" open>
               <summary>
                 Grouped source files ({{ selectedArchitectureNode.files?.length ?? 0 }})
@@ -5706,7 +5728,8 @@ button {
   padding: 8px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
-  background: var(--da-color-surface-raised);
+  background: var(--da-color-elevated, #242424);
+  opacity: 1;
   color: var(--da-color-text-secondary);
   box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
 }
@@ -5955,7 +5978,8 @@ button {
   padding: 6px 8px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
-  background: var(--da-color-surface-raised);
+  background: var(--da-color-elevated, #242424);
+  opacity: 1;
   color: var(--da-color-text-primary);
   text-align: left;
   cursor: pointer;
@@ -7296,6 +7320,9 @@ button {
   color: var(--da-color-primary);
 }
 .architecture-toolbar {
+  position: relative;
+  z-index: 4;
+  isolation: isolate;
   flex-wrap: wrap;
   align-items: stretch;
   overflow: visible;
@@ -7602,7 +7629,7 @@ button {
   font-size: 16px;
 }
 .architecture-node-module small {
-  font-size: 13px;
+  font-size: 14px;
 }
 .architecture-node-module[data-layer='Services'] {
   border-left-color: #5ab49a;
@@ -7629,14 +7656,18 @@ button {
   max-height: 220px;
   overflow: auto;
   padding-right: 4px;
+  margin-bottom: 0;
 }
 .architecture-source-files {
   margin-top: 12px;
   color: var(--da-color-text-secondary);
+  max-height: 270px;
+  overflow: hidden;
 }
 .architecture-source-files summary {
   color: var(--da-color-text-primary);
   cursor: pointer;
+  padding: 4px 0;
 }
 .architecture-source-files .architecture-source-list {
   margin-top: 6px;

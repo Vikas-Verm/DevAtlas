@@ -406,3 +406,32 @@ in 5173-5192`; Linux/native helper evidence, remote CI evidence, and clean-clone
 - Focused automated regression: core suite increased to 82 passing tests; desktop remains 40 passing.
   Full Node 24.15.0 `pnpm check`, exact Electron viewport screenshots and clean-checkout evidence remain
   required before calling R2 acceptance complete.
+
+## Phase 3 Release 1 R3 focused correction
+
+R3 investigation identified three concrete causes: the layer popup referenced
+an undefined raised-surface token and rendered transparently; wide-graph fit
+used the same `.75` floor for both readable defaults and user zoom-out; and the
+Inspector duplicated the grouped-file heading. The correction adds an opaque
+raised token, anchored popup dismissal behavior, separate readable `.75` and
+user/overview `.35` scales, explicit Fit overview, larger secondary labels,
+and one bounded counted Inspector file list.
+
+Feature 4.19 source viewing is not implemented. A separately reviewable secure
+source-viewer specification documents opaque entry identity, consent,
+descriptor-relative acquisition, hash/revision checks, revocation,
+cancellation, bounded content and no generic filesystem IPC.
+
+Required R3 Electron input verification remains an explicit acceptance item;
+the prior desktop automation blocker (`noWindowsAvailable`) prevents claiming
+hardware pinch or exact viewport interaction without owner/manual evidence.
+
+R3 verification update: native Electron interaction reached the disposable
+`Synthetic Express R3` architecture page and visually confirmed the opaque All
+layers popup. Observed coverage was 338 files, 19 directories, 357 entries,
+then 358 discovered entries and 129 eligible source files in the architecture
+view. The bounded Analyze action stayed at 0/129 analyzed, so graph output and
+gesture behavior are not claimed from this run. The native window was
+2880×1620 physical pixels (approximately 1440×810 CSS); exact 1280×800/
+1440×900 and physical trackpad pinch remain NOT VERIFIED. The registry audit
+was attempted but failed with `ENOTFOUND`; no clean audit result is reported.

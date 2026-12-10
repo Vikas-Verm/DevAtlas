@@ -69,3 +69,30 @@ cross-batch edge require?
 Spaced revision: Day 1 derive focal-point zoom; Day 3 explain flex wrapping at a resized Inspector; Day 7
 trace coverage counters; Day 14 design cancellation/revocation for a queued batch; Day 30 defend why a
 bounded multi-batch plan is not unrestricted acquisition.
+
+## R3 learning notes
+
+Zoom is a coordinate transform, not only a scale number: for a cursor-centered
+gesture, first map the focal point into content coordinates, then recompute pan
+after applying the new scale. Keep the readable default separate from the
+minimum interaction scale so a wide graph can be explored without making its
+initial labels tiny. Popup stacking is a CSS contract: an undefined custom
+property invalidates the background declaration, so z-index cannot repair a
+transparent surface.
+
+Secure source access is capability-scoped. A relative path in a fact is not
+permission to read it; the trusted core must revalidate the opaque entry,
+project, snapshot, revision, grant and content hash at the moment of bounded
+acquisition. A viewer therefore needs a separate contract and approval rather
+than a convenient renderer `readFile` method.
+
+Code-reading references: `architecture-layout.ts`, the R3 popup styles and
+`docs/P3_R1_R3_SECURE_SOURCE_VIEWER_SPEC.md`, together with ADR-0045 and
+`services/core-engine/src/source-analysis.ts`.
+
+Independent exercise: derive the pan correction for a zoom gesture at a point
+30% across a canvas, then explain why a `.75` clamp made pinch-out a no-op.
+Interview questions: where is the trust boundary for source bytes; why is
+z-index insufficient for an invalid background; and which identity must a
+source result match before publication? Active recall: review today, then Day
+1/3/7/14/30.
