@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { buildDependencyAnalysisRequest } from './dependency-contract';
-import { buildModuleProjection } from './architecture-modules';
+import { buildModuleProjection, summarizeArchitectureAreas } from './architecture-modules';
+import { fitGraph, layoutModules, NODE_WIDTH } from './architecture-layout';
+import { paginateProjects } from './workspace-pagination';
 import {
   buildArchitectureProjection,
   oneHopNodeIds,
@@ -11,7 +13,7 @@ import {
 } from './architecture-graph';
 import { isInspectorEvidenceCompatible, type InspectorAnalysisKind } from './inspector-selection';
 import { TERMINOLOGY } from './terminology';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   MODULE_REGISTRY,
   NAVIGATION_GROUPS,
@@ -443,6 +445,8 @@ const applicationPage = ref(1);
 const dataBoundariesPage = ref(1);
 const configurationPage = ref(1);
 const currentPage = ref(1);
+const projectSearch = ref('');
+const projectPageJump = ref(1);
 const architectureProjection = ref<ArchitectureProjection | null>(null);
 const architectureVisible = ref(false);
 const architectureSearch = ref('');
@@ -452,6 +456,13 @@ const architectureSelectedEdgeId = ref<string | null>(null);
 const architectureMode = ref<'GRAPH' | 'TABLE'>('GRAPH');
 const architectureZoom = ref(1);
 const architecturePan = ref({ x: 0, y: 0 });
+const architectureCanvas = ref<HTMLElement | null>(null);
+const architectureUserMoved = ref(false);
+const architectureWholeGraphFits = ref(true);
+const architectureSelectedArea = ref<string | null>(null);
+const architectureExpandedArea = ref<string | null>(null);
+let architectureCanvasObserver: ResizeObserver | null = null;
+let architectureDrag: { x: number; y: number; panX: number; panY: number } | null = null;
 const architectureExpandedNodeId = ref<string | null>(null);
 const architectureLoading = ref(false);
 const architectureCancelRequested = ref(false);
@@ -524,65 +535,78 @@ const visibleArchitectureEdges = computed(() => {
     (edge) => ids.has(edge.source) && ids.has(edge.target),
   );
 });
-const architectureLayoutNodes = computed(() => {
-  const order = [
-    'Routes',
-    'Controllers',
-    'Services',
-    'Models',
-    'Pages',
-    'Components',
-    'State & logic',
-    'API calls',
-    'Other',
-  ];
-  const layers = [
-    ...new Set(visibleArchitectureNodes.value.map((node) => node.layer ?? 'Other')),
-  ].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  const rows: Record<string, number> = {};
-  return visibleArchitectureNodes.value.map((node) => {
-    const layer = node.layer ?? 'Other';
-    const row = rows[layer] ?? 0;
-    rows[layer] = row + 1;
-    return { node, x: 24 + layers.indexOf(layer) * 220, y: 54 + row * 112 };
+const architectureLayout = computed(() =>
+  layoutModules(visibleArchitectureNodes.value, visibleArchitectureEdges.value),
+);
+const architectureLayoutNodes = computed(() => architectureLayout.value.placed);
+const architectureStageWidth = computed(() => architectureLayout.value.width);
+const architectureStageHeight = computed(() => architectureLayout.value.height);
+const architectureLayerHeadings = computed(() =>
+  architectureLayout.value.layers.map((layer, index) => ({
+    layer,
+    x: 28 + index * (NODE_WIDTH + 42),
+  })),
+);
+const architectureAreas = computed(() =>
+  architectureProjection.value
+    ? summarizeArchitectureAreas(
+        architectureProjection.value,
+        new Set(visibleArchitectureNodes.value.map((node) => node.id)),
+      )
+    : [],
+);
+const architectureOverviewConnections = computed(() => {
+  const projection = architectureProjection.value;
+  if (!projection) return [];
+  const byId = new Map(projection.nodes.map((node) => [node.id, node]));
+  return projection.edges.slice(0, 4).flatMap((edge) => {
+    const source = byId.get(edge.source);
+    const target = byId.get(edge.target);
+    return source && target ? [`${source.label} → ${target.label}`] : [];
   });
 });
-const architectureStageWidth = computed(() =>
-  Math.max(720, architectureLayerHeadings.value.length * 220 + 24),
-);
-const architectureStageHeight = computed(() =>
-  Math.max(520, ...architectureLayoutNodes.value.map((item) => item.y + 92)),
-);
-const architectureLayerHeadings = computed(() =>
-  [...new Set(architectureLayoutNodes.value.map((item) => item.node.layer ?? 'Other'))].map(
-    (layer) => ({
-      layer,
-      x: architectureLayoutNodes.value.find((item) => item.node.layer === layer)?.x ?? 24,
-    }),
-  ),
-);
-function architecturePosition(nodeId: string) {
-  return architectureLayoutNodes.value.find((item) => item.node.id === nodeId);
+const architectureAvailableLayers = computed(() => [
+  ...new Set((architectureProjection.value?.nodes ?? []).map((node) => node.layer ?? 'Other')),
+]);
+function fitArchitecture(): void {
+  const canvas = architectureCanvas.value;
+  if (!canvas) return;
+  const fitted = fitGraph(
+    canvas.clientWidth,
+    canvas.clientHeight,
+    architectureStageWidth.value,
+    architectureStageHeight.value,
+  );
+  architectureZoom.value = fitted.zoom;
+  architecturePan.value = fitted.pan;
+  architectureWholeGraphFits.value = fitted.fullyFits;
+  architectureUserMoved.value = false;
 }
-function architectureEdgeGeometry(edge: ArchitectureEdge) {
-  const source = architecturePosition(edge.source);
-  const target = architecturePosition(edge.target);
-  if (!source || !target) return null;
-  const forward = source.x <= target.x;
-  const x1 = forward ? source.x + 190 : source.x;
-  const x2 = forward ? target.x : target.x + 190;
-  return {
-    x1,
-    y1: source.y + 30,
-    x2,
-    y2: target.y + 30,
-    labelX: (x1 + x2) / 2,
-    labelY: (source.y + target.y) / 2 - 8,
-  };
-}
-const totalPages = computed(() =>
-  Math.max(1, Math.ceil(workspaceState.value.projects.length / pageSize)),
+watch([architectureCanvas, architectureStageWidth, architectureStageHeight], async () => {
+  await nextTick();
+  if (!architectureUserMoved.value) fitArchitecture();
+});
+watch(architectureCanvas, (canvas) => {
+  architectureCanvasObserver?.disconnect();
+  architectureCanvasObserver = canvas
+    ? new ResizeObserver(() => {
+        if (!architectureUserMoved.value) fitArchitecture();
+      })
+    : null;
+  if (canvas) architectureCanvasObserver?.observe(canvas);
+});
+onUnmounted(() => architectureCanvasObserver?.disconnect());
+const projectPage = computed(() =>
+  paginateProjects(workspaceState.value.projects, projectSearch.value, currentPage.value, pageSize),
 );
+const totalPages = computed(() => projectPage.value.totalPages);
+watch(projectSearch, () => {
+  currentPage.value = 1;
+  projectPageJump.value = 1;
+});
+watch(totalPages, (count) => {
+  if (currentPage.value > count) currentPage.value = count;
+});
 const applicationRows = computed(() => {
   const result = applicationAnalysis.value;
   if (!result) return [];
@@ -780,16 +804,9 @@ function applicationDetectionExplanation(reason: string): string {
   };
   return explanations[reason] ?? `DevAtlas recorded the supported evidence reason ${reason}.`;
 }
-const visibleProjects = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return workspaceState.value.projects.slice(start, start + pageSize);
-});
-const showingStart = computed(() =>
-  workspaceState.value.projects.length ? (currentPage.value - 1) * pageSize + 1 : 0,
-);
-const showingEnd = computed(() =>
-  Math.min(currentPage.value * pageSize, workspaceState.value.projects.length),
-);
+const visibleProjects = computed(() => projectPage.value.items);
+const showingStart = computed(() => projectPage.value.start);
+const showingEnd = computed(() => projectPage.value.end);
 const requiredBridgeMethods = [
   'getMetadata',
   'selectFolder',
@@ -1213,6 +1230,7 @@ function applyWorkspaceState(state: WorkspaceState, navigateToLastPage = false):
 
 function changePage(page: number): void {
   currentPage.value = Math.max(1, Math.min(page, totalPages.value));
+  projectPageJump.value = currentPage.value;
 }
 
 function toggleGroup(group: NavigationGroup): void {
@@ -1753,6 +1771,13 @@ function rebuildArchitectureProjection(): void {
   const symbolHashes = new Map(
     symbolAnalysis.value?.files.map((file) => [file.relativePath, file.sha256]),
   );
+  // A fact without a matching symbol input cannot be projected as a supported
+  // module relationship. Keep the visible result partial when analyses covered
+  // different file sets, even if every overlapping hash still matches.
+  const missingSourceFacts =
+    dependencyAnalysis.value?.relationships.some(
+      (row) => !symbolHashes.has(row.relativeSourcePath),
+    ) || applicationAnalysis.value?.routes.some((row) => !symbolHashes.has(row.relativeSourcePath));
   const sourceChanged = (path: string, hash: string) =>
     symbolHashes.has(path) && symbolHashes.get(path) !== hash;
   const applicationFacts = [
@@ -1827,7 +1852,9 @@ function rebuildArchitectureProjection(): void {
         symbolAnalysis.value?.status,
         dependencyAnalysis.value?.status,
         applicationAnalysis.value?.status,
-      ].includes('PARTIAL') || snapshot.status === 'PARTIAL'
+      ].includes('PARTIAL') ||
+      snapshot.status === 'PARTIAL' ||
+      missingSourceFacts
         ? 'PARTIAL'
         : 'COMPLETED',
     files: symbolFiles,
@@ -1849,9 +1876,10 @@ async function viewArchitecture(project: ProjectSession): Promise<void> {
   architectureSearch.value = '';
   architectureKindFilter.value = 'ALL';
   architectureSelectedNodeId.value = null;
+  architectureSelectedArea.value = null;
+  architectureExpandedArea.value = null;
   architectureExpandedNodeId.value = null;
-  architectureZoom.value = 1;
-  architecturePan.value = { x: 0, y: 0 };
+  architectureUserMoved.value = false;
   if (
     architectureProjection.value?.projectId === project.projectId &&
     architectureProjection.value.snapshotId === selectedStructure.value?.snapshotId
@@ -1913,6 +1941,7 @@ function cancelArchitectureAnalysis(): void {
 function selectArchitectureNode(node: ArchitectureNode): void {
   architectureSelectedNodeId.value = node.id;
   architectureSelectedEdgeId.value = null;
+  architectureSelectedArea.value = null;
   clearInspectorSelection();
   if (node.kind === 'MODULE') return;
   if (node.kind === 'FILE') {
@@ -1942,6 +1971,7 @@ function selectArchitectureNode(node: ArchitectureNode): void {
 function selectArchitectureEdge(edge: ArchitectureEdge): void {
   architectureSelectedEdgeId.value = edge.id;
   architectureSelectedNodeId.value = null;
+  architectureSelectedArea.value = null;
   clearInspectorSelection();
 }
 
@@ -1951,10 +1981,13 @@ function closeArchitecture(): void {
   architectureSelectedNodeId.value = null;
   architectureSelectedEdgeId.value = null;
   architectureExpandedNodeId.value = null;
+  architectureSelectedArea.value = null;
+  architectureExpandedArea.value = null;
   architectureMode.value = 'GRAPH';
 }
 
 function panArchitecture(direction: 'left' | 'right' | 'up' | 'down'): void {
+  architectureUserMoved.value = true;
   const delta = { left: [-80, 0], right: [80, 0], up: [0, -60], down: [0, 60] }[direction];
   architecturePan.value = {
     x: Math.max(-320, Math.min(320, architecturePan.value.x + delta[0])),
@@ -1962,10 +1995,46 @@ function panArchitecture(direction: 'left' | 'right' | 'up' | 'down'): void {
   };
 }
 
+function startArchitectureDrag(event: PointerEvent): void {
+  if (event.button !== 0) return;
+  architectureDrag = {
+    x: event.clientX,
+    y: event.clientY,
+    panX: architecturePan.value.x,
+    panY: architecturePan.value.y,
+  };
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+
+function moveArchitectureDrag(event: PointerEvent): void {
+  if (!architectureDrag) return;
+  architectureUserMoved.value = true;
+  architecturePan.value = {
+    x: architectureDrag.panX + event.clientX - architectureDrag.x,
+    y: architectureDrag.panY + event.clientY - architectureDrag.y,
+  };
+}
+
+function stopArchitectureDrag(): void {
+  architectureDrag = null;
+}
+
 function resetArchitectureView(): void {
-  architectureZoom.value = 1;
-  architecturePan.value = { x: 0, y: 0 };
+  fitArchitecture();
+}
+
+function clearArchitectureSelection(): void {
+  architectureSelectedNodeId.value = null;
+  architectureSelectedEdgeId.value = null;
   architectureExpandedNodeId.value = null;
+  architectureSelectedArea.value = null;
+}
+
+function selectArchitectureArea(name: string): void {
+  architectureSelectedArea.value = name;
+  architectureSelectedNodeId.value = null;
+  architectureSelectedEdgeId.value = null;
+  clearInspectorSelection();
 }
 
 function expandArchitectureNode(): void {
@@ -2286,6 +2355,8 @@ function backToWorkspace(): void {
   dataBoundariesAuthorizationId.value = null;
   configurationRulesAnalysis.value = null;
   configurationRulesAuthorizationId.value = null;
+  operationMessage.value = '';
+  operationError.value = '';
 }
 
 async function reconnectProject(project: ProjectSession): Promise<void> {
@@ -2458,16 +2529,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 <span class="project-status connected"><i aria-hidden="true"></i> Connected</span>
               </div>
               <div class="structure-header-meta">
-                <span>{{ selectedStructure?.status ?? 'ANALYZING' }}</span>
                 <span>Read-only</span>
-                <button
-                  type="button"
-                  class="secondary-action compact-header-action"
-                  :disabled="isUpdatingKnowledge"
-                  @click="refreshKnowledge(selectedProject)"
-                >
-                  {{ isUpdatingKnowledge ? 'Updating…' : 'Refresh knowledge' }}
-                </button>
               </div>
             </header>
             <div class="architecture-workspace-titlebar">
@@ -2477,10 +2539,10 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   · {{ architectureProjection.status }} · {{ visibleArchitectureNodes.length }}/{{
                     architectureProjection.nodes.length
                   }}
-                  nodes · {{ visibleArchitectureEdges.length }}/{{
+                  modules · {{ visibleArchitectureEdges.length }}/{{
                     architectureProjection.edges.length
                   }}
-                  relationships</span
+                  connections</span
                 >
                 <span v-else> · {{ architectureLoadStep || 'Ready to analyze' }}</span>
               </div>
@@ -2492,6 +2554,33 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               >
             </div>
             <div class="architecture-toolbar">
+              <div class="architecture-mode-switch" role="group" aria-label="Architecture view">
+                <button
+                  type="button"
+                  :class="{ active: architectureMode === 'GRAPH' }"
+                  @click="architectureMode = 'GRAPH'"
+                >
+                  Graph
+                </button>
+                <button
+                  type="button"
+                  :class="{ active: architectureMode === 'TABLE' }"
+                  @click="architectureMode = 'TABLE'"
+                >
+                  Table
+                </button>
+              </div>
+              <input
+                v-model="architectureSearch"
+                aria-label="Search architecture modules and areas"
+                placeholder="Search modules or areas"
+              />
+              <select v-model="architectureKindFilter" aria-label="Filter architecture layer">
+                <option value="ALL">All layers</option>
+                <option v-for="layer in architectureAvailableLayers" :key="layer" :value="layer">
+                  {{ layer }}
+                </option>
+              </select>
               <button
                 v-if="!architectureProjection"
                 type="button"
@@ -2499,7 +2588,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 :disabled="architectureLoading"
                 @click="analyzeArchitecture(selectedProject)"
               >
-                {{ architectureLoading ? architectureLoadStep : 'Analyze architecture' }}
+                {{ architectureLoading ? architectureLoadStep : 'Analyze' }}
               </button>
               <button
                 v-else
@@ -2508,7 +2597,7 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                 :disabled="architectureLoading"
                 @click="analyzeArchitecture(selectedProject)"
               >
-                Refresh architecture
+                Refresh map
               </button>
               <button
                 v-if="architectureLoading"
@@ -2519,134 +2608,64 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               >
                 {{ architectureCancelRequested ? 'Cancelling…' : 'Cancel analysis' }}
               </button>
-              <input
-                v-model="architectureSearch"
-                aria-label="Search architecture nodes"
-                placeholder="Search nodes"
-              />
-              <select v-model="architectureKindFilter" aria-label="Filter architecture layer">
-                <option value="ALL">All layers</option>
-                <option value="Routes">Routes</option>
-                <option value="Controllers">Controllers</option>
-                <option value="Services">Services</option>
-                <option value="Models">Models</option>
-                <option value="Pages">Pages</option>
-                <option value="Components">Components</option>
-                <option value="State & logic">State &amp; logic</option>
-                <option value="API calls">API calls</option>
-                <option value="Other">Other</option>
-              </select>
-              <button
-                type="button"
-                class="secondary-action"
-                :class="{ active: architectureMode === 'GRAPH' }"
-                @click="architectureMode = 'GRAPH'"
-              >
-                Graph
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                :class="{ active: architectureMode === 'TABLE' }"
-                @click="architectureMode = 'TABLE'"
-              >
-                Table
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                :disabled="!architectureProjection"
-                @click="architectureZoom = Math.min(1.5, architectureZoom + 0.1)"
-              >
-                Zoom in
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                :disabled="!architectureProjection"
-                @click="architectureZoom = Math.max(0.7, architectureZoom - 0.1)"
-              >
-                Zoom out
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                :disabled="!architectureProjection"
-                @click="resetArchitectureView"
-              >
-                Fit / Reset
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                aria-label="Pan graph left"
-                @click="panArchitecture('left')"
-              >
-                ←
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                aria-label="Pan graph right"
-                @click="panArchitecture('right')"
-              >
-                →
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                aria-label="Pan graph up"
-                @click="panArchitecture('up')"
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                aria-label="Pan graph down"
-                @click="panArchitecture('down')"
-              >
-                ↓
-              </button>
-              <button
-                type="button"
-                class="secondary-action"
-                :disabled="!architectureSelectedNodeId"
-                @click="expandArchitectureNode"
-              >
-                Expand one hop
-              </button>
+              <details class="architecture-more">
+                <summary>More</summary>
+                <button
+                  type="button"
+                  :disabled="isUpdatingKnowledge"
+                  @click="refreshKnowledge(selectedProject)"
+                >
+                  Refresh knowledge
+                </button>
+                <button
+                  type="button"
+                  :disabled="!architectureSelectedNodeId"
+                  @click="expandArchitectureNode"
+                >
+                  Show one hop
+                </button>
+              </details>
             </div>
-            <p class="architecture-note">
-              {{ architectureProjectType }}
-              <template v-if="selectedObservation?.declaredFrameworks?.length">
-                · Declared: {{ selectedObservation.declaredFrameworks.join(', ') }}</template
-              >. Logical modules grouped from authorized static facts.
-              {{ architectureProjection?.nodes.length ?? 0 }} groups from
-              {{
-                architectureProjection?.nodes.reduce(
-                  (total, node) => total + (node.files?.length ?? 0),
-                  0,
-                ) ?? 0
-              }}
-              unique analyzed files. {{ symbolAnalysis?.coverage?.counts.parsedInputs ?? 0 }}/{{
-                symbolAnalysis?.coverage?.counts.eligibleSourceFiles ?? 0
-              }}
-              eligible source files parsed.
-              {{
-                architectureProjection?.status === 'PARTIAL'
-                  ? 'Coverage is partial; unseen relationships remain unknown.'
-                  : 'Imports show dependencies, not function calls.'
-              }}
-            </p>
+            <div class="architecture-summary">
+              <p class="architecture-note" role="status">
+                {{ architectureProjectType }} ·
+                {{ architectureProjection?.nodes.length ?? 0 }} modules ·
+                {{ architectureProjection?.edges.length ?? 0 }} supported connections ·
+                {{ symbolAnalysis?.coverage?.counts.parsedInputs ?? 0 }}/{{
+                  symbolAnalysis?.coverage?.counts.eligibleSourceFiles ?? 0
+                }}
+                eligible files analyzed.
+                {{
+                  architectureProjection?.status === 'PARTIAL'
+                    ? 'Partial coverage: unseen relationships are unknown.'
+                    : ''
+                }}
+                {{
+                  architectureMode === 'GRAPH' && !architectureWholeGraphFits
+                    ? 'Wide map: pan to view remaining layers at readable size.'
+                    : ''
+                }}
+              </p>
+              <div
+                v-if="architectureProjection && architectureMode === 'GRAPH'"
+                class="architecture-legend"
+                aria-label="Visible architecture layers"
+              >
+                <span v-for="layer in architectureLayout.layers" :key="layer" :data-layer="layer"
+                  ><i aria-hidden="true"></i>{{ layer }}</span
+                >
+              </div>
+            </div>
             <div
               v-if="architectureProjection && architectureMode === 'GRAPH'"
               class="architecture-graph-pane"
             >
               <div
+                ref="architectureCanvas"
                 class="architecture-canvas"
                 role="application"
-                aria-label="Interactive architecture graph. Use the pan controls or select a node."
+                aria-label="Interactive architecture graph. Select a module or use the canvas navigation controls."
+                @click.self="clearArchitectureSelection"
               >
                 <p v-if="architectureProjection.nodes.length === 0" class="analysis-empty-state">
                   No eligible analyzed modules were found in this project. Coverage and unsupported
@@ -2665,7 +2684,11 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       width: `${architectureStageWidth}px`,
                       minHeight: `${architectureStageHeight}px`,
                     }"
-                    @click.self="resetArchitectureView"
+                    @click.self="clearArchitectureSelection"
+                    @pointerdown.self="startArchitectureDrag"
+                    @pointermove="moveArchitectureDrag"
+                    @pointerup="stopArchitectureDrag"
+                    @pointercancel="stopArchitectureDrag"
                   >
                     <svg
                       class="architecture-graph-svg"
@@ -2687,46 +2710,71 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                         >
                           <path d="M0,0 L8,4 L0,8 z" />
                         </marker>
+                        <marker
+                          id="architecture-arrow-traced"
+                          markerWidth="8"
+                          markerHeight="8"
+                          refX="7"
+                          refY="4"
+                          orient="auto"
+                        >
+                          <path d="M0,0 L8,4 L0,8 z" />
+                        </marker>
                       </defs>
                       <text
                         v-for="heading in architectureLayerHeadings"
                         :key="heading.layer"
                         class="architecture-layer-heading"
+                        :data-layer="heading.layer"
                         :x="heading.x"
                         y="26"
                       >
                         {{ heading.layer }}
                       </text>
                       <g
-                        v-for="edge in visibleArchitectureEdges"
-                        :key="edge.id"
+                        v-for="item in architectureLayout.paths"
+                        :key="item.edge.id"
                         class="architecture-edge"
                         :class="{
-                          selected: architectureSelectedEdgeId === edge.id,
+                          selected: architectureSelectedEdgeId === item.edge.id,
+                          traced:
+                            architectureSelectedNodeId &&
+                            architectureTraceIds.has(item.edge.source) &&
+                            architectureTraceIds.has(item.edge.target),
                           dimmed:
                             architectureTrace &&
-                            !architectureTraceIds.has(edge.source) &&
-                            !architectureTraceIds.has(edge.target),
+                            !architectureTraceIds.has(item.edge.source) &&
+                            !architectureTraceIds.has(item.edge.target),
                         }"
-                        @click="selectArchitectureEdge(edge)"
+                        @click="selectArchitectureEdge(item.edge)"
                       >
-                        <template v-if="architectureEdgeGeometry(edge)">
-                          <line
-                            v-bind="architectureEdgeGeometry(edge)"
-                            marker-end="url(#architecture-arrow)"
-                          />
-                          <text
-                            v-if="
-                              architectureSelectedEdgeId === edge.id ||
-                              architectureSelectedNodeId === edge.source ||
-                              architectureSelectedNodeId === edge.target
-                            "
-                            :x="architectureEdgeGeometry(edge)?.labelX"
-                            :y="architectureEdgeGeometry(edge)?.labelY"
-                          >
-                            {{ edge.kind }}
-                          </text>
-                        </template>
+                        <path class="architecture-edge-hit" :d="item.d ?? ''" />
+                        <path
+                          class="architecture-edge-line"
+                          :d="item.d ?? ''"
+                          :marker-end="
+                            architectureSelectedEdgeId === item.edge.id ||
+                            (architectureSelectedNodeId &&
+                              architectureTraceIds.has(item.edge.source) &&
+                              architectureTraceIds.has(item.edge.target))
+                              ? 'url(#architecture-arrow-traced)'
+                              : 'url(#architecture-arrow)'
+                          "
+                        />
+                        <title>
+                          {{ item.edge.kind }}:
+                          {{
+                            architectureProjection.nodes.find(
+                              (node) => node.id === item.edge.source,
+                            )?.label
+                          }}
+                          to
+                          {{
+                            architectureProjection.nodes.find(
+                              (node) => node.id === item.edge.target,
+                            )?.label
+                          }}
+                        </title>
                       </g>
                     </svg>
                     <button
@@ -2747,14 +2795,96 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       :title="`${item.node.kind}: ${item.node.label} · ${item.node.location ? `${item.node.location.relativePath}:${item.node.location.startLine}:${item.node.location.startColumn}` : 'Project metadata'}`"
                       @click="selectArchitectureNode(item.node)"
                     >
-                      <span class="architecture-node-kind">{{
-                        item.node.layer ?? item.node.kind
-                      }}</span><strong>{{ item.node.label }}</strong
-                      ><small
-                        >{{ item.node.files?.length ?? 0 }} files · grouped static evidence</small
+                      <strong>{{ item.node.label.split(' · ')[0] }}</strong><small
+                        >{{ item.node.files?.length ?? 0 }}
+                        {{ item.node.files?.length === 1 ? 'file' : 'files' }} ·
+                        {{
+                          architectureProjection.edges.filter(
+                            (edge) => edge.source === item.node.id || edge.target === item.node.id,
+                          ).length
+                        }}
+                        {{
+                          architectureProjection.edges.filter(
+                            (edge) => edge.source === item.node.id || edge.target === item.node.id,
+                          ).length === 1
+                            ? 'link'
+                            : 'links'
+                        }}</small
                       >
                     </button>
                   </div>
+                </div>
+                <div class="architecture-canvas-controls" aria-label="Graph navigation">
+                  <button
+                    type="button"
+                    title="Zoom in"
+                    aria-label="Zoom in"
+                    @click="
+                      architectureUserMoved = true;
+                      architectureZoom = Math.min(1.8, architectureZoom + 0.1);
+                    "
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    title="Zoom out"
+                    aria-label="Zoom out"
+                    @click="
+                      architectureUserMoved = true;
+                      architectureZoom = Math.max(0.35, architectureZoom - 0.1);
+                    "
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    title="Fit graph"
+                    aria-label="Fit graph"
+                    @click="fitArchitecture"
+                  >
+                    ⛶
+                  </button>
+                  <button
+                    type="button"
+                    title="Clear selection"
+                    aria-label="Clear selection"
+                    @click="clearArchitectureSelection"
+                  >
+                    ×
+                  </button>
+                  <button
+                    type="button"
+                    title="Pan left"
+                    aria-label="Pan graph left"
+                    @click="panArchitecture('left')"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    title="Pan right"
+                    aria-label="Pan graph right"
+                    @click="panArchitecture('right')"
+                  >
+                    →
+                  </button>
+                  <button
+                    type="button"
+                    title="Pan up"
+                    aria-label="Pan graph up"
+                    @click="panArchitecture('up')"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    title="Pan down"
+                    aria-label="Pan graph down"
+                    @click="panArchitecture('down')"
+                  >
+                    ↓
+                  </button>
                 </div>
               </div>
               <aside
@@ -2796,64 +2926,72 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
             <div v-else-if="architectureProjection" class="architecture-table-mode">
               <table class="architecture-table">
                 <caption>
-                  Accessible architecture evidence table — nodes and relationships
+                  Project areas from analyzed source facts. Select an area to inspect its modules.
                 </caption>
                 <thead>
                   <tr>
-                    <th>Type</th>
-                    <th>Evidence</th>
-                    <th>Relationship</th>
-                    <th>Source</th>
-                    <th>State</th>
+                    <th scope="col">Area</th>
+                    <th scope="col">Analyzed files</th>
+                    <th scope="col">Modules</th>
+                    <th scope="col">Connected to</th>
+                    <th scope="col">Details</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr
-                    v-for="node in visibleArchitectureNodes"
-                    :key="`table-node-${node.id}`"
-                    tabindex="0"
-                    @click="selectArchitectureNode(node)"
-                    @keydown.enter="selectArchitectureNode(node)"
-                  >
-                    <td>{{ node.kind }}</td>
-                    <td>{{ node.label }}</td>
-                    <td>—</td>
-                    <td>
-                      {{ node.location?.relativePath ?? 'Project metadata'
-                      }}<span v-if="node.location"
-                        >:{{ node.location.startLine }}:{{ node.location.startColumn }}</span
-                      >
-                    </td>
-                    <td>{{ node.evidenceState.replaceAll('_', ' ') }}</td>
-                  </tr>
-                  <tr
-                    v-for="edge in visibleArchitectureEdges"
-                    :key="`table-edge-${edge.id}`"
-                    tabindex="0"
-                    @click="selectArchitectureEdge(edge)"
-                    @keydown.enter="selectArchitectureEdge(edge)"
-                  >
-                    <td>RELATIONSHIP</td>
-                    <td>
-                      {{
-                        architectureProjection.nodes.find((node) => node.id === edge.source)?.label
-                      }}
-                      →
-                      {{
-                        architectureProjection.nodes.find((node) => node.id === edge.target)?.label
-                      }}
-                    </td>
-                    <td>{{ edge.kind }}</td>
-                    <td>
-                      {{ edge.location?.relativePath ?? 'Authorized evidence'
-                      }}<span v-if="edge.location"
-                        >:{{ edge.location.startLine }}:{{ edge.location.startColumn }}</span
-                      >
-                    </td>
-                    <td>{{ edge.evidenceState.replaceAll('_', ' ') }}</td>
-                  </tr>
+                  <template v-for="area in architectureAreas" :key="area.name">
+                    <tr
+                      tabindex="0"
+                      :class="{ selected: architectureSelectedArea === area.name }"
+                      @click="selectArchitectureArea(area.name)"
+                      @keydown.enter="selectArchitectureArea(area.name)"
+                    >
+                      <th scope="row">{{ area.name }}</th>
+                      <td>{{ area.files.length }}</td>
+                      <td>{{ area.modules.length }}</td>
+                      <td>
+                        {{ area.connectedTo.join(', ') || 'No cross-area links in analyzed scope' }}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          class="secondary-action"
+                          :aria-expanded="architectureExpandedArea === area.name"
+                          :aria-label="`Show modules in ${area.name}`"
+                          @click.stop="
+                            architectureExpandedArea =
+                              architectureExpandedArea === area.name ? null : area.name;
+                            selectArchitectureArea(area.name);
+                          "
+                        >
+                          {{ architectureExpandedArea === area.name ? 'Hide' : 'Open' }}
+                        </button>
+                      </td>
+                    </tr>
+                    <tr
+                      v-if="architectureExpandedArea === area.name"
+                      class="architecture-area-detail"
+                    >
+                      <td colspan="5">
+                        <button
+                          v-for="module in area.modules"
+                          :key="module.id"
+                          type="button"
+                          class="inspector-related-link"
+                          @click="selectArchitectureNode(module)"
+                        >
+                          {{ module.layer }} · {{ module.files?.length ?? 0 }}
+                          {{ module.files?.length === 1 ? 'file' : 'files' }}
+                        </button>
+                      </td>
+                    </tr>
+                  </template>
                 </tbody>
               </table>
+              <div class="architecture-table-footer">
+                {{ architectureAreas.length }} areas shown ·
+                {{ visibleArchitectureNodes.length }} modules ·
+                {{ visibleArchitectureEdges.length }} visible connections
+              </div>
             </div>
             <div v-else class="analysis-empty-state">
               <strong>{{
@@ -4321,17 +4459,23 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                     >{{ workspaceState.registeredProjectCount }} registered ·
                     {{ activeProjectCount }} active</strong
                   >
-                  <span>Trusted project metadata</span>
                 </div>
                 <div class="workspace-actions">
+                  <input
+                    v-model="projectSearch"
+                    class="project-search"
+                    type="search"
+                    aria-label="Search registered projects by name"
+                    placeholder="Search projects"
+                  />
                   <div
-                    v-if="workspaceState.projects.length > pageSize"
+                    v-if="projectPage.filtered.length > pageSize"
                     class="pagination"
                     aria-label="Project pagination"
                   >
                     <span
                       >Showing {{ showingStart }}–{{ showingEnd }} of
-                      {{ workspaceState.projects.length }}</span
+                      {{ projectPage.filtered.length }}</span
                     >
                     <div class="pagination-controls">
                       <button
@@ -4341,16 +4485,18 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                       >
                         Previous
                       </button>
-                      <button
-                        v-for="page in totalPages"
-                        :key="page"
-                        type="button"
-                        :class="{ selected: currentPage === page }"
-                        :aria-current="currentPage === page ? 'page' : undefined"
-                        @click="changePage(page)"
-                      >
-                        {{ page }}
-                      </button>
+                      <span>Page {{ currentPage }} of {{ totalPages }}</span>
+                      <label class="page-jump-label"
+                        >Go to page
+                        <input
+                          v-model.number="projectPageJump"
+                          type="number"
+                          min="1"
+                          :max="totalPages"
+                          aria-label="Go to project page"
+                          @keyup.enter="changePage(projectPageJump)"
+                      /></label>
+                      <button type="button" @click="changePage(projectPageJump)">Go</button>
                       <button
                         type="button"
                         :disabled="currentPage === totalPages"
@@ -4450,8 +4596,20 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               {{ selectedArchitectureNode.layer }} · inferred presentation grouping
             </p>
             <p class="inspector-note">{{ selectedArchitectureNode.derivation }}</p>
+            <p class="inspector-note">
+              {{ selectedArchitectureNode.files?.length ?? 0 }} analyzed
+              {{ selectedArchitectureNode.files?.length === 1 ? 'file' : 'files' }} ·
+              {{
+                architectureProjection?.edges.filter(
+                  (edge) =>
+                    edge.source === selectedArchitectureNode?.id ||
+                    edge.target === selectedArchitectureNode?.id,
+                ).length ?? 0
+              }}
+              supported connections in scope.
+            </p>
             <h3>Grouped source files</h3>
-            <ul>
+            <ul class="architecture-source-list">
               <li v-for="file in selectedArchitectureNode.files" :key="file">{{ file }}</li>
             </ul>
             <h3>Depends on</h3>
@@ -4474,9 +4632,20 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   {{ edge.kind }} →
                   {{ architectureProjection?.nodes.find((node) => node.id === edge.target)?.label }}
                 </button>
-                · {{ edge.contributors?.length ?? 1 }} source facts
+                · {{ edge.contributors?.length ?? 1 }} source
+                {{ (edge.contributors?.length ?? 1) === 1 ? 'fact' : 'facts' }}
               </li>
             </ul>
+            <p
+              v-if="
+                !architectureProjection?.edges.some(
+                  (edge) => edge.source === selectedArchitectureNode?.id,
+                )
+              "
+              class="inspector-note"
+            >
+              No outgoing connections found in analyzed scope.
+            </p>
             <h3>Used by</h3>
             <ul>
               <li
@@ -4497,9 +4666,20 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
                   {{ architectureProjection?.nodes.find((node) => node.id === edge.source)?.label }}
                   → {{ edge.kind }}
                 </button>
-                · {{ edge.contributors?.length ?? 1 }} source facts
+                · {{ edge.contributors?.length ?? 1 }} source
+                {{ (edge.contributors?.length ?? 1) === 1 ? 'fact' : 'facts' }}
               </li>
             </ul>
+            <p
+              v-if="
+                !architectureProjection?.edges.some(
+                  (edge) => edge.target === selectedArchitectureNode?.id,
+                )
+              "
+              class="inspector-note"
+            >
+              No incoming connections found in analyzed scope.
+            </p>
           </template>
           <template v-else-if="architectureVisible && selectedArchitectureEdge">
             <p>
@@ -4531,12 +4711,81 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
               </li>
             </ul>
           </template>
-          <template v-else-if="architectureVisible">
+          <template v-else-if="architectureVisible && architectureSelectedArea">
             <p>
-              <strong>{{ selectedProject?.name }}</strong>
+              <strong>{{ architectureSelectedArea }}</strong>
             </p>
             <p class="inspector-status">
-              Select a module or relationship to inspect its supported source evidence.
+              {{
+                architectureAreas.find((area) => area.name === architectureSelectedArea)?.modules
+                  .length ?? 0
+              }}
+              modules ·
+              {{
+                architectureAreas.find((area) => area.name === architectureSelectedArea)?.files
+                  .length ?? 0
+              }}
+              unique analyzed files
+            </p>
+            <h3>Modules in this area</h3>
+            <ul>
+              <li
+                v-for="module in architectureAreas.find(
+                  (area) => area.name === architectureSelectedArea,
+                )?.modules"
+                :key="module.id"
+              >
+                <button
+                  type="button"
+                  class="inspector-related-link"
+                  @click="selectArchitectureNode(module)"
+                >
+                  {{ module.layer }} · {{ module.files?.length ?? 0 }} files
+                </button>
+              </li>
+            </ul>
+            <p class="inspector-note">
+              Cross-area connections reflect supported static facts only. Select a module for
+              direction and provenance.
+            </p>
+          </template>
+          <template v-else-if="architectureVisible">
+            <p><strong>Project overview</strong></p>
+            <p class="inspector-status">{{ architectureProjectType }}</p>
+            <p v-if="selectedObservation?.declaredFrameworks?.length" class="inspector-note">
+              Declared technologies: {{ selectedObservation.declaredFrameworks.join(', ') }}
+            </p>
+            <p class="inspector-note">
+              {{ architectureAreas.length }} areas ·
+              {{ architectureProjection?.nodes.length ?? 0 }} modules ·
+              {{ architectureProjection?.edges.length ?? 0 }} supported connections.
+            </p>
+            <p v-if="architectureAreas.length" class="inspector-note">
+              Analyzed areas: {{ architectureAreas.map((area) => area.name).join(', ') }}.
+            </p>
+            <template v-if="architectureOverviewConnections.length">
+              <h3>Supported dependencies</h3>
+              <ul class="inspector-overview-links">
+                <li v-for="item in architectureOverviewConnections" :key="item">{{ item }}</li>
+              </ul>
+              <p v-if="(architectureProjection?.edges.length ?? 0) > 4" class="inspector-note">
+                Select a module to inspect the remaining connections and their source locations.
+              </p>
+            </template>
+            <p v-else class="inspector-note">No connections found within analyzed scope.</p>
+            <p class="inspector-note">
+              {{ symbolAnalysis?.coverage?.counts.parsedInputs ?? 0 }}/{{
+                symbolAnalysis?.coverage?.counts.eligibleSourceFiles ?? 0
+              }}
+              eligible files analyzed{{
+                architectureProjection?.status === 'PARTIAL'
+                  ? '; unseen dependencies remain unknown'
+                  : ''
+              }}.
+            </p>
+            <p class="inspector-note">
+              Select a module to trace dependencies or a connection to inspect its source location.
+              Imports do not prove execution or calls.
             </p>
           </template>
           <template v-else-if="selectedProject && selectedObservation">
@@ -4862,17 +5111,13 @@ async function disconnectProject(project: ProjectSession): Promise<void> {
         </div>
       </aside>
     </div>
-    <section class="integration-status" aria-label="Integration status">
-      <div><strong>AI</strong><span>Disabled</span></div>
-      <div><strong>Jira</strong><span>Disconnected</span></div>
-      <div><strong>Source</strong><span>Read-only</span></div>
-    </section>
-    <section class="bottom-panel" aria-label="Bottom panel">
-      <span>Activity panel · Planned</span>
-    </section>
-    <footer class="statusbar">
-      <span>{{ workspaceState.readOnly ? 'Read-only session' : 'Session unavailable' }}</span>
+    <footer class="statusbar" aria-label="Global status">
       <span
+        ><strong>Source</strong> {{ workspaceState.readOnly ? 'Read-only' : 'Unavailable' }}</span
+      >
+      <span><strong>AI</strong> Disabled</span>
+      <span><strong>Jira</strong> Disconnected</span>
+      <span class="statusbar-counts"
         >{{ workspaceState.registeredProjectCount }} registered ·
         {{ activeProjectCount }} active</span
       >
@@ -4981,7 +5226,7 @@ button {
 }
 .shell {
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr) auto minmax(42px, auto) 28px;
+  grid-template-rows: 56px minmax(0, 1fr) 32px;
   overflow: hidden;
   background: var(--da-color-background);
 }
@@ -5816,23 +6061,50 @@ button {
   gap: 8px;
 }
 .application-panel .symbol-panel-header {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .application-panel .symbol-panel-header > div:first-child {
-  flex: 0 0 auto;
-  white-space: nowrap;
+  flex: 0 0 142px;
 }
 .application-panel .symbol-filters {
-  flex: 1 1 520px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
 }
 .symbol-panel-header {
   flex: 0 0 auto;
+  min-height: 38px;
+  flex-wrap: nowrap;
 }
 .symbol-panel-header > div:first-child {
+  flex: 0 0 142px;
+  min-width: 0;
+  overflow: hidden;
   color: var(--da-color-text-primary);
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.symbol-filters {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 4px;
+}
+.symbol-filters .primary-action,
+.symbol-filters .secondary-action {
+  padding: 5px 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.symbol-filters select {
+  max-width: 116px;
+}
+.symbol-filters > * {
+  flex-shrink: 0;
 }
 .symbol-panel-header > div:first-child span {
   color: var(--da-color-text-secondary);
@@ -5853,7 +6125,7 @@ button {
   color: var(--da-color-text-secondary);
   font-size: 12px;
 }
-.symbol-filters input,
+.symbol-filters input:not([type='checkbox']),
 .symbol-filters select {
   min-height: 28px;
   border: 1px solid var(--da-color-border);
@@ -5884,8 +6156,8 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.symbol-filters input {
-  width: 150px;
+.symbol-filters input:not([type='checkbox']) {
+  width: 124px;
   padding: 0 8px;
 }
 .symbol-filters select {
@@ -6183,8 +6455,8 @@ button {
   gap: 16px;
   width: 100%;
   max-width: none;
-  height: 92px;
-  min-height: 92px;
+  height: 120px;
+  min-height: 120px;
   padding: 0 0 8px;
   border-bottom: 1px solid var(--da-color-border);
   overflow: hidden;
@@ -6195,7 +6467,7 @@ button {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: 92px minmax(0, 1fr);
+  grid-template-rows: 120px minmax(0, 1fr);
   gap: 8px;
 }
 .registered-header-copy {
@@ -6458,11 +6730,23 @@ button {
   font-size: 12px;
 }
 .workspace-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) auto;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
-  flex-wrap: wrap;
+}
+.workspace-actions .pagination {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.workspace-actions .add-project-action {
+  grid-column: 2;
+  grid-row: 1;
+}
+.workspace-actions .project-search {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
 }
 .pagination-controls {
   display: flex;
@@ -6832,6 +7116,13 @@ button {
   color: var(--da-color-text-secondary);
   font-size: 11px;
 }
+.statusbar strong {
+  color: var(--da-color-text-primary);
+  margin-right: 5px;
+}
+.statusbar-counts {
+  margin-left: auto;
+}
 .architecture-workspace {
   width: 100%;
   height: 100%;
@@ -6839,7 +7130,7 @@ button {
   min-height: 0;
   display: grid;
   grid-template-rows: auto auto auto auto minmax(0, 1fr);
-  gap: 8px;
+  gap: 5px;
   overflow: hidden;
 }
 .architecture-workspace-header {
@@ -6863,7 +7154,7 @@ button {
 }
 .architecture-workspace-titlebar {
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 5px 9px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
   background: var(--da-color-surface);
@@ -6875,7 +7166,7 @@ button {
 .architecture-toolbar input,
 .architecture-toolbar select {
   min-height: 32px;
-  min-width: 150px;
+  min-width: 120px;
   padding: 0 8px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
@@ -6887,6 +7178,115 @@ button {
   border-color: var(--da-color-primary);
   color: var(--da-color-primary);
 }
+.architecture-toolbar {
+  flex-wrap: nowrap;
+}
+.architecture-toolbar input {
+  flex: 1 1 150px;
+  width: 150px;
+}
+.architecture-toolbar select {
+  flex: 0 1 145px;
+}
+.architecture-toolbar > button {
+  white-space: nowrap;
+}
+.architecture-mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  overflow: hidden;
+}
+.architecture-mode-switch button {
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--da-color-text-secondary);
+  cursor: pointer;
+}
+.architecture-mode-switch button.active {
+  background: color-mix(in srgb, var(--da-color-primary) 18%, transparent);
+  color: var(--da-color-primary);
+}
+.architecture-more {
+  position: relative;
+  flex: 0 0 auto;
+}
+.architecture-more summary {
+  padding: 6px 9px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  cursor: pointer;
+}
+.architecture-more[open] {
+  z-index: 10;
+}
+.architecture-more button {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--da-color-border);
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.architecture-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.architecture-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.architecture-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--da-color-text-secondary);
+  font-size: 10px;
+}
+.architecture-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.architecture-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--da-color-primary);
+}
+.architecture-legend [data-layer='Controllers'] i {
+  background: #6ea9d6;
+}
+.architecture-legend [data-layer='Services'] i {
+  background: #5ab49a;
+}
+.architecture-legend [data-layer='Models'] i {
+  background: #9c8de0;
+}
+.architecture-legend [data-layer='Pages'] i {
+  background: #6ea9d6;
+}
+.architecture-legend [data-layer='Components'] i {
+  background: #5ab49a;
+}
+.architecture-layer-heading[data-layer='Controllers'],
+.architecture-layer-heading[data-layer='Pages'] {
+  fill: #6ea9d6;
+}
+.architecture-layer-heading[data-layer='Services'],
+.architecture-layer-heading[data-layer='Components'] {
+  fill: #5ab49a;
+}
+.architecture-layer-heading[data-layer='Models'] {
+  fill: #9c8de0;
+}
 .architecture-graph-pane {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -6895,64 +7295,92 @@ button {
   overflow: hidden;
 }
 .architecture-canvas {
+  position: relative;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--da-color-border);
   background: #101010;
 }
 .architecture-graph-viewport {
-  width: 1000px;
-  min-height: 720px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  height: max-content;
   transform-origin: top left;
   transition: transform 120ms ease;
 }
 .architecture-graph-stage {
   position: relative;
-  width: 950px;
-  min-height: 700px;
+  touch-action: none;
 }
 .architecture-graph-svg {
   position: absolute;
   inset: 0;
-  width: 950px;
-  height: 700px;
-  overflow: visible;
+  overflow: hidden;
 }
-.architecture-graph-svg line {
-  stroke: var(--da-color-primary);
-  stroke-width: 2;
-  opacity: 0.85;
+.architecture-edge-line {
+  fill: none;
+  stroke: #737373;
+  stroke-width: 1.5;
   cursor: pointer;
 }
 .architecture-graph-svg marker path {
+  fill: #737373;
+}
+#architecture-arrow-traced path {
   fill: var(--da-color-primary);
+}
+.architecture-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: pointer;
+}
+.architecture-edge.selected .architecture-edge-line,
+.architecture-edge.traced .architecture-edge-line {
+  stroke: var(--da-color-primary);
+  stroke-width: 2.5;
 }
 .architecture-layer-heading {
   fill: var(--da-color-primary);
   font-size: 14px;
   font-weight: 700;
 }
-.architecture-edge text {
-  fill: var(--da-color-primary);
-  font-size: 12px;
-  font-weight: 600;
-  paint-order: stroke;
-  stroke: #101010;
-  stroke-width: 5px;
-  stroke-linejoin: round;
-  pointer-events: none;
+.architecture-canvas-controls {
+  position: absolute;
+  z-index: 3;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
 }
-.architecture-edge.selected line {
-  stroke-width: 4;
-  opacity: 1;
+.architecture-canvas-controls button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--da-color-border);
+  border-radius: 3px;
+  background: var(--da-color-surface-raised);
+  color: var(--da-color-text-primary);
+  cursor: pointer;
+}
+.architecture-canvas-controls button:hover,
+.architecture-canvas-controls button:focus-visible {
+  border-color: var(--da-color-primary);
 }
 .architecture-node {
   position: absolute;
   z-index: 1;
   display: grid;
   gap: 2px;
-  width: 172px;
-  min-height: 62px;
+  width: 178px;
+  height: 64px;
   padding: 7px 9px;
   border: 1px solid var(--da-color-border);
   border-radius: var(--da-radius-sm);
@@ -6978,9 +7406,15 @@ button {
   letter-spacing: 0.06em;
 }
 .architecture-node-module {
-  width: 190px;
-  min-height: 74px;
+  width: 178px;
+  height: 64px;
   border-left: 4px solid var(--da-color-primary);
+}
+.architecture-node-module strong {
+  font-size: 14px;
+}
+.architecture-node-module small {
+  font-size: 11px;
 }
 .architecture-node-module[data-layer='Services'] {
   border-left-color: #5ab49a;
@@ -6997,9 +7431,16 @@ button {
 .architecture-node-module[data-layer='Components'] {
   border-left-color: #5ab49a;
 }
-.architecture-node.dimmed,
+.architecture-node.dimmed {
+  opacity: 0.62;
+}
 .architecture-edge.dimmed {
-  opacity: 0.2;
+  opacity: 0.4;
+}
+.architecture-source-list {
+  max-height: 150px;
+  overflow: auto;
+  padding-right: 4px;
 }
 #inspector-content h3 {
   font-size: 13px;
@@ -7061,10 +7502,72 @@ button {
   outline: none;
 }
 .architecture-table-mode {
-  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
 }
 .architecture-table-mode .architecture-table {
-  min-width: 760px;
+  min-width: 600px;
+  width: 100%;
+  border-collapse: collapse;
+}
+.architecture-table caption {
+  text-align: left;
+  padding: 8px;
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.architecture-table th,
+.architecture-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--da-color-border);
+  text-align: left;
+}
+.architecture-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--da-color-surface);
+}
+.architecture-table tbody tr.selected {
+  background: color-mix(in srgb, var(--da-color-primary) 10%, transparent);
+}
+.architecture-table-footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 7px 10px;
+  border-top: 1px solid var(--da-color-border);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-secondary);
+  font-size: 11px;
+}
+.architecture-area-detail .inspector-related-link {
+  margin-right: 12px;
+}
+.project-search,
+.page-jump-label input {
+  min-height: 30px;
+  border: 1px solid var(--da-color-border);
+  border-radius: var(--da-radius-sm);
+  background: var(--da-color-surface);
+  color: var(--da-color-text-primary);
+  padding: 3px 7px;
+}
+.project-search {
+  width: 145px;
+}
+.page-jump-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.page-jump-label input {
+  width: 48px;
+}
+.pagination-controls {
+  align-items: center;
 }
 .architecture-table-mode .architecture-table tbody tr {
   cursor: pointer;

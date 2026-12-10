@@ -5,9 +5,10 @@ import type {
 } from './architecture-graph';
 
 // Presentation grouping is rebuildable. The Phase 2 facts and their IDs remain canonical.
-const GROUPING_VERSION = 'module-r1-v1';
-const LAYERS = [
+const GROUPING_VERSION = 'module-r1-v2';
+export const ARCHITECTURE_LAYERS = [
   'Routes',
+  'Middleware',
   'Controllers',
   'Services',
   'Models',
@@ -15,12 +16,23 @@ const LAYERS = [
   'Components',
   'State & logic',
   'API calls',
+  'Utilities',
+  'Helpers',
+  'Configuration',
+  'Shared',
   'Other',
 ] as const;
 
 function classify(path: string, hasRoute: boolean, hasComponent: boolean): string {
-  const name = path.split('/').pop()?.toLowerCase() ?? '';
+  const parts = path.toLowerCase().split('/');
+  const name = parts.at(-1) ?? '';
+  const folders = parts.slice(0, -1).join('/');
   if (hasRoute || /(?:routes?|routers?|api)(?:[.\-_]|$)/.test(name)) return 'Routes';
+  if (
+    /(?:middleware|guards?)(?:[.\-_]|$)/.test(name) ||
+    /\/(?:middleware|guards?)\//.test(`/${folders}/`)
+  )
+    return 'Middleware';
   if (/controllers?(?:[.\-_]|$)/.test(name)) return 'Controllers';
   if (/services?(?:[.\-_]|$)/.test(name)) return 'Services';
   if (/(?:models?|schemas?)(?:[.\-_]|$)/.test(name)) return 'Models';
@@ -28,6 +40,18 @@ function classify(path: string, hasRoute: boolean, hasComponent: boolean): strin
   if (hasComponent || /components?(?:[.\-_]|$)/.test(name)) return 'Components';
   if (/(?:stores?|states?|composables?)(?:[.\-_]|$)/.test(name)) return 'State & logic';
   if (/(?:clients?|fetch)(?:[.\-_]|$)/.test(name)) return 'API calls';
+  if (
+    /(?:utils?|utilities)(?:[.\-_]|$)/.test(name) ||
+    /\/(?:utils?|utilities)\//.test(`/${folders}/`)
+  )
+    return 'Utilities';
+  if (/helpers?(?:[.\-_]|$)/.test(name) || /\/helpers?\//.test(`/${folders}/`)) return 'Helpers';
+  if (
+    /(?:config|settings)(?:[.\-_]|$)/.test(name) ||
+    /\/(?:config|settings)\//.test(`/${folders}/`)
+  )
+    return 'Configuration';
+  if (/\/(?:shared|common)\//.test(`/${folders}/`)) return 'Shared';
   return 'Other';
 }
 
@@ -68,7 +92,7 @@ export function buildModuleProjection(
         snapshotId: facts.snapshotId,
         sourceRevision: facts.sourceRevision,
         evidenceState: 'INFERRED_STATIC',
-        derivation: `Grouped by relative path/domain and detected ${layer.toLowerCase()} role; this is a presentation module, not a deployed service.`,
+        derivation: `Presentation grouping inferred from relative path/domain${hasRoute ? ' and supported route evidence' : frontendFiles.has(path) ? ' and supported component evidence' : ''}. ${layer} is a source role label, not proof of runtime behavior or a deployed service.`,
       };
       grouped.set(key, module);
     }
@@ -101,8 +125,9 @@ export function buildModuleProjection(
   }
   const nodes = [...grouped.values()].sort(
     (a, b) =>
-      LAYERS.indexOf(a.layer as (typeof LAYERS)[number]) -
-        LAYERS.indexOf(b.layer as (typeof LAYERS)[number]) || a.label.localeCompare(b.label),
+      ARCHITECTURE_LAYERS.indexOf(a.layer as (typeof ARCHITECTURE_LAYERS)[number]) -
+        ARCHITECTURE_LAYERS.indexOf(b.layer as (typeof ARCHITECTURE_LAYERS)[number]) ||
+      a.label.localeCompare(b.label),
   );
   const edges = [...edgeByKey.values()].sort((a, b) => a.id.localeCompare(b.id));
   return {
@@ -115,4 +140,41 @@ export function buildModuleProjection(
       nodes.length > facts.limits.maxNodes ||
       edges.length > facts.limits.maxEdges,
   };
+}
+
+export interface ArchitectureArea {
+  name: string;
+  modules: ArchitectureNode[];
+  files: string[];
+  connectedTo: string[];
+}
+
+export function summarizeArchitectureAreas(
+  projection: ArchitectureProjection,
+  visibleIds: ReadonlySet<string> = new Set(projection.nodes.map((node) => node.id)),
+): ArchitectureArea[] {
+  const nodes = projection.nodes.filter((node) => visibleIds.has(node.id));
+  const areaOf = (node: ArchitectureNode) => node.label.split(' · ')[0] ?? 'Other';
+  const grouped = new Map<string, ArchitectureNode[]>();
+  for (const node of nodes) grouped.set(areaOf(node), [...(grouped.get(areaOf(node)) ?? []), node]);
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return [...grouped]
+    .map(([name, modules]) => {
+      const neighbours = new Set<string>();
+      for (const edge of projection.edges) {
+        const source = byId.get(edge.source);
+        const target = byId.get(edge.target);
+        if (source && target) {
+          if (areaOf(source) === name && areaOf(target) !== name) neighbours.add(areaOf(target));
+          if (areaOf(target) === name && areaOf(source) !== name) neighbours.add(areaOf(source));
+        }
+      }
+      return {
+        name,
+        modules,
+        files: [...new Set(modules.flatMap((node) => node.files ?? []))].sort(),
+        connectedTo: [...neighbours].sort(),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

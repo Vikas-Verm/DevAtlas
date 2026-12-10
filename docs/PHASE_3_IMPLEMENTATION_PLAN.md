@@ -1,7 +1,6 @@
 # Phase 3 implementation plan — Architecture Explorer
 
-**Status:** Documentation-only entry reconciliation; implementation remains unauthorized pending the Phase 3
-entry review and separate owner approval.
+**Status (2026-12-09):** The owner authorized the bounded Phase 3 P3-0/P3-1 Release 1 implementation and its R1 UX correction on `feature/DEVATLAS-phase3-architecture-explorer`. Earlier entry-review gates below are historical context. This is not Phase 3 exit or distribution approval.
 
 ## Existing feature mapping
 
@@ -61,3 +60,9 @@ the module projection is rebuildable. `4.01`, `4.03`, `4.07`, `4.09`, `4.18` and
 verified bounded subset described in the completion report. `4.08` remains planned: an import dependency
 is not a function call graph. Full Module 04/40 scope, Neo4j, export, runtime traces, richer frontend
 adapters, release evidence and later owner releases remain planned. No new dependencies are introduced.
+
+## Release 1 R1 UX correction and release boundaries — 2026-12-09
+
+Release 1 keeps the canonical Phase 2 facts and rebuildable logical module projection. R1 adds evidence-derived layers, deterministic domain-aligned graph layout, bounded readable navigation, a domain/area Table, Inspector summaries, compact shared analysis controls, a single status bar, and metadata-only workspace search with bounded five-project paging. Source acquisition limits, read-only authority and feature scope are unchanged. The R1 verification record is `docs/P3_R1_UX_STABILIZATION_REPORT.md`.
+
+Release 2 remains planned for guided entry/Hotspots and richer progressive exploration; no placeholder buttons are presented as working functionality. Release 3 remains planned for richer source adapters and subsequent architecture capabilities. Safe resumable multi-batch acquisition, fair file selection, durable cache and coherent multi-adapter publication are prerequisites for claiming whole-project large-graph coverage; a partial 14/45 source result is not whole-project architecture evidence. No graph database, runtime call tracing, comparison, export, or external service was added in R1.

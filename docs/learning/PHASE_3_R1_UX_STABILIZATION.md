@@ -1,0 +1,45 @@
+# Learning Note: Phase 3 R1 Architecture Explorer
+
+## What changed
+
+The explorer separates three concerns:
+
+1. Evidence grouping turns authorized source facts into logical modules. A path/name heuristic may classify a file, but it cannot create a relationship without a supported import or route fact.
+2. Layout turns modules and relationships into readable coordinates. Domain rows and layer columns are deterministic, so the same snapshot produces the same picture.
+3. The renderer presents graph and table views over the same snapshot. Selection, tracing and the inspector are projections of that state rather than a second source of truth.
+
+This separation keeps UI improvements from changing analysis semantics and makes incomplete acquisition visible instead of silently filling gaps.
+
+## Read and trace exercise
+
+Start with `apps/desktop/src/renderer/architecture-modules.ts`. Trace one source file through classification, grouping and relationship construction. Then inspect `architecture-layout.ts` and answer:
+
+- Why does a non-adjacent edge need a corridor?
+- What does `fullyFits` mean when the graph is intentionally kept readable?
+- Which values come from evidence and which values are presentation-only?
+
+Finally follow one selected module in `App.vue` from graph click to inspector content and compare it with the same row in Table view.
+
+## Small exercise
+
+Add a synthetic file under a new domain using an already-supported layer name. Predict its module key and expected row before running the architecture tests. Add one test for the prediction. Do not add a relationship unless the fixture contains an actual supported import or route fact.
+
+## Quiz
+
+1. Why is `Other` safer than guessing a business responsibility?
+2. Why are import edges described as dependencies rather than function calls?
+3. What should the UI say when only 11 of 13 eligible files were analyzed?
+4. Why is a readable wide graph allowed to require panning?
+5. Which boundary prevents a monitored project from being modified?
+
+Answers: preserve ambiguity; static imports do not prove runtime calls; report partial coverage; readable labels are preferable to shrinking below the minimum; the read-only authorization/source boundary.
+
+## Active recall plan
+
+- Day 1: redraw the data flow from evidence to module to layout to inspector.
+- Day 3: explain adjacent versus corridor routing without looking at the code.
+- Day 7: implement the small exercise and add its regression test.
+- Day 14: compare Graph and Table behavior for one multi-domain fixture.
+- Day 30: explain why this release does not claim runtime behavior or Release 2 inference.
+
+Tutor prompt: “Give me a new small TypeScript fixture with two domains, one shared helper and one unsupported pattern. Ask me to predict the modules, edges, partial-coverage message and table rows, then grade my answer against the authorized evidence.”

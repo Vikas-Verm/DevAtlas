@@ -358,3 +358,28 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   started.
 - Next: close the three Phase 2 evidence blockers, review the proposed prompt, then obtain explicit approval
   before creating an implementation branch. Do not invent Task #024 or merge this planning branch.
+
+### Phase 3 Release 1 R1 UX stabilization — 2026-12-10
+
+- Scope: authorized implementation of the R1 Architecture Explorer correction on
+  `feature/DEVATLAS-phase3-architecture-explorer`; Release 2 and Release 3 were not started.
+- Root cause of invisible prior corrections: the owner-visible Electron renderer was stale. The current
+  branch was relaunched and the compact Graph/Table explorer became visible in the actual Electron session.
+- Implementation: `apps/desktop/src/renderer/App.vue`, `architecture-modules.ts`, new
+  `architecture-layout.ts`, new `workspace-pagination.ts`, and
+  `apps/desktop/tests/architecture-ux.test.ts`. The report is
+  `docs/P3_R1_UX_STABILIZATION_REPORT.md`; the learning note is
+  `docs/learning/PHASE_3_R1_UX_STABILIZATION.md`.
+- Electron evidence: backend 8/8 modules and 5/5 connections; frontend 4/4 and 2/2; independent
+  multi-domain fixture 11/11 files, 11 modules and 8 connections; a second 13-file fixture honestly
+  reported 11/13 partial coverage. Dynamic layers, table areas, inspector evidence, tracing and workspace
+  pagination were exercised. The 45-file large-fixture architecture re-entry did not transition in the
+  resumed GUI run and is explicitly not claimed as fresh verification.
+- Automated evidence using Node 24.15.0: blueprint/spec validation passed, 27 Python tests passed,
+  81 core tests passed, 40 desktop tests passed, lint/typecheck/build passed; only existing Quasar Sass
+  deprecation warnings were emitted. `git diff --check` passed.
+- Security posture: still local-first, read-only, source-redacted and bounded. No monitored project was
+  modified, no source was executed and no external graph/runtime capability was added.
+- Acceptance state: R1 implementation is `IMPLEMENTED_UNVERIFIED` pending owner review and exact
+  1280×800/1440×900 repeat checks. Do not merge into `dev`; the next step is owner review of the report's
+  Electron captures and the documented large-fixture limitation.
