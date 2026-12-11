@@ -454,3 +454,25 @@ The Synthetic Express R3 `0/129` analysis observation is separately
 dispositioned as a bounded Electron test-session observation requiring fixture/
 automation follow-up. It is not treated as a security or production correctness
 blocker, not silently marked resolved, and no multi-batch indexing was started.
+
+## Final merge-readiness — 2026-12-11
+
+Owner visual and functional acceptance is **PASS — 18/18**: 12 R3 checks plus 6
+More-menu hotfix checks. Relevant architecture rows 4.01, 4.02, 4.03, 4.07,
+4.09, 4.18 and 4.20 remain `IMPLEMENTED_UNVERIFIED` under the repository’s
+release-status policy; 4.19 Source navigation remains `PLANNED` and
+specification-only. This preserves the separate product/distribution gate and
+`product_verified=0` rather than silently changing the meaning of acceptance.
+
+Final `pnpm check` passed with Node.js 24.15.0 and pnpm 11.25.0, including
+blueprint/spec validation, 27 specification tests, 82 core tests, 42 desktop
+tests, security regression coverage, lint, typecheck and builds. The branch is
+ready for a pull request into `dev`; no merge was performed.
+
+Remaining limitations: exact 1280×800 and 1440×900 viewport artifacts, Linux
+native-helper execution, packaged-helper verification and independent remote CI
+remain NOT VERIFIED. The final dependency audit retry passed with `No known
+vulnerabilities found`; an earlier attempt was temporarily blocked by registry
+`ENOTFOUND`. The Synthetic Express R3 0/129 observation remains a separately
+tracked bounded fixture/automation follow-up, not silently resolved and not
+expanded into multi-batch indexing.

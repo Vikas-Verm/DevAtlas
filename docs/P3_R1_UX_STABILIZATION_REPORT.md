@@ -163,3 +163,25 @@ accepted Large re-entry and 12/12 R3 results provide the current acceptance
 evidence. The observation is retained as a separate fixture/automation follow-
 up; it is not silently counted as resolved and does not expand this hotfix into
 multi-batch indexing.
+
+## Final merge-readiness record — 2026-12-11
+
+Owner visual and functional acceptance is recorded as **PASS — 18/18**: the
+12 R3 checks plus all 6 More-menu hotfix checks. The relevant feature-register
+rows remain `IMPLEMENTED_UNVERIFIED`, not `VERIFIED`, because the repository’s
+product gate reserves `VERIFIED` for complete release evidence; 4.19 Source
+navigation remains `PLANNED` and source-viewer spec-only.
+
+Final repository evidence used Node.js 24.15.0 and pnpm 11.25.0. Blueprint
+validation preserved 45 modules, 1,026 entries, 994 original entries, 32 Jira
+entries, 25 specialized agents and 18 phases. Full `pnpm check` passed after
+the hotfix, including 27 specification tests, 82 core tests, 42 desktop tests,
+security boundary tests, lint, typecheck and builds.
+
+Remaining limitations are explicit: exact 1280×800 and 1440×900 viewport
+artifacts, Linux native-helper execution, packaged-helper verification and
+independent remote CI evidence remain NOT VERIFIED. The final dependency audit
+retry passed with `No known vulnerabilities found`; an earlier retry was
+temporarily blocked by registry `ENOTFOUND`. These remaining items are
+release/distribution evidence gaps, not a reason to alter the accepted Release
+1 implementation.

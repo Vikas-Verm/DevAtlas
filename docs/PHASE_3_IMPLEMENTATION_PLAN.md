@@ -92,3 +92,22 @@ zoom are separate contracts; this does not authorize multi-batch indexing.
 Feature 4.19 remains a separately reviewable proposal in
 `docs/P3_R1_R3_SECURE_SOURCE_VIEWER_SPEC.md`. Raw source stays out of the
 renderer until owner/security approval of a capability-scoped contract.
+
+## Release 1 closure and merge readiness — 2026-12-11
+
+The owner accepted the Release 1 implementation and More-menu hotfix at
+18/18 checks. The hotfix is limited to right-aligning the existing More popup
+within the central workspace; no graph, source, indexing or security boundary
+was changed. Relevant feature rows remain `IMPLEMENTED_UNVERIFIED` because
+the repository’s `VERIFIED` state is reserved for the full product/distribution
+gate; 4.19 remains `PLANNED` and source-viewer spec-only.
+
+Final automated evidence is Node.js 24.15.0 / pnpm 11.25.0 with full
+`pnpm check` green: blueprint/spec validation, security regression tests, 27
+specification tests, 82 core tests, 42 desktop tests, lint, typecheck and
+builds. The branch is ready for owner-created PR review into `dev`. Exact
+viewport artifacts, Linux and packaged-helper verification and remote CI
+evidence remain release limitations. The final dependency audit retry passed
+with `No known vulnerabilities found` after an earlier transient `ENOTFOUND`.
+The Synthetic Express R3 0/129 result remains a separate bounded
+fixture/automation follow-up and does not authorize the next multi-batch slice.
