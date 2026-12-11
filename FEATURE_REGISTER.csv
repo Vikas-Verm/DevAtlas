@@ -67,15 +67,15 @@ id,module,requirement,priority,phase,status,acceptance_test,evidence
 3.18,Digital twin and knowledge graph,Graph traversal,P0,3,PLANNED,,
 3.19,Digital twin and knowledge graph,Verified/inferred labels,P0,3,PLANNED,,
 3.20,Digital twin and knowledge graph,Knowledge gaps,P0,3,PLANNED,,
-4.01,Architecture visualization,System architecture,P1,3,PLANNED,,
-4.02,Architecture visualization,Frontend architecture,P1,3,PLANNED,,
-4.03,Architecture visualization,Backend architecture,P1,3,PLANNED,,
+4.01,Architecture visualization,System architecture,P1,3,IMPLEMENTED_UNVERIFIED,architecture graph/table and More-menu Electron acceptance matrix,docs/P3_R1_UX_STABILIZATION_REPORT.md;apps/desktop/tests/architecture-ux.test.ts;apps/desktop/tests/architecture-more-menu.test.ts
+4.02,Architecture visualization,Frontend architecture,P1,3,IMPLEMENTED_UNVERIFIED,frontend fixture graph Electron acceptance matrix,docs/P3_R1_UX_STABILIZATION_REPORT.md;apps/desktop/tests/architecture-ux.test.ts
+4.03,Architecture visualization,Backend architecture,P1,3,IMPLEMENTED_UNVERIFIED,backend fixture graph Electron acceptance matrix,docs/P3_R1_UX_STABILIZATION_REPORT.md;apps/desktop/tests/architecture-ux.test.ts
 4.04,Architecture visualization,Microservices,P1,3,PLANNED,,
 4.05,Architecture visualization,ER diagrams,P1,3,PLANNED,,
 4.06,Architecture visualization,MongoDB relationships,P1,3,PLANNED,,
-4.07,Architecture visualization,API dependencies,P1,3,PLANNED,,
+4.07,Architecture visualization,API dependencies,P1,3,IMPLEMENTED_UNVERIFIED,supported dependency relationship rendering,docs/P3_R1_UX_STABILIZATION_REPORT.md;apps/desktop/tests/architecture-ux.test.ts
 4.08,Architecture visualization,Call graph,P1,3,PLANNED,,
-4.09,Architecture visualization,Module dependencies,P1,3,PLANNED,,
+4.09,Architecture visualization,Module dependencies,P1,3,IMPLEMENTED_UNVERIFIED,supported module dependency rendering,docs/P3_R1_UX_STABILIZATION_REPORT.md;apps/desktop/tests/architecture-ux.test.ts
 4.10,Architecture visualization,Business process flows,P1,3,PLANNED,,
 4.11,Architecture visualization,Request sequence diagrams,P1,3,PLANNED,,
 4.12,Architecture visualization,Authentication flow,P1,3,PLANNED,,
@@ -84,9 +84,9 @@ id,module,requirement,priority,phase,status,acceptance_test,evidence
 4.15,Architecture visualization,n8n workflows,P1,3,PLANNED,,
 4.16,Architecture visualization,Infrastructure/deployment,P1,3,PLANNED,,
 4.17,Architecture visualization,Data lineage,P1,3,PLANNED,,
-4.18,Architecture visualization,Clickable nodes,P1,3,PLANNED,,
+4.18,Architecture visualization,Clickable nodes,P1,3,IMPLEMENTED_UNVERIFIED,graph selection and inspector acceptance matrix,docs/P3_R1_UX_STABILIZATION_REPORT.md;apps/desktop/tests/architecture-ux.test.ts
 4.19,Architecture visualization,Source navigation,P1,3,PLANNED,,
-4.20,Architecture visualization,Graph filter/search,P1,3,PLANNED,,
+4.20,Architecture visualization,Graph filter/search,P1,3,IMPLEMENTED_UNVERIFIED,graph layer/search controls table search and More-menu regression,docs/P3_R1_UX_STABILIZATION_REPORT.md;apps/desktop/tests/architecture-ux.test.ts;apps/desktop/tests/architecture-more-menu.test.ts
 4.21,Architecture visualization,Before/after architecture,P1,3,PLANNED,,
 4.22,Architecture visualization,Architecture drift,P1,3,PLANNED,,
 4.23,Architecture visualization,Feature DNA,P1,3,PLANNED,,

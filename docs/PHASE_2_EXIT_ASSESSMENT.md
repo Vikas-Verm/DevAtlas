@@ -4,6 +4,15 @@ Date: 2026-12-08
 
 Assessment branch: `feature/DEVATLAS-phase2-exit-review`
 
+## Owner-approved implementation amendment
+
+Restricted local macOS development is **CONDITIONALLY READY** for the narrowly scoped P3-0/P3-1
+Architecture Explorer implementation. Production and cross-platform distribution remain **NOT READY**.
+Electron viewport, Linux native-helper, exact CI and packaged-helper evidence remain **NOT VERIFIED** and
+are mandatory before the corresponding release. Remaining Electron acceptance tests are part of the P3-0/P3-1
+owner acceptance cycle. This amendment does not waive or weaken any filesystem, authorization, isolation,
+revision, cancellation, redaction or fail-closed security protection.
+
 ## Recommendation
 
 **NOT READY for Phase 2 exit.** The repository has a reproducible 152-test automated baseline and the

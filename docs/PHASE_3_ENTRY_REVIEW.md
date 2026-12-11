@@ -1,18 +1,18 @@
 # DevAtlas Phase 3 entry review
 
-Date: 2026-12-08  
-Review branch: `feature/DEVATLAS-phase3-entry-plan`  
-Baseline: `origin/dev` at `dcb83d3712d43b79d16b7147ab35e0d36885c915`
+Date: 2026-12-08
+Review branch: `feature/DEVATLAS-phase3-architecture-explorer`
+Baseline: `origin/dev` at `c26e7907f9b59a2ef37233b123718d4fec853cc0`
 
 ## Decision
 
-**Phase 3: NOT READY for implementation.** The refreshed `origin/dev` contains the Phase 2 R1
+**Phase 3 restricted local macOS development: CONDITIONALLY READY. Production and cross-platform distribution remain NOT READY.** The refreshed `origin/dev` contains the Phase 2 R1
 implementation (`99b21a15fe2fce682eeb2335d2f78a69f95fae25`) through merge `dcb83d3`, and the local
-automated baseline is 152 tests. Phase 2 exit is still not independently closed because the repository
-contains no actual Electron interaction record for the required matrix, no observed Linux/native-helper or
-remote CI evidence, and no successful clean-clone frozen install in this environment. These are entry
-blockers under the authoritative exit specification, not reasons to weaken security or to defer additional
-requirements silently.
+automated baseline is 152 tests. The owner-approved amendment permits this restricted local macOS slice while
+preserving the outstanding Electron viewport, Linux native-helper, exact CI and packaged-helper evidence as
+NOT VERIFIED. Those release gates remain mandatory before production or cross-platform distribution; the
+remaining Electron acceptance tests move into the P3-0/P3-1 owner acceptance cycle. No filesystem,
+authorization, isolation, revision, cancellation, redaction or fail-closed security protection is weakened.
 
 Minimal closure actions:
 
@@ -25,8 +25,8 @@ Minimal closure actions:
    large fixtures. Attach screenshots and measured rectangles; owner reports must identify the fixture and
    commit used.
 
-No Phase 3 graph code, Neo4j installation, dependency addition, OrionAI integration or merge is authorized
-by this review.
+The owner has explicitly authorized P3-0/P3-1 implementation on this branch. Neo4j installation, dependency
+addition, OrionAI integration and merge into `dev` remain unauthorized.
 
 ## Phase 2 exit verification
 

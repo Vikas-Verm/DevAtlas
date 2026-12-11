@@ -2,8 +2,8 @@
 
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
-Current phase: 3 entry review — Architecture Explorer planning only.
-Current increment: `feature/DEVATLAS-phase3-entry-plan` from merged `origin/dev` `dcb83d3`.
+Current phase: 3 restricted local macOS implementation — P3-0/P3-1 Architecture Explorer.
+Current increment: `feature/DEVATLAS-phase3-architecture-explorer` from verified merged `origin/dev` `c26e7907f9b59a2ef37233b123718d4fec853cc0`.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
@@ -30,9 +30,30 @@ Checks: Task #005 reran blueprint validation, Phase 0.3 validation, JSON parsing
 
 Blockers/limitations: GitHub reports `dev` as the default branch rather than intended `master`; no change was authorized in this task; original ZIP is not present locally; RAM/CPU sysctl reads are restricted; Java is unavailable; no dependency manifests or application source exist; contract validation is a lightweight subset rather than full JSON Schema enforcement; OS/runtime security controls remain untested; no accessible Task #003 PR was found by the API query; owner/architect approval is still required before merge.
 
-Current blockers: Phase 2 exit remains NOT READY pending owner Electron acceptance, exact CI/Linux/native-helper evidence, and clean-clone verification. Task #022 incremental evidence now includes deterministic equivalence, cache bounds/eviction, coalescing, bounded scheduling and cancellation tests. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals. Phase 3 graph implementation and Neo4j installation are not authorized.
+Current gate amendment: restricted local macOS development is CONDITIONALLY READY by explicit owner approval. Production and cross-platform distribution remain NOT READY; Electron viewport, Linux native-helper, exact CI and packaged-helper evidence are NOT VERIFIED and remain mandatory for the relevant release. Remaining Electron acceptance tests are included in the P3-0/P3-1 owner cycle. No filesystem, authorization, isolation, revision, cancellation, redaction or fail-closed security protection may be weakened. Automatic filesystem monitoring, durable restart recovery and security-gated semantic analysis remain explicit deferrals.
 
-Next approved step: owner/architect review of the Phase 2 exit evidence and this Phase 3 entry review. No Task #024 is defined; Phase 3 Architecture Explorer (Module 04) requires explicit approval and its documented prerequisites. Do not merge into `dev` or begin Phase 3 implementation.
+### P3-0 + P3-1 — One-click Architecture Explorer (implementation in progress)
+
+- Branch: `feature/DEVATLAS-phase3-architecture-explorer`, based on verified `origin/dev` `c26e7907f9b59a2ef37233b123718d4fec853cc0`.
+- Implemented: bounded in-memory, revision/project-scoped Project/File/Function/API projection; explicit authorization orchestration; provenance; Inspector selection; search/type filtering; zoom/reset; one-hop expansion; accessible table parity; honest unavailable/partial handling.
+- Evidence: `docs/TASK_023_P3_0_P3_1_COMPLETION_REPORT.md`, `docs/learning/PHASE_3_P3_0_P3_1_ARCHITECTURE_EXPLORER.md`, `apps/desktop/src/renderer/architecture-graph.ts`.
+- Verification: final `pnpm check` passed with 27 Python + 125 Vitest tests; actual macOS Electron smoke observed a fresh synthetic fixture and `GET /users` Inspector provenance. The required viewport matrix, Linux native-helper, packaged-helper and exact remote CI remain NOT VERIFIED.
+- Next: owner acceptance and review; do not merge into `dev` or start P3-2.
+
+Next step: owner acceptance of the Release 1 product reset on the current feature branch, including exact viewport captures. Preserve the outstanding release evidence and do not merge into `dev` or start P3-2.
+
+### P3-1 Release 1 product reset — 2026-12-09
+
+The owner rejected the file-card graph. The same feature branch now contains a dedicated architecture
+workspace with a rebuildable logical domain/layer projection, supported directed import edges, grouped
+provenance, transitive selection and an Inspector. The prior 11:10–11:19 owner screenshots preceded the
+12:04 R1 commit; they establish the old UI at capture time, not the later launched renderer. Actual
+Electron inspection of the new synthetic backend observed 8 groups/5 edges, frontend 4 groups/2 edges,
+and a large fixture PARTIAL at 12/45 source files. The original six analysis tabs remain separate.
+See `docs/TASK_023_P3_0_P3_1_COMPLETION_REPORT.md` for exact fixture paths, checks and limitations.
+Owner acceptance and exact viewport screenshots remain pending. Production/cross-platform release is
+NOT READY; packaged-helper, Linux helper and exact CI evidence remain NOT VERIFIED. Release 2/3,
+Neo4j, Vue SFC parsing, durable graph storage and automatic filesystem monitoring remain planned.
 
 ### DEVATLAS-018 — dependency relationships (authorized)
 
@@ -293,7 +314,7 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   reports 45 modules, 1,026 catalogue entries (994 original plus 32 Jira entries), 25 specialized-agent
   requirements and phases 0–17. Node 20.19.0 was available; Node 24.15.0 was not.
 - Assessment: NOT READY for Phase 2 exit. Electron launcher testing is blocked by `No available loopback port
-  in 5173-5192`; Linux/native helper evidence, remote CI evidence, and clean-clone revalidation remain
+in 5173-5192`; Linux/native helper evidence, remote CI evidence, and clean-clone revalidation remain
   unobserved. Task #022 cache bounds/eviction and coalescing evidence also remains outstanding; automatic
   monitoring and durable restart recovery are documented deferrals.
 - Canonical next scope: Phase 3 Architecture Explorer, Module 04, only after explicit approval and completion
@@ -337,3 +358,121 @@ Update format per slice: date; phase; feature IDs; changes; tests/commands/resul
   started.
 - Next: close the three Phase 2 evidence blockers, review the proposed prompt, then obtain explicit approval
   before creating an implementation branch. Do not invent Task #024 or merge this planning branch.
+
+### Phase 3 Release 1 R1 UX stabilization — 2026-12-10
+
+- Scope: authorized implementation of the R1 Architecture Explorer correction on
+  `feature/DEVATLAS-phase3-architecture-explorer`; Release 2 and Release 3 were not started.
+- Root cause of invisible prior corrections: the owner-visible Electron renderer was stale. The current
+  branch was relaunched and the compact Graph/Table explorer became visible in the actual Electron session.
+- Implementation: `apps/desktop/src/renderer/App.vue`, `architecture-modules.ts`, new
+  `architecture-layout.ts`, new `workspace-pagination.ts`, and
+  `apps/desktop/tests/architecture-ux.test.ts`. The report is
+  `docs/P3_R1_UX_STABILIZATION_REPORT.md`; the learning note is
+  `docs/learning/PHASE_3_R1_UX_STABILIZATION.md`.
+- Electron evidence: backend 8/8 modules and 5/5 connections; frontend 4/4 and 2/2; independent
+  multi-domain fixture 11/11 files, 11 modules and 8 connections; a second 13-file fixture honestly
+  reported 11/13 partial coverage. Dynamic layers, table areas, inspector evidence, tracing and workspace
+  pagination were exercised. The 45-file large-fixture architecture re-entry did not transition in the
+  resumed GUI run and is explicitly not claimed as fresh verification.
+- Automated evidence using Node 24.15.0: blueprint/spec validation passed, 27 Python tests passed,
+  81 core tests passed, 40 desktop tests passed, lint/typecheck/build passed; only existing Quasar Sass
+  deprecation warnings were emitted. `git diff --check` passed.
+- Security posture: still local-first, read-only, source-redacted and bounded. No monitored project was
+  modified, no source was executed and no external graph/runtime capability was added.
+- Acceptance state: R1 implementation is `IMPLEMENTED_UNVERIFIED` pending owner review and exact
+  1280×800/1440×900 repeat checks. Do not merge into `dev`; the next step is owner review of the report's
+  Electron captures and the documented large-fixture limitation.
+
+### Phase 3 Release 1 R2 focused fixes and scale-readiness — 2026-12-10
+
+- Scope: owner-authorized R2 correction revision on the existing Phase 3 branch. Product Release 2,
+  P3-2 and P3-3 were not started; no employer repository was accessed.
+- UI changes: trackpad pinch-centered zoom, two-finger pan, keyboard graph navigation, anchored More
+  menus, flexible central-pane toolbars, readable wide-graph labels, counted/scrollable Inspector files
+  and discovered/eligible/analyzed/unobserved coverage wording.
+- Scale diagnosis: current structure discovery is bounded at depth 8 / 2,000 entries / 5 seconds;
+  source authorization selects at most 32 `.js/.jsx/.ts/.tsx` entries; source budgets are 128 KiB per
+  file and 512 KiB aggregate; parser deadline is 2 seconds with one worker. Authorization, revision,
+  identity and revocation checks remain enforced.
+- Synthetic evidence: new `source-analysis-scale.test.ts` generates a disposable 450-file backend with
+  routes/controllers/middleware/services/models/utils/config-style paths, imports, a package manifest and
+  secret sentinel. It observed 450 eligible files, authorized 32, analyzed four for the baseline and
+  reported 446 unobserved without exposing the sentinel.
+- Next bounded slice: `docs/P3_R1_R2_MULTI_BATCH_INDEXING_SPEC.md` defines a stable manifest, resumable
+  bounded cursor, fair domain selection, cross-batch relationship resolution, revision-coherent atomic
+  publication, progress counters and cancellation/revocation behavior. It is specification-only and
+  requires separate owner approval.
+- Focused automated regression: core suite increased to 82 passing tests; desktop remains 40 passing.
+  Full Node 24.15.0 `pnpm check`, exact Electron viewport screenshots and clean-checkout evidence remain
+  required before calling R2 acceptance complete.
+
+## Phase 3 Release 1 R3 focused correction
+
+R3 investigation identified three concrete causes: the layer popup referenced
+an undefined raised-surface token and rendered transparently; wide-graph fit
+used the same `.75` floor for both readable defaults and user zoom-out; and the
+Inspector duplicated the grouped-file heading. The correction adds an opaque
+raised token, anchored popup dismissal behavior, separate readable `.75` and
+user/overview `.35` scales, explicit Fit overview, larger secondary labels,
+and one bounded counted Inspector file list.
+
+Feature 4.19 source viewing is not implemented. A separately reviewable secure
+source-viewer specification documents opaque entry identity, consent,
+descriptor-relative acquisition, hash/revision checks, revocation,
+cancellation, bounded content and no generic filesystem IPC.
+
+Required R3 Electron input verification remains an explicit acceptance item;
+the prior desktop automation blocker (`noWindowsAvailable`) prevents claiming
+hardware pinch or exact viewport interaction without owner/manual evidence.
+
+R3 verification update: native Electron interaction reached the disposable
+`Synthetic Express R3` architecture page and visually confirmed the opaque All
+layers popup. Observed coverage was 338 files, 19 directories, 357 entries,
+then 358 discovered entries and 129 eligible source files in the architecture
+view. The bounded Analyze action stayed at 0/129 analyzed, so graph output and
+gesture behavior are not claimed from this run. The native window was
+2880×1620 physical pixels (approximately 1440×810 CSS); exact 1280×800/
+1440×900 and physical trackpad pinch remain NOT VERIFIED. The registry audit
+was attempted but failed with `ENOTFOUND`; no clean audit result is reported.
+
+## Phase 3 Release 1 R3 More menu hotfix — 2026-12-11
+
+Owner acceptance recorded: all 12 R3 checks passed, including full `pnpm
+check`. The final defect root cause was the More menu’s `left: 0` absolute
+positioning, which let its actions extend beyond the central pane into the
+Inspector clipping boundary. The focused fix right-aligns the existing opaque
+menu with `right: 0; left: auto`; Graph/Table modes, Inspector expanded and
+collapsed states, keyboard behavior, Escape/outside dismissal and All layers
+were left intact.
+
+Focused desktop regression and full checks pass: desktop 42 tests, core 82,
+specification 27, lint, typecheck, formatting and builds. The branch remains
+`feature/DEVATLAS-phase3-architecture-explorer`; no merge to `dev` was made.
+
+The Synthetic Express R3 `0/129` analysis observation is separately
+dispositioned as a bounded Electron test-session observation requiring fixture/
+automation follow-up. It is not treated as a security or production correctness
+blocker, not silently marked resolved, and no multi-batch indexing was started.
+
+## Final merge-readiness — 2026-12-11
+
+Owner visual and functional acceptance is **PASS — 18/18**: 12 R3 checks plus 6
+More-menu hotfix checks. Relevant architecture rows 4.01, 4.02, 4.03, 4.07,
+4.09, 4.18 and 4.20 remain `IMPLEMENTED_UNVERIFIED` under the repository’s
+release-status policy; 4.19 Source navigation remains `PLANNED` and
+specification-only. This preserves the separate product/distribution gate and
+`product_verified=0` rather than silently changing the meaning of acceptance.
+
+Final `pnpm check` passed with Node.js 24.15.0 and pnpm 11.25.0, including
+blueprint/spec validation, 27 specification tests, 82 core tests, 42 desktop
+tests, security regression coverage, lint, typecheck and builds. The branch is
+ready for a pull request into `dev`; no merge was performed.
+
+Remaining limitations: exact 1280×800 and 1440×900 viewport artifacts, Linux
+native-helper execution, packaged-helper verification and independent remote CI
+remain NOT VERIFIED. The final dependency audit retry passed with `No known
+vulnerabilities found`; an earlier attempt was temporarily blocked by registry
+`ENOTFOUND`. The Synthetic Express R3 0/129 observation remains a separately
+tracked bounded fixture/automation follow-up, not silently resolved and not
+expanded into multi-batch indexing.
