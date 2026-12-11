@@ -7430,9 +7430,12 @@ button {
 }
 .architecture-more > button {
   position: absolute;
-  left: 0;
+  /* Keep the menu inside the central pane instead of extending into Inspector. */
+  right: 0;
+  left: auto;
   z-index: 11;
   min-width: 174px;
+  box-sizing: border-box;
   white-space: nowrap;
 }
 .architecture-more > button:first-of-type {

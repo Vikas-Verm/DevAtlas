@@ -133,3 +133,33 @@ and physical pinch-out remain NOT VERIFIED. `pnpm audit --prod
 --audit-level high` was attempted with Node 24.15.0 but the registry request
 failed with `ENOTFOUND`; this is a network-blocked audit, not a clean security
 result.
+
+## R3 More menu hotfix closure — 2026-12-11
+
+The owner completed all 12 R3 acceptance checks, including the full `pnpm
+check`, before this focused hotfix. The remaining defect was isolated to the
+More menu geometry: its absolutely positioned actions used `left: 0`, so the
+menu extended rightward beyond the central workspace and was clipped at the
+Inspector boundary. The fix uses `right: 0; left: auto` on the existing opaque
+menu surface, preserving native details keyboard behavior, Escape/outside
+dismissal, Graph/Table reuse, Inspector collapsed/expanded layouts and All
+layers behavior.
+
+The focused regression asserts the menu remains absolutely positioned,
+right-aligned within its toolbar boundary, retains its minimum readable width
+and uses the raised opaque surface token. Full `pnpm check` passed after the
+hotfix: 27 specification tests, 82 core tests, 42 desktop tests, lint,
+typecheck, formatting and builds. Existing Quasar Sass deprecation warnings
+remain non-failing. No multi-batch indexing or source viewer implementation was
+started.
+
+### Synthetic Express R3 zero-analysis disposition
+
+The earlier Electron session observed `0/129` analyzed on the disposable
+Synthetic Express R3 registration. This was a bounded test-session observation
+while the Analyze action remained in its pre-analysis state, not evidence of
+unauthorized access, data loss or a production repository failure. The owner’s
+accepted Large re-entry and 12/12 R3 results provide the current acceptance
+evidence. The observation is retained as a separate fixture/automation follow-
+up; it is not silently counted as resolved and does not expand this hotfix into
+multi-batch indexing.

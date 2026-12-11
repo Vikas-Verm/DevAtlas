@@ -435,3 +435,22 @@ gesture behavior are not claimed from this run. The native window was
 2880×1620 physical pixels (approximately 1440×810 CSS); exact 1280×800/
 1440×900 and physical trackpad pinch remain NOT VERIFIED. The registry audit
 was attempted but failed with `ENOTFOUND`; no clean audit result is reported.
+
+## Phase 3 Release 1 R3 More menu hotfix — 2026-12-11
+
+Owner acceptance recorded: all 12 R3 checks passed, including full `pnpm
+check`. The final defect root cause was the More menu’s `left: 0` absolute
+positioning, which let its actions extend beyond the central pane into the
+Inspector clipping boundary. The focused fix right-aligns the existing opaque
+menu with `right: 0; left: auto`; Graph/Table modes, Inspector expanded and
+collapsed states, keyboard behavior, Escape/outside dismissal and All layers
+were left intact.
+
+Focused desktop regression and full checks pass: desktop 42 tests, core 82,
+specification 27, lint, typecheck, formatting and builds. The branch remains
+`feature/DEVATLAS-phase3-architecture-explorer`; no merge to `dev` was made.
+
+The Synthetic Express R3 `0/129` analysis observation is separately
+dispositioned as a bounded Electron test-session observation requiring fixture/
+automation follow-up. It is not treated as a security or production correctness
+blocker, not silently marked resolved, and no multi-batch indexing was started.
