@@ -1,5 +1,11 @@
 # Phase 3 implementation plan — Architecture Explorer
 
+## Authorized P3 multi-batch indexing slice — 2026-12-11
+
+P3-0/P3-1 is merged to `dev`; the next bounded slice is implemented on `feature/DEVATLAS-phase3-multi-batch-indexing` from `47f72378d5283cc0851e828be55abce84d1c8a92`. It reuses Task #022 parser-fact reuse and preserves all accepted Architecture Explorer UI and security boundaries. The coordinator is capped at 32 files per parser call, 512 files/job, 64 batches, 8 MiB and 120 seconds. It does not authorize unrestricted acquisition or durable restart recovery.
+
+Evidence is in `docs/P3_MULTI_BATCH_INDEXING_COMPLETION_REPORT.md` and `services/core-engine/tests/multi-batch-indexing.test.ts`. The next review must verify the final check output and actual Electron run before merge; no later Phase 3 or Release 2 work is authorized here.
+
 **Status (2026-12-09):** The owner authorized the bounded Phase 3 P3-0/P3-1 Release 1 implementation and its R1 UX correction on `feature/DEVATLAS-phase3-architecture-explorer`. Earlier entry-review gates below are historical context. This is not Phase 3 exit or distribution approval.
 
 ## Existing feature mapping

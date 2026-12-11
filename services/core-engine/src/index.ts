@@ -87,6 +87,18 @@ export {
   SourceAnalysisService,
   sourceBytesSha256,
 } from './source-analysis.js';
+export {
+  MultiBatchIndexingService,
+  MULTI_BATCH_INDEXING_POLICY,
+  MULTI_BATCH_INDEXING_SCHEMA_VERSION,
+} from './multi-batch-indexing.js';
+export type {
+  MultiBatchJobState,
+  MultiBatchPlanInput,
+  MultiBatchProgress,
+  MultiBatchPublication,
+  PublishedDependency,
+} from './multi-batch-indexing.js';
 export type {
   SourceAnalysisAuthorization,
   SourceAnalysisLimits,

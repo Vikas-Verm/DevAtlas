@@ -90,6 +90,23 @@ declare global {
         grantId: string;
       }) => Promise<unknown>;
       getKnowledgeStatus: (input: { workspaceId: string; projectId: string }) => Promise<unknown>;
+      authorizeMultiBatch: (input: {
+        workspaceId: string;
+        projectId: string;
+        grantId: string;
+        plan: {
+          batchSize: number;
+          maxFiles: number;
+          maxBatches: number;
+          maxTotalBytes: number;
+          maxDurationMs: number;
+        };
+      }) => Promise<unknown>;
+      startMultiBatch: (input: { jobId: string }) => Promise<unknown>;
+      getMultiBatchStatus: (input: { jobId: string }) => Promise<unknown>;
+      resumeMultiBatch: (input: { jobId: string }) => Promise<unknown>;
+      cancelMultiBatch: (input: { jobId: string }) => Promise<unknown>;
+      revokeMultiBatch: (input: { jobId: string }) => Promise<unknown>;
       listCrossRepositoryEvidence: (input: {
         workspaceId: string;
         projectId: string;

@@ -29,6 +29,47 @@ export interface SourceAnalysisAuthorization {
   entryIds: string[];
 }
 
+export const MULTI_BATCH_PLAN_SCHEMA_VERSION = '1.0' as const;
+export const MULTI_BATCH_POLICY =
+  'bounded-multi-batch-v1;batch-files=32;max-files=512;max-batches=64;max-total-bytes=8388608;max-duration-ms=120000';
+export const MAX_MULTI_BATCH_FILES = 512;
+export const MAX_MULTI_BATCH_BATCHES = 64;
+export const MAX_MULTI_BATCH_TOTAL_BYTES = 8 * 1024 * 1024;
+export const MAX_MULTI_BATCH_DURATION_MS = 120_000;
+
+export interface MultiBatchPlanInput {
+  batchSize: number;
+  maxFiles: number;
+  maxBatches: number;
+  maxTotalBytes: number;
+  maxDurationMs: number;
+}
+
+export interface EligibleSourceManifestEntry {
+  entryId: string;
+  relativePath: string;
+  extension: '.js' | '.jsx' | '.ts' | '.tsx';
+  ordinal: number;
+  domain: string;
+  layer: string;
+  device?: number;
+  inode?: number;
+}
+
+export interface MultiBatchAuthorization {
+  schemaVersion: typeof MULTI_BATCH_PLAN_SCHEMA_VERSION;
+  authorizationId: string;
+  sessionId: string;
+  workspaceId: string;
+  projectId: string;
+  grantId: string;
+  snapshotId: string;
+  manifestRevision: string;
+  expiresAt: number;
+  plan: MultiBatchPlanInput;
+  manifest: EligibleSourceManifestEntry[];
+}
+
 export interface SourceSymbolAnalysis {
   schemaVersion: typeof SOURCE_ANALYSIS_SCHEMA_VERSION;
   authorizationId: string;
@@ -167,6 +208,81 @@ function entryId(projectId: string, relativePath: string): string {
   return `${projectId}:${relativePath}`;
 }
 
+function manifestDomain(relativePath: string): string {
+  const parts = relativePath.split('/');
+  return parts.length > 1 && parts[1] ? parts[1] : 'root';
+}
+
+function manifestLayer(relativePath: string): string {
+  const value = relativePath.toLocaleLowerCase();
+  if (value.includes('/middleware/') || value.includes('/middlewares/')) return 'Middleware';
+  if (value.includes('/controller') || value.includes('/controllers/')) return 'Controllers';
+  if (value.includes('/service') || value.includes('/services/')) return 'Services';
+  if (value.includes('/model') || value.includes('/models/')) return 'Models';
+  if (value.includes('/route') || value.includes('/routes/')) return 'Routes';
+  if (value.includes('/util') || value.includes('/utils/')) return 'Utilities';
+  if (value.includes('/helper') || value.includes('/helpers/')) return 'Helpers';
+  if (value.includes('/config') || value.includes('/configuration/')) return 'Configuration';
+  return 'Other';
+}
+
+function manifestRevision(entries: readonly EligibleSourceManifestEntry[]): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify(
+        entries.map(
+          ({ entryId, relativePath, extension, ordinal, domain, layer, device, inode }) => ({
+            entryId,
+            relativePath,
+            extension,
+            ordinal,
+            domain,
+            layer,
+            device,
+            inode,
+          }),
+        ),
+      ),
+    )
+    .digest('hex');
+}
+
+function validateMultiBatchPlan(plan: MultiBatchPlanInput): string | undefined {
+  if (
+    !Number.isInteger(plan.batchSize) ||
+    plan.batchSize < 1 ||
+    plan.batchSize > SOURCE_ANALYSIS_MAX_FILES
+  )
+    return 'INVALID_BATCH_SIZE';
+  if (
+    !Number.isInteger(plan.maxFiles) ||
+    plan.maxFiles < 1 ||
+    plan.maxFiles > MAX_MULTI_BATCH_FILES
+  )
+    return 'INVALID_MAX_FILES';
+  if (
+    !Number.isInteger(plan.maxBatches) ||
+    plan.maxBatches < 1 ||
+    plan.maxBatches > MAX_MULTI_BATCH_BATCHES
+  )
+    return 'INVALID_MAX_BATCHES';
+  if (
+    !Number.isInteger(plan.maxTotalBytes) ||
+    plan.maxTotalBytes < 1 ||
+    plan.maxTotalBytes > MAX_MULTI_BATCH_TOTAL_BYTES
+  )
+    return 'INVALID_MAX_TOTAL_BYTES';
+  if (
+    !Number.isInteger(plan.maxDurationMs) ||
+    plan.maxDurationMs < 1 ||
+    plan.maxDurationMs > MAX_MULTI_BATCH_DURATION_MS
+  )
+    return 'INVALID_MAX_DURATION';
+  if (Math.ceil(plan.maxFiles / plan.batchSize) > plan.maxBatches)
+    return 'PLAN_BATCH_LIMIT_TOO_SMALL';
+  return undefined;
+}
+
 export class SourceAnalysisService {
   private readonly authorizations = new Map<string, SourceAnalysisAuthorization>();
   private readonly snapshots = new Map<string, ProjectStructureSnapshot>();
@@ -228,6 +344,90 @@ export class SourceAnalysisService {
       entryIds,
     };
     this.authorizations.set(authorization.authorizationId, authorization);
+    this.snapshots.set(authorization.authorizationId, snapshot);
+    return { status: 'AUTHORIZED', authorization, snapshot };
+  }
+
+  public async authorizeMultiBatch(
+    grantId: string,
+    sessionId: string,
+    workspaceId: string,
+    projectId: string,
+    plan: MultiBatchPlanInput,
+    signal?: AbortSignal,
+  ): Promise<
+    | {
+        status: 'AUTHORIZED';
+        authorization: MultiBatchAuthorization;
+        snapshot: ProjectStructureSnapshot;
+      }
+    | { status: 'BLOCKED' | 'FAILED' | 'CANCELLED'; errors: string[] }
+  > {
+    const invalidPlan = validateMultiBatchPlan(plan);
+    if (invalidPlan) return { status: 'FAILED', errors: [invalidPlan] };
+    const permission = this.manager.authorize(
+      grantId,
+      sessionId,
+      workspaceId,
+      projectId,
+      'READ_SOURCE',
+    );
+    if (!permission.allowed)
+      return { status: 'FAILED', errors: [`UNAUTHORIZED:${permission.code}`] };
+    const snapshot = await this.structures.discover(
+      grantId,
+      sessionId,
+      workspaceId,
+      projectId,
+      signal,
+      8,
+    );
+    if (snapshot.status === 'CANCELLED') return { status: 'CANCELLED', errors: snapshot.errors };
+    if (snapshot.status === 'FAILED') return { status: 'FAILED', errors: snapshot.errors };
+    const manifest = snapshot.entries
+      .filter(
+        (entry): entry is typeof entry & { extension: '.js' | '.jsx' | '.ts' | '.tsx' } =>
+          entry.kind === 'FILE' && ALLOWED_EXTENSIONS.has(extension(entry.relativePath)),
+      )
+      .sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+      .slice(0, plan.maxFiles)
+      .map((entry, ordinal) => ({
+        entryId: entry.entryId,
+        relativePath: entry.relativePath,
+        extension: extension(entry.relativePath) as '.js' | '.jsx' | '.ts' | '.tsx',
+        ordinal,
+        domain: manifestDomain(entry.relativePath),
+        layer: manifestLayer(entry.relativePath),
+        ...(entry.device !== undefined ? { device: entry.device } : {}),
+        ...(entry.inode !== undefined ? { inode: entry.inode } : {}),
+      }));
+    const requiredBatches = Math.ceil(manifest.length / plan.batchSize);
+    if (requiredBatches > plan.maxBatches) {
+      return { status: 'FAILED', errors: ['PLAN_CANNOT_COVER_AUTHORIZED_MANIFEST'] };
+    }
+    const authorization: MultiBatchAuthorization = {
+      schemaVersion: MULTI_BATCH_PLAN_SCHEMA_VERSION,
+      authorizationId: randomUUID(),
+      sessionId,
+      workspaceId,
+      projectId,
+      grantId,
+      snapshotId: snapshot.observationId,
+      manifestRevision: manifestRevision(manifest),
+      expiresAt: Date.now() + plan.maxDurationMs + 60_000,
+      plan,
+      manifest,
+    };
+    this.authorizations.set(authorization.authorizationId, {
+      authorizationId: authorization.authorizationId,
+      sessionId,
+      workspaceId,
+      projectId,
+      grantId,
+      snapshotId: authorization.snapshotId,
+      expiresAt: authorization.expiresAt,
+      entryIds: manifest.map((entry) => entry.entryId),
+    });
     this.snapshots.set(authorization.authorizationId, snapshot);
     return { status: 'AUTHORIZED', authorization, snapshot };
   }

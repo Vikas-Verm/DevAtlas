@@ -13,6 +13,7 @@ import {
   type ConfigurationRulesAnalysisService,
   type IncrementalKnowledgeService,
   type CrossRepositoryRelationshipService,
+  type MultiBatchIndexingService,
 } from '@devatlas/core-engine';
 
 export interface WorkspaceIpcEvent {
@@ -50,6 +51,12 @@ export interface WorkspaceIpcHandlers {
   analyzeConfigurationRules(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   updateKnowledge(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
   getKnowledgeStatus(event: WorkspaceIpcEvent, input: unknown): unknown;
+  authorizeMultiBatch(event: WorkspaceIpcEvent, input: unknown): Promise<unknown>;
+  startMultiBatch(event: WorkspaceIpcEvent, input: unknown): unknown;
+  getMultiBatchStatus(event: WorkspaceIpcEvent, input: unknown): unknown;
+  resumeMultiBatch(event: WorkspaceIpcEvent, input: unknown): unknown;
+  cancelMultiBatch(event: WorkspaceIpcEvent, input: unknown): unknown;
+  revokeMultiBatch(event: WorkspaceIpcEvent, input: unknown): unknown;
   listCrossRepositoryEvidence(event: WorkspaceIpcEvent, input: unknown): unknown;
   coreStatus(event: WorkspaceIpcEvent): unknown;
 }
@@ -78,6 +85,43 @@ function validDisconnectInput(input: unknown): input is { workspaceId: string; p
 
 function validProjectInput(input: unknown): input is { workspaceId: string; projectId: string } {
   return validDisconnectInput(input);
+}
+
+function validMultiBatchAuthorizationInput(input: unknown): input is {
+  workspaceId: string;
+  projectId: string;
+  grantId: string;
+  plan: {
+    batchSize: number;
+    maxFiles: number;
+    maxBatches: number;
+    maxTotalBytes: number;
+    maxDurationMs: number;
+  };
+} {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const value = input as Record<string, unknown>;
+  const plan = value.plan;
+  if (typeof plan !== 'object' || plan === null || Array.isArray(plan)) return false;
+  const p = plan as Record<string, unknown>;
+  return (
+    Object.keys(value).length === 4 &&
+    typeof value.workspaceId === 'string' &&
+    typeof value.projectId === 'string' &&
+    typeof value.grantId === 'string' &&
+    Object.keys(p).length === 5 &&
+    ['batchSize', 'maxFiles', 'maxBatches', 'maxTotalBytes', 'maxDurationMs'].every(
+      (key) => typeof p[key] === 'number' && Number.isInteger(p[key]) && p[key] > 0,
+    )
+  );
+}
+
+function validJobInput(input: unknown): input is { jobId: string } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const value = input as Record<string, unknown>;
+  return (
+    Object.keys(value).length === 1 && typeof value.jobId === 'string' && value.jobId.length > 0
+  );
 }
 
 function validObservationInput(
@@ -162,6 +206,7 @@ export function createWorkspaceIpcHandlers(
   configurationRules?: ConfigurationRulesAnalysisService,
   knowledge?: IncrementalKnowledgeService,
   crossRepository?: CrossRepositoryRelationshipService,
+  multiBatch?: MultiBatchIndexingService,
 ): WorkspaceIpcHandlers {
   function assertTrusted(event: WorkspaceIpcEvent): void {
     if (!validFrame(event, trustedOrigin)) throw new Error('PERMISSION_DENIED: untrusted renderer');
@@ -351,6 +396,48 @@ export function createWorkspaceIpcHandlers(
       if (!validProjectInput(input))
         throw new Error('VALIDATION_ERROR: invalid incremental knowledge status request');
       return knowledge.getStatus(input.workspaceId, input.projectId);
+    },
+    async authorizeMultiBatch(event, input) {
+      assertTrusted(event);
+      if (!multiBatch || !validMultiBatchAuthorizationInput(input))
+        throw new Error('VALIDATION_ERROR: invalid multi-batch authorization request');
+      return multiBatch.authorize(
+        input.grantId,
+        manager.getSessionId(),
+        input.workspaceId,
+        input.projectId,
+        input.plan,
+      );
+    },
+    startMultiBatch(event, input) {
+      assertTrusted(event);
+      if (!multiBatch || !validJobInput(input))
+        throw new Error('VALIDATION_ERROR: invalid multi-batch start request');
+      return multiBatch.start(input.jobId);
+    },
+    getMultiBatchStatus(event, input) {
+      assertTrusted(event);
+      if (!multiBatch || !validJobInput(input))
+        throw new Error('VALIDATION_ERROR: invalid multi-batch status request');
+      return multiBatch.getStatus(input.jobId);
+    },
+    resumeMultiBatch(event, input) {
+      assertTrusted(event);
+      if (!multiBatch || !validJobInput(input))
+        throw new Error('VALIDATION_ERROR: invalid multi-batch resume request');
+      return multiBatch.resume(input.jobId);
+    },
+    cancelMultiBatch(event, input) {
+      assertTrusted(event);
+      if (!multiBatch || !validJobInput(input))
+        throw new Error('VALIDATION_ERROR: invalid multi-batch cancel request');
+      return multiBatch.cancel(input.jobId);
+    },
+    revokeMultiBatch(event, input) {
+      assertTrusted(event);
+      if (!multiBatch || !validJobInput(input))
+        throw new Error('VALIDATION_ERROR: invalid multi-batch revoke request');
+      return multiBatch.revoke(input.jobId);
     },
     listCrossRepositoryEvidence(event, input) {
       assertTrusted(event);

@@ -18,6 +18,7 @@ import {
   ConfigurationRulesAnalysisService,
   IncrementalKnowledgeService,
   CrossRepositoryRelationshipService,
+  MultiBatchIndexingService,
   WorkspaceSessionManager,
 } from '@devatlas/core-engine';
 import { createWorkspaceIpcHandlers, isTrustedRendererOrigin } from './workspace-ipc.js';
@@ -39,6 +40,7 @@ let dataBoundariesAnalysisService: DataBoundariesAnalysisService;
 let configurationRulesAnalysisService: ConfigurationRulesAnalysisService;
 let incrementalKnowledgeService: IncrementalKnowledgeService;
 let crossRepositoryRelationshipService: CrossRepositoryRelationshipService;
+let multiBatchIndexingService: MultiBatchIndexingService;
 let shuttingDown = false;
 
 function configureDevelopmentUserData(): void {
@@ -144,6 +146,10 @@ app.whenReady().then(async () => {
         sourceAnalysisService,
       );
       crossRepositoryRelationshipService = new CrossRepositoryRelationshipService(workspaceManager);
+      multiBatchIndexingService = new MultiBatchIndexingService(
+        workspaceManager,
+        sourceAnalysisService,
+      );
       const handlers = createWorkspaceIpcHandlers(
         workspaceManager,
         dialog,
@@ -159,6 +165,7 @@ app.whenReady().then(async () => {
         configurationRulesAnalysisService,
         incrementalKnowledgeService,
         crossRepositoryRelationshipService,
+        multiBatchIndexingService,
       );
       ipcMain.handle('workspace.selectFolder', handlers.selectFolder);
       ipcMain.handle('workspace.list', handlers.list);
@@ -181,6 +188,12 @@ app.whenReady().then(async () => {
       ipcMain.handle('workspace.analyzeConfigurationRules', handlers.analyzeConfigurationRules);
       ipcMain.handle('workspace.updateKnowledge', handlers.updateKnowledge);
       ipcMain.handle('workspace.getKnowledgeStatus', handlers.getKnowledgeStatus);
+      ipcMain.handle('workspace.authorizeMultiBatch', handlers.authorizeMultiBatch);
+      ipcMain.handle('workspace.startMultiBatch', handlers.startMultiBatch);
+      ipcMain.handle('workspace.getMultiBatchStatus', handlers.getMultiBatchStatus);
+      ipcMain.handle('workspace.resumeMultiBatch', handlers.resumeMultiBatch);
+      ipcMain.handle('workspace.cancelMultiBatch', handlers.cancelMultiBatch);
+      ipcMain.handle('workspace.revokeMultiBatch', handlers.revokeMultiBatch);
       ipcMain.handle('workspace.listCrossRepositoryEvidence', handlers.listCrossRepositoryEvidence);
       ipcMain.handle('core.status', handlers.coreStatus);
       workspaceIpcRegistered = true;

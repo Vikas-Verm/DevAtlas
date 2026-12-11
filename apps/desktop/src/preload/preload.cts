@@ -58,6 +58,28 @@ contextBridge.exposeInMainWorld('devatlas', {
     ipcRenderer.invoke('workspace.updateKnowledge', input),
   getKnowledgeStatus: (input: { workspaceId: string; projectId: string }) =>
     ipcRenderer.invoke('workspace.getKnowledgeStatus', input),
+  authorizeMultiBatch: (input: {
+    workspaceId: string;
+    projectId: string;
+    grantId: string;
+    plan: {
+      batchSize: number;
+      maxFiles: number;
+      maxBatches: number;
+      maxTotalBytes: number;
+      maxDurationMs: number;
+    };
+  }) => ipcRenderer.invoke('workspace.authorizeMultiBatch', input),
+  startMultiBatch: (input: { jobId: string }) =>
+    ipcRenderer.invoke('workspace.startMultiBatch', input),
+  getMultiBatchStatus: (input: { jobId: string }) =>
+    ipcRenderer.invoke('workspace.getMultiBatchStatus', input),
+  resumeMultiBatch: (input: { jobId: string }) =>
+    ipcRenderer.invoke('workspace.resumeMultiBatch', input),
+  cancelMultiBatch: (input: { jobId: string }) =>
+    ipcRenderer.invoke('workspace.cancelMultiBatch', input),
+  revokeMultiBatch: (input: { jobId: string }) =>
+    ipcRenderer.invoke('workspace.revokeMultiBatch', input),
   listCrossRepositoryEvidence: (input: { workspaceId: string; projectId: string }) =>
     ipcRenderer.invoke('workspace.listCrossRepositoryEvidence', input),
   getCoreStatus: () => ipcRenderer.invoke('core.status'),

@@ -2,8 +2,13 @@
 
 Baseline: V1.0 documentation-only package reconciled to V1.1. The handover appendices preserve the original V1.0 source text. Task #002 initialized Git and created the first local/remote baseline.
 
-Current phase: 3 restricted local macOS implementation — P3-0/P3-1 Architecture Explorer.
-Current increment: `feature/DEVATLAS-phase3-architecture-explorer` from verified merged `origin/dev` `c26e7907f9b59a2ef37233b123718d4fec853cc0`.
+Current phase: 3 restricted local macOS implementation — P3-0/P3-1 Architecture Explorer plus bounded multi-batch indexing.
+
+### Current authorized increment — bounded multi-batch indexing
+
+The owner confirmed P3-0/P3-1, R3 and the More-menu hotfix were merged to `dev` with 18/18 acceptance tests passing. Branch `feature/DEVATLAS-phase3-multi-batch-indexing` starts from merged baseline `47f72378d5283cc0851e828be55abce84d1c8a92`. The coordinator preserves Task #022 limits and adds only explicitly bounded, session-scoped batches, fair domain/layer selection, resumable in-memory cursors, cross-batch static import resolution, revision-aware fact reuse, cancellation/revocation and atomic publication. Synthetic evidence is `/Users/apple/DevAtlas-Test/phase3/multi-batch-indexing` with 450 eligible files across five domains and nine layers. Automated and Electron gates are green locally; do not merge automatically.
+Current increment: `feature/DEVATLAS-phase3-multi-batch-indexing` from verified merged `dev` `47f72378d5283cc0851e828be55abce84d1c8a92`.
+The prior Synthetic Express R3 zero-file result remains a separately tracked fixture/authorization investigation; it is not claimed resolved by the multi-batch fixture. No employer repository was accessed.
 Scope: 45 modules; 1,026 entries; 994 preserved original IDs plus 45.01–45.32 Jira IDs. Task #007 has implementation evidence for 1.01 and 1.17, pending manual desktop acceptance; all unrelated features remain PLANNED.
 
 Completed in 0.1: canonicalized `doc/` to `docs/`; reconciled scope references; added Obsidian Amber, Jira, environment, compatibility, architecture and fixture specifications; added standard-library blueprint validation and tests.
